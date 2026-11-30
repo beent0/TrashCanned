@@ -179,7 +179,7 @@ function mostrar(novo) {
     }
     if (document.activeElement !== zona) zona.value = s.zona;
     preencher($('.taxa', tr), s.taxa_pct_h ?? '');
-    $('.taxaAtual', tr).textContent = `${s.taxa_atual} pp/h`;
+    $('.taxaAtual', tr).textContent = `${Number(s.taxa_atual.toFixed(2))} pp/h`;
     const silenciar = $('.silenciar', tr);
     silenciar.textContent = s.silenciado ? 'Ligar' : 'Silenciar';
     silenciar.classList.toggle('ativo', s.silenciado);
