@@ -1,4 +1,4 @@
-# Local stack: docker compose up --build  ->  http://localhost:8080
+# Local stack: docker compose up  ->  http://localhost:8080 (pulls GHCR images; --build uses local code)
 x-backend: &backend
   restart: unless-stopped
   environment: &backend-env
@@ -31,14 +31,17 @@ services:
 
   core:
     <<: *backend
+    image: ghcr.io/beent0/trashcanned-core:latest
     build: { context: ., target: core }
 
   monitorizacao:
     <<: *backend
+    image: ghcr.io/beent0/trashcanned-monitorizacao:latest
     build: { context: ., target: monitorizacao }
 
   experience:
     <<: *backend
+    image: ghcr.io/beent0/trashcanned-experience:latest
     build: { context: ., target: experience }
     environment:
       <<: *backend-env
@@ -47,6 +50,7 @@ services:
     ports: ["8080:3000"]
 
   simulator:
+    image: ghcr.io/beent0/trashcanned-simulator:latest
     build: ./simulator
     restart: unless-stopped
     environment:
