@@ -105,13 +105,13 @@ function linhaSensor(s) {
   tr.innerHTML = `
     <td><strong></strong></td>
     <td><span class="barra"><div></div></span> <span class="nivel"></span></td>
-    <td class="linha"><input type="number" min="0" max="100" step="any" placeholder="%" class="novoNivel">
-      <button type="button" class="definir">Definir</button><button type="button" class="esvaziar">Esvaziar</button></td>
+    <td><div class="linha"><input type="number" min="0" max="100" step="any" placeholder="%" class="novoNivel">
+      <button type="button" class="definir">Definir</button><button type="button" class="esvaziar">Esvaziar</button></div></td>
     <td><select class="zona"></select></td>
-    <td class="linha"><input type="number" min="0" step="any" class="taxa" placeholder="da zona">
-      <button type="button" class="aplicarTaxa">Aplicar</button></td>
+    <td><div class="linha"><input type="number" min="0" step="any" class="taxa" placeholder="da zona">
+      <button type="button" class="aplicarTaxa">Aplicar</button></div></td>
     <td class="taxaAtual"></td>
-    <td class="linha"><button type="button" class="silenciar"></button> <span class="etiqueta janela">janela</span></td>`;
+    <td><div class="linha"><button type="button" class="silenciar"></button> <span class="etiqueta janela">janela</span></div></td>`;
   $('strong', tr).textContent = s.id;
   const caminho = `/sensores/${encodeURIComponent(s.id)}`;
   const nivelNovo = $('.novoNivel', tr);
