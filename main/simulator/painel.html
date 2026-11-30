@@ -138,7 +138,9 @@ function linhaZona(nome) {
   $('strong', tr).textContent = nome;
   $('.guardar', tr).onclick = () => {
     try {
-      const corpo = { taxa_pct_h: Number($('.base', tr).value), picos: picosLer($('.picos', tr).value) };
+      const base = $('.base', tr).value;
+      // Empty goes as null so the server rejects it instead of Number('') silently saving 0.
+      const corpo = { taxa_pct_h: base === '' ? null : Number(base), picos: picosLer($('.picos', tr).value) };
       limpar($('.base', tr), $('.picos', tr));
       enviar('PUT', `/zonas/${encodeURIComponent(nome)}`, corpo);
     } catch (err) {
