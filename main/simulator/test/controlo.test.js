@@ -82,3 +82,43 @@ test('patch inválido de sensor dá 400 e não muda nada', () => {
   assert.deepEqual(ctl.estado(), antes);
   assert.deepEqual(publicados, []);
 });
+
+test('pausar e mudar SPEED; patch global inválido dá 400', () => {
+  const { ctl } = novo();
+  assert.equal(ctl.patchGlobal({ pausado: true, speed: 60 }), undefined);
+  assert.equal(ctl.estado().pausado, true);
+  assert.equal(ctl.speed, 60);
+  for (const body of [{ speed: 0 }, { speed: 1001 }, { pausado: 1 }, { speed: 2, nivel: 3 }]) {
+    assert.equal(ctl.patchGlobal(body)?.status, 400, JSON.stringify(body));
+  }
+  assert.equal(ctl.pausado, true);
+  assert.equal(ctl.speed, 60);
+});
+
+test('substituir uma zona muda a taxa atual dos seus sensores', () => {
+  const { ctl } = novo();
+  assert.equal(ctl.putZona('turistica', { taxa_pct_h: 10, picos: [{ de: 11, ate: 12, fator: 3 }] }), undefined);
+  assert.equal(ctl.estado().sensores[0].taxa_atual, 30);
+  assert.equal(ctl.putZona('turistica', { taxa_pct_h: 1, picos: [] }), undefined);
+  assert.equal(ctl.estado().sensores[0].taxa_atual, 1);
+});
+
+test('zona desconhecida dá 404; definição inválida dá 400 e não muda nada', () => {
+  const { ctl } = novo();
+  assert.equal(ctl.putZona('industrial', { taxa_pct_h: 1, picos: [] }).status, 404);
+  const antes = structuredClone(ctl.zonas);
+  for (const body of [
+    { taxa_pct_h: 1 },
+    { picos: [] },
+    { taxa_pct_h: -1, picos: [] },
+    { taxa_pct_h: 1, picos: [{ de: 12, ate: 10, fator: 2 }] },
+    { taxa_pct_h: 1, picos: [{ de: 10, ate: 25, fator: 2 }] },
+    { taxa_pct_h: 1, picos: [{ de: 9.5, ate: 12, fator: 2 }] },
+    { taxa_pct_h: 1, picos: [{ de: 10, ate: 12, fator: 0 }] },
+    { taxa_pct_h: 1, picos: 'manhã' },
+    { taxa_pct_h: 1, picos: [], extra: true },
+  ]) {
+    assert.equal(ctl.putZona('turistica', body)?.status, 400, JSON.stringify(body));
+  }
+  assert.deepEqual(ctl.zonas, antes);
+});

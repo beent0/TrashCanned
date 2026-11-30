@@ -42,6 +42,29 @@ export function criarControlo({ sensores, zonas, speed, inicio, agora = Date.now
       }
     },
 
+    patchGlobal(body) {
+      const erro = validar(body, {
+        pausado: (v) => typeof v !== 'boolean' && 'tem de ser true ou false',
+        speed: (v) => (!numero(v, 0, 1000) || v === 0) && 'tem de ser um número > 0 e ≤ 1000',
+      });
+      if (erro) return { status: 400, erro };
+      Object.assign(ctl, body);
+    },
+
+    putZona(nome, body) {
+      if (!Object.hasOwn(ctl.zonas, nome)) return { status: 404, erro: `zona desconhecida: ${nome}` };
+      const hora = (v) => Number.isInteger(v) && v >= 0 && v <= 24;
+      const erro =
+        validar(body, {
+          taxa_pct_h: (v) => !numero(v, 0, Infinity) && 'tem de ser um número ≥ 0',
+          picos: (v) =>
+            !(Array.isArray(v) && v.every((p) => hora(p?.de) && hora(p?.ate) && p.de < p.ate && numero(p.fator, 0, Infinity) && p.fator > 0)) &&
+            'tem de ser uma lista de {de, ate, fator} com horas inteiras 0-24, de < ate e fator > 0',
+        }) ?? (!('taxa_pct_h' in body && 'picos' in body) ? 'taxa_pct_h e picos são obrigatórios' : undefined);
+      if (erro) return { status: 400, erro };
+      ctl.zonas[nome] = { taxa_pct_h: body.taxa_pct_h, picos: body.picos.map(({ de, ate, fator }) => ({ de, ate, fator })) };
+    },
+
     estado() {
       const hora = horaAcores(new Date(agora()));
       return {
