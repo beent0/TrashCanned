@@ -157,3 +157,15 @@ Só regista o que muda em relação ao SDD da Fase 2. Quando não coincidem, pre
 - **Deployments:** experience e core com 2 réplicas; monitorizacao sem número fixo, gerida por um HPA (`autoscaling/v2`, 2 a 5 réplicas, 70 % de CPU). Sondas de readiness e liveness em `GET /api/v1/health`. Pedidos de 100m de CPU e 128Mi, limite de 256Mi de memória, sem limite de CPU. Porquê: o HPA precisa de um pedido de CPU como referência, e um limite de CPU estrangularia o Node.js nos picos.
 - **StatefulSets:** `postgres:16-alpine` e `eclipse-mosquitto:2`, uma réplica cada, com PVC de 1Gi na StorageClass por omissão e Services headless. O PostgreSQL usa `PGDATA` numa subpasta do volume. Porquê: o `initdb` recusa uma pasta de montagem não vazia, e um Service headless dá DNS estável por pod ao StatefulSet.
 - **Verificação manual em k3d** nesta tarefa: todos os pods Ready e `/api/v1/health` e `/` com 200 através do Ingress. A validação automática fica na KAN-76. Porquê: a KAN-76 já prevê um smoke test em kind no CI.
+
+## 10. docker-compose com as imagens do GHCR e fins de linha LF
+
+*KAN-80 · 2026-11-30*
+
+**Porquê:** os colegas devem conseguir correr o sistema no Docker Desktop (Windows ou Mac) só com `git clone` e o docker-compose, sem construir imagens que o CI já publica (decisão 8) e sem ficheiros estragados por fins de linha CRLF.
+
+- **`image: ghcr.io/beent0/trashcanned-<serviço>:latest` ao lado do `build:`** nos quatro serviços da aplicação (`core`, `monitorizacao`, `experience`, `simulator`); o PostgreSQL e o Mosquitto não mudam. Porquê: `docker compose pull` traz as imagens do último `main` sem login, e `docker compose up --build` continua a construir a partir do código local.
+- **`pull_policy` por omissão (`missing`).** Porquê: `always` torna cada `up` mais lento e falha sem rede; `build` voltava a construir sempre. O README explica que uma imagem construída com `--build` fica com a mesma tag e esconde a do GHCR até ao próximo `docker compose pull`.
+- **Tag fixa `:latest`**, sem variável `${TAG}`. Porquê: ninguém precisa de fixar uma versão no docker-compose por agora; os overlays do Kubernetes já fixam `sha-<SHA curto>` (decisão 9).
+- **`.gitattributes` na raiz com `* text=auto eol=lf`**, com `git add --renormalize .` no mesmo commit (hoje não havia ficheiros com CRLF). Porquê: com `core.autocrlf=true` no Windows, ficheiros como o `mosquitto.conf` chegavam aos contentores Linux com CRLF; o Git deteta os binários (PDF, PNG, XLSX) e não os converte.
+- **Independente da KAN-51.** Porquê: não mexe na montagem do `mosquitto.conf` nem nos manifestos, por isso os dois ramos não entram em conflito.
