@@ -1,7 +1,15 @@
-// Live control of the simulator (KAN-71): global state and commands, free of MQTT and HTTP so it can be tested alone.
+// Live control of the simulator (KAN-71): global state and commands, free of MQTT and of the HTTP server so it can be tested alone.
+// Failures carry an HTTP-style status (400/404) only because that is the vocabulary the API answers with.
 import { horaAcores, silencioso, taxaAtual } from './sim.js';
 
 const numero = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+const positivo = (v) => numero(v, 0, Infinity) && v > 0;
+const hora = (v) => Number.isInteger(v) && v >= 0 && v <= 24;
+const picoValido = (p) => hora(p?.de) && hora(p?.ate) && p.de < p.ate && positivo(p.fator);
+
+// Field rules: each returns an error message, or false when the value is valid.
+const booleano = (v) => typeof v !== 'boolean' && 'tem de ser true ou false';
+const taxa = (v) => !numero(v, 0, Infinity) && 'tem de ser um número ≥ 0';
 
 // Checks every field before anything is applied, so a rejected patch changes nothing. Returns the error message or undefined.
 function validar(body, regras) {
@@ -29,8 +37,8 @@ export function criarControlo({ sensores, zonas, speed, inicio, agora = Date.now
       const erro = validar(body, {
         nivel: (v) => !numero(v, 0, 100) && 'tem de ser um número entre 0 e 100',
         zona: (v) => !Object.hasOwn(ctl.zonas, v) && `zona desconhecida "${v}"`,
-        taxa_pct_h: (v) => v !== null && !numero(v, 0, Infinity) && 'tem de ser um número ≥ 0 ou null',
-        silenciado: (v) => typeof v !== 'boolean' && 'tem de ser true ou false',
+        taxa_pct_h: (v) => v !== null && taxa(v) && 'tem de ser um número ≥ 0 ou null',
+        silenciado: booleano,
       });
       if (erro) return { status: 400, erro };
       if ('zona' in body) s.zona = body.zona;
@@ -44,8 +52,8 @@ export function criarControlo({ sensores, zonas, speed, inicio, agora = Date.now
 
     patchGlobal(body) {
       const erro = validar(body, {
-        pausado: (v) => typeof v !== 'boolean' && 'tem de ser true ou false',
-        speed: (v) => (!numero(v, 0, 1000) || v === 0) && 'tem de ser um número > 0 e ≤ 1000',
+        pausado: booleano,
+        speed: (v) => !(positivo(v) && v <= 1000) && 'tem de ser um número > 0 e ≤ 1000',
       });
       if (erro) return { status: 400, erro };
       Object.assign(ctl, body);
@@ -53,12 +61,11 @@ export function criarControlo({ sensores, zonas, speed, inicio, agora = Date.now
 
     putZona(nome, body) {
       if (!Object.hasOwn(ctl.zonas, nome)) return { status: 404, erro: `zona desconhecida: ${nome}` };
-      const hora = (v) => Number.isInteger(v) && v >= 0 && v <= 24;
       const erro =
         validar(body, {
-          taxa_pct_h: (v) => !numero(v, 0, Infinity) && 'tem de ser um número ≥ 0',
+          taxa_pct_h: taxa,
           picos: (v) =>
-            !(Array.isArray(v) && v.every((p) => hora(p?.de) && hora(p?.ate) && p.de < p.ate && numero(p.fator, 0, Infinity) && p.fator > 0)) &&
+            !(Array.isArray(v) && v.every(picoValido)) &&
             'tem de ser uma lista de {de, ate, fator} com horas inteiras 0-24, de < ate e fator > 0',
         }) ?? (!('taxa_pct_h' in body && 'picos' in body) ? 'taxa_pct_h e picos são obrigatórios' : undefined);
       if (erro) return { status: 400, erro };
