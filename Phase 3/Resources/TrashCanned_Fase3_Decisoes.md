@@ -127,3 +127,16 @@ Só regista o que muda em relação ao SDD da Fase 2. Quando não coincidem, pre
 - **Broker em baixo:** cada sensor guarda até 500 leituras em memória e envia-as por ordem ao religar; religação com espera exponencial de 1 s a 60 s, com jitter. As leituras em memória perdem-se se o contentor do simulador reiniciar, como num sensor real.
 - **Teste NFR-34:** `main/simulator/test/nfr34.test.js` liga-se como um sensor em MQTT 5, publica no tópico de outro e espera PUBACK 0x87 (não autorizado). Fica desativado até a KAN-56 configurar o broker.
 - **Painel do simulador (KAN-71):** API de controlo e página estática servidas pelo simulador, protegidas por uma palavra-passe no `.env` (HTTP Basic), expostas como subdomínio pelo proxy do ambiente com HTTPS. O estado só existe em memória.
+
+## 8. Imagens Docker no GitHub Container Registry e cluster local
+
+*KAN-73 · 2026-11-30*
+
+**Porquê:** com as imagens num registo, a equipa, o cluster local (k3d) e o homelab só têm de fazer pull, sem build local; o CI passa a construir cada imagem uma só vez.
+
+- **Um ticket, um ramo, um PR:** KAN-73 (imagens no GHCR), depois KAN-51 reduzida ao necessário para correr localmente (sem TLS nem NetworkPolicy, que ficam na KAN-51), depois KAN-75 (k3d). A KAN-76 (smoke test em kind no CI) fica para depois. Porquê: o CLAUDE.md pede um ramo por ticket e cada PR fica revisível sozinho.
+- **Cluster local com k3d** (k3s dentro do Docker), instalado com `paru -S k3d-bin` e `sudo pacman -S kubectl`. Porquê: é descartável, não deixa um serviço systemd no portátil e é o que a KAN-75 já prevê.
+- **Job de CI em matriz** (`core`, `monitorizacao`, `experience`, `simulator`) com `docker/build-push-action`: faz push só em push para `main`; nos PR só constrói. Substitui o `docker compose build`; o `docker compose config --quiet` mantém-se. Porquê: evita construir cada imagem duas vezes.
+- **Pacotes públicos** `ghcr.io/beent0/trashcanned-<serviço>`, tornados públicos à mão nas definições do pacote depois do primeiro push (o `GITHUB_TOKEN` não muda a visibilidade). Porquê: o repositório já é público e as imagens não têm segredos; assim ninguém precisa de PAT para fazer pull.
+- **Só `linux/amd64`.** Porquê: o arm64 com QEMU torna o CI 3 a 5 vezes mais lento e nenhum ambiente da equipa precisa dele por agora.
+- **Tags:** SHA curto (`sha-abc1234`) e `latest` em `main`; sem tags semver por agora.
