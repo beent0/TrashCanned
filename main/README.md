@@ -25,6 +25,7 @@ Com `--build`, a imagem construída fica com a mesma tag (`ghcr.io/beent0/trashc
 - Aplicação: http://localhost:8080 (experience, serve o React e `/api/v1`)
 - PostgreSQL 16: `localhost:5432` (credenciais em `.env.example`)
 - Mosquitto: `localhost:1883` (sem TLS nem autenticação até ao KAN-56)
+- Painel do simulador: http://localhost:8090. Só arranca com `SIM_ADMIN_PASSWORD` definido no `.env`; qualquer utilizador, essa palavra-passe.
 
 ## Imagens publicadas
 
