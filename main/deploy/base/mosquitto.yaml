@@ -1,0 +1,57 @@
+# shortcut: in-cluster only, no external access, because 1883 is anonymous; KAN-56 adds the TLS 8883 listener
+# to mosquitto.conf and KAN-79 exposes it with its own Service (NodePort locally, LoadBalancer on the homelab).
+# From a laptop: kubectl -n trashcanned port-forward svc/mosquitto 1883
+apiVersion: v1
+kind: Service
+metadata:
+  name: mosquitto
+spec:
+  clusterIP: None
+  selector:
+    app: mosquitto
+  ports:
+    - name: mqtt
+      port: 1883
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mosquitto
+spec:
+  serviceName: mosquitto
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mosquitto
+  template:
+    metadata:
+      labels:
+        app: mosquitto
+    spec:
+      containers:
+        - name: mosquitto
+          image: eclipse-mosquitto:2
+          ports:
+            - name: mqtt
+              containerPort: 1883
+          readinessProbe:
+            tcpSocket:
+              port: mqtt
+            periodSeconds: 5
+          volumeMounts:
+            - name: config
+              mountPath: /mosquitto/config
+            - name: data
+              mountPath: /mosquitto/data
+      volumes:
+        - name: config
+          configMap:
+            name: mosquitto-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

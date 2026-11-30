@@ -1,0 +1,32 @@
+# Only HTTP entry point. No host and no controller annotations, so overlays set the host
+# and it runs on k3s's Traefik (WebSocket upgrade on /ws needs no annotation).
+# shortcut: plain HTTP, no TLS; KAN-79 adds the certificate Secret and the tls: block.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: trashcanned
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /api/v1/exp
+            pathType: Prefix
+            backend:
+              service:
+                name: experience
+                port:
+                  name: http
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: experience
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: experience
+                port:
+                  name: http

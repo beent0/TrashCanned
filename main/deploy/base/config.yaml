@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trashcanned-config
+data:
+  MQTT_URL: mqtt://mosquitto:1883
+  CORE_URL: http://core:3000
+  MONITORIZACAO_URL: http://monitorizacao:3000
+---
+# shortcut: dev-only credentials, same defaults as docker-compose; the homelab overlay (KAN-75) must replace this Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: trashcanned-db
+type: Opaque
+stringData:
+  POSTGRES_USER: trashcanned
+  POSTGRES_PASSWORD: trashcanned
+  POSTGRES_DB: trashcanned

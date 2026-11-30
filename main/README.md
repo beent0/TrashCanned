@@ -7,7 +7,7 @@ Decisões de arquitetura: `../Phase 3/Resources/TrashCanned_Fase3_Decisoes.pdf`.
 | `backend/` | NestJS. Um só código, três deployments: `SERVICE=experience\|core\|monitorizacao` escolhe o módulo raiz (`src/<service>/`). Prefixo `/api/v1`, `GET /api/v1/health` em todos. |
 | `frontend/` | React + Vite + TypeScript. Em produção é servido pelo `experience`. |
 | `simulator/` | Simulador de sensores (MQTT.js): publica em `sensores/{sensor_id}/leitura`. |
-| `mosquitto/` | Configuração do Eclipse Mosquitto 2 (desenvolvimento). |
+| `deploy/base/` | Manifestos Kubernetes (base Kustomize) e `mosquitto.conf`, partilhado com o docker-compose. |
 | `Dockerfile` | Uma imagem por deployment: `docker build --target experience\|core\|monitorizacao .` |
 
 ## Correr tudo
