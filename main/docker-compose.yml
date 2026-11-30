@@ -60,6 +60,9 @@ services:
       SPEED: ${SPEED:-1}
       SENSORS_JSON: ${SENSORS_JSON:-}
       ZONAS_JSON: ${ZONAS_JSON:-}
+      # Dashboard (KAN-71) is off while empty; the container always listens on 8090.
+      SIM_ADMIN_PASSWORD: ${SIM_ADMIN_PASSWORD:-}
+    ports: ["${SIM_HTTP_PORT:-8090}:8090"]
     depends_on: [mosquitto]
 
 volumes:
