@@ -23,7 +23,7 @@ docker compose up --build
 
 ## Imagens publicadas
 
-Cada merge para `main` publica as imagens no GitHub Container Registry, com as tags `latest` e `sha-<commit>`:
+Cada merge para `main` publica as imagens no GitHub Container Registry, com as tags `latest` e `sha-<SHA curto do commit>` (7 caracteres):
 
 ```sh
 docker pull ghcr.io/beent0/trashcanned-<core|monitorizacao|experience|simulator>:latest
