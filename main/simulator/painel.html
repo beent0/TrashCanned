@@ -67,7 +67,8 @@ const mensagem = $('#mensagem');
 let estado;
 
 async function pedir(metodo, caminho, corpo) {
-  const r = await fetch(caminho, {
+  // location.origin drops user:pass@, which fetch refuses when the page was opened with credentials in the URL.
+  const r = await fetch(location.origin + caminho, {
     method: metodo,
     headers: { 'Content-Type': 'application/json' },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
