@@ -1,4 +1,5 @@
-# In-cluster only. No NodePort: 1883 is anonymous until KAN-56; KAN-79 exposes 8883 with TLS.
+# shortcut: in-cluster only, no external access, because 1883 is anonymous; KAN-56 adds the TLS 8883 listener
+# to mosquitto.conf and KAN-79 exposes it with its own Service (NodePort locally, LoadBalancer on the homelab).
 # From a laptop: kubectl -n trashcanned port-forward svc/mosquitto 1883
 apiVersion: v1
 kind: Service

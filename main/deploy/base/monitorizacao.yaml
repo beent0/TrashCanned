@@ -25,6 +25,7 @@ spec:
     spec:
       containers:
         - name: monitorizacao
+          # shortcut: :latest is not reproducible; overlays (KAN-75) pin sha-<short> with kustomize images:.
           image: ghcr.io/beent0/trashcanned-monitorizacao:latest
           imagePullPolicy: Always
           envFrom:
