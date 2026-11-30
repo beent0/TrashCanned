@@ -21,6 +21,14 @@ docker compose up --build
 - PostgreSQL 16: `localhost:5432` (credenciais em `.env.example`)
 - Mosquitto: `localhost:1883` (sem TLS nem autenticação até ao KAN-56)
 
+## Imagens publicadas
+
+Cada merge para `main` publica as imagens no GitHub Container Registry, com as tags `latest` e `sha-<commit>`:
+
+```sh
+docker pull ghcr.io/beent0/trashcanned-<core|monitorizacao|experience|simulator>:latest
+```
+
 ## Desenvolver sem Docker
 
 ```sh
