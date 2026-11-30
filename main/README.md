@@ -16,9 +16,11 @@ Decisões de arquitetura: `../Phase 3/Resources/TrashCanned_Fase3_Decisoes.pdf`.
 cd main
 docker compose pull   # imagens mais recentes do main (GHCR, sem login)
 docker compose up
+# ou, para testar código local:
+docker compose up --build
 ```
 
-Para testar código local, `docker compose up --build`. A imagem construída fica com a mesma tag (`ghcr.io/...:latest`) e esconde a do GHCR até ao próximo `docker compose pull`.
+Com `--build`, a imagem construída fica com a mesma tag (`ghcr.io/beent0/trashcanned-<serviço>:latest`) e esconde a do GHCR até ao próximo `docker compose pull`.
 
 - Aplicação: http://localhost:8080 (experience, serve o React e `/api/v1`)
 - PostgreSQL 16: `localhost:5432` (credenciais em `.env.example`)
