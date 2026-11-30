@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: experience
+spec:
+  selector:
+    app: experience
+  ports:
+    - name: http
+      port: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: experience
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: experience
+  template:
+    metadata:
+      labels:
+        app: experience
+    spec:
+      containers:
+        - name: experience
+          image: ghcr.io/beent0/trashcanned-experience:latest
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: trashcanned-config
+            - secretRef:
+                name: trashcanned-db
+          env:
+            - name: DATABASE_URL
+              value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi

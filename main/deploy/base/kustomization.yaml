@@ -1,0 +1,20 @@
+# Base for every cluster: kubectl apply -k deploy/base  (overlays: KAN-75)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: trashcanned
+
+resources:
+  - namespace.yaml
+  - config.yaml
+  - postgres.yaml
+  - mosquitto.yaml
+  - core.yaml
+  - monitorizacao.yaml
+  - experience.yaml
+  - ingress.yaml
+
+configMapGenerator:
+  # Same file docker-compose mounts; the hash suffix rolls the broker when it changes.
+  - name: mosquitto-config
+    files:
+      - mosquitto.conf
