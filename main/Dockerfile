@@ -4,7 +4,7 @@ WORKDIR /app
 COPY backend/package*.json ./
 RUN npm ci
 COPY backend/ .
-RUN npm run build && npm prune --omit=dev
+RUN npx prisma generate && npm run build && npm prune --omit=dev
 
 FROM node:24-alpine AS frontend-build
 WORKDIR /app
