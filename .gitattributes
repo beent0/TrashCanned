@@ -1,0 +1,2 @@
+# Store and check out text files with LF on every OS (Windows autocrlf breaks files used inside Linux containers).
+* text=auto eol=lf
