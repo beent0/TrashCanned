@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador TrashCanned</title>
+<style>
+  :root { --fundo: #f6f7f5; --texto: #1d2320; --borda: #c9cfca; --verde: #2f7d4f; --ambar: #c27c0e; --vermelho: #b3261e; --cinza: #6b736e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 18px/1.4 system-ui, sans-serif; background: var(--fundo); color: var(--texto); }
+  h1 { font-size: 26px; margin: 0 0 12px; }
+  h2 { font-size: 20px; margin: 24px 0 8px; }
+  section { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 12px 16px; }
+  .linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--borda); text-align: left; vertical-align: middle; }
+  th { font-size: 15px; color: var(--cinza); font-weight: 600; }
+  input, select, button { font: inherit; padding: 4px 8px; border: 1px solid var(--borda); border-radius: 6px; background: #fff; }
+  input[type=number] { width: 6em; }
+  input.picos { width: 16em; }
+  button { cursor: pointer; background: #eef1ee; }
+  button:hover { background: #e1e6e2; }
+  button.ativo { background: var(--ambar); color: #fff; border-color: var(--ambar); }
+  .barra { width: 140px; height: 14px; background: #e5e8e5; border-radius: 7px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .barra > div { height: 100%; background: var(--verde); }
+  .alto > div { background: var(--ambar); }
+  .cheio > div { background: var(--vermelho); }
+  .nivel { display: inline-block; width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+  .etiqueta { font-size: 14px; padding: 2px 8px; border-radius: 10px; background: #e5e8e5; color: var(--cinza); }
+  .etiqueta.on { background: var(--vermelho); color: #fff; }
+  #mensagem { min-height: 1.4em; margin: 8px 0; color: var(--vermelho); }
+  .tabela { overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>Simulador de sensores</h1>
+
+<section>
+  <div class="linha">
+    <button id="pausa" type="button">Pausar enchimento</button>
+    <label>SPEED <input id="speed" type="number" min="0.1" max="1000" step="any"></label>
+    <button id="aplicarSpeed" type="button">Aplicar</button>
+    <span id="speedAtual" class="etiqueta"></span>
+  </div>
+</section>
+<div id="mensagem" role="status"></div>
+
+<h2>Sensores</h2>
+<section class="tabela">
+  <table>
+    <thead><tr><th>Sensor</th><th>Nível</th><th>Definir nível</th><th>Zona</th><th>Taxa própria (pp/h)</th><th>Taxa atual</th><th>Silêncio</th></tr></thead>
+    <tbody id="sensores"></tbody>
+  </table>
+</section>
+
+<h2>Zonas</h2>
+<section class="tabela">
+  <table>
+    <thead><tr><th>Zona</th><th>Taxa base (pp/h)</th><th>Picos (hora Açores, de-até:fator)</th><th></th></tr></thead>
+    <tbody id="zonas"></tbody>
+  </table>
+</section>
+
+<script>
+const $ = (sel, el = document) => el.querySelector(sel);
+const mensagem = $('#mensagem');
+let estado;
+
+async function pedir(metodo, caminho, corpo) {
+  const r = await fetch(caminho, {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json' },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  });
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(dados.erro || `erro ${r.status}`);
+  return dados;
+}
+
+async function enviar(metodo, caminho, corpo) {
+  try {
+    mostrar(await pedir(metodo, caminho, corpo));
+    mensagem.textContent = '';
+  } catch (err) {
+    mensagem.textContent = err.message;
+  }
+}
+
+const picosTexto = (picos) => picos.map((p) => `${p.de}-${p.ate}:${p.fator}`).join(', ');
+// "10-19:2.5, 7-9:1.5" -> [{de, ate, fator}]; the server validates the values.
+const picosLer = (texto) =>
+  texto.split(',').map((t) => t.trim()).filter(Boolean).map((t) => {
+    const m = t.match(/^(\d+)\s*-\s*(\d+)\s*:\s*([\d.]+)$/);
+    if (!m) throw new Error(`pico inválido: "${t}" (formato de-até:fator)`);
+    return { de: Number(m[1]), ate: Number(m[2]), fator: Number(m[3]) };
+  });
+
+function linhaSensor(s) {
+  const tr = document.createElement('tr');
+  tr.dataset.id = s.id;
+  tr.innerHTML = `
+    <td><strong></strong></td>
+    <td><span class="barra"><div></div></span> <span class="nivel"></span></td>
+    <td class="linha"><input type="number" min="0" max="100" step="any" placeholder="%" class="novoNivel">
+      <button type="button" class="definir">Definir</button><button type="button" class="esvaziar">Esvaziar</button></td>
+    <td><select class="zona"></select></td>
+    <td class="linha"><input type="number" min="0" step="any" class="taxa" placeholder="da zona">
+      <button type="button" class="aplicarTaxa">Aplicar</button></td>
+    <td class="taxaAtual"></td>
+    <td class="linha"><button type="button" class="silenciar"></button> <span class="etiqueta janela">janela</span></td>`;
+  $('strong', tr).textContent = s.id;
+  const caminho = `/sensores/${encodeURIComponent(s.id)}`;
+  const nivelNovo = $('.novoNivel', tr);
+  $('.definir', tr).onclick = () => {
+    if (nivelNovo.value === '') return;
+    enviar('PATCH', caminho, { nivel: Number(nivelNovo.value) });
+    nivelNovo.value = '';
+  };
+  $('.esvaziar', tr).onclick = () => enviar('PATCH', caminho, { nivel: 0 });
+  $('.zona', tr).onchange = (e) => enviar('PATCH', caminho, { zona: e.target.value });
+  $('.aplicarTaxa', tr).onclick = () => {
+    const v = $('.taxa', tr).value;
+    limpar($('.taxa', tr));
+    enviar('PATCH', caminho, { taxa_pct_h: v === '' ? null : Number(v) });
+  };
+  $('.silenciar', tr).onclick = () => {
+    const atual = estado.sensores.find((x) => x.id === s.id);
+    enviar('PATCH', caminho, { silenciado: !atual.silenciado });
+  };
+  return tr;
+}
+
+function linhaZona(nome) {
+  const tr = document.createElement('tr');
+  tr.dataset.nome = nome;
+  tr.innerHTML = `<td><strong></strong></td><td><input type="number" min="0" step="any" class="base"></td>
+    <td><input class="picos"></td><td><button type="button" class="guardar">Guardar</button></td>`;
+  $('strong', tr).textContent = nome;
+  $('.guardar', tr).onclick = () => {
+    try {
+      const corpo = { taxa_pct_h: Number($('.base', tr).value), picos: picosLer($('.picos', tr).value) };
+      limpar($('.base', tr), $('.picos', tr));
+      enviar('PUT', `/zonas/${encodeURIComponent(nome)}`, corpo);
+    } catch (err) {
+      mensagem.textContent = err.message;
+    }
+  };
+  return tr;
+}
+
+// Only fills an input the presenter is not editing, so polling never overwrites typing.
+function preencher(input, valor) {
+  if (document.activeElement !== input && input.dataset.sujo !== '1') input.value = valor;
+}
+document.addEventListener('input', (e) => { e.target.dataset.sujo = '1'; });
+const limpar = (...inputs) => inputs.forEach((i) => delete i.dataset.sujo);
+
+function mostrar(novo) {
+  estado = novo;
+  const pausa = $('#pausa');
+  pausa.textContent = estado.pausado ? 'Retomar enchimento' : 'Pausar enchimento';
+  pausa.classList.toggle('ativo', estado.pausado);
+  $('#speedAtual').textContent = `atual: ×${estado.speed}`;
+
+  const corpoSensores = $('#sensores');
+  for (const s of estado.sensores) {
+    const tr = corpoSensores.querySelector(`tr[data-id="${CSS.escape(s.id)}"]`) || corpoSensores.appendChild(linhaSensor(s));
+    const barra = $('.barra', tr);
+    barra.firstElementChild.style.width = `${s.nivel}%`;
+    barra.classList.toggle('alto', s.nivel >= 70 && s.nivel < 90);
+    barra.classList.toggle('cheio', s.nivel >= 90);
+    $('.nivel', tr).textContent = `${s.nivel.toFixed(1)} %`;
+    const zona = $('.zona', tr);
+    if (zona.options.length !== Object.keys(estado.zonas).length) {
+      zona.replaceChildren(...Object.keys(estado.zonas).map((n) => new Option(n, n)));
+    }
+    if (document.activeElement !== zona) zona.value = s.zona;
+    preencher($('.taxa', tr), s.taxa_pct_h ?? '');
+    $('.taxaAtual', tr).textContent = `${s.taxa_atual} pp/h`;
+    const silenciar = $('.silenciar', tr);
+    silenciar.textContent = s.silenciado ? 'Ligar' : 'Silenciar';
+    silenciar.classList.toggle('ativo', s.silenciado);
+    $('.janela', tr).classList.toggle('on', s.silencio_janela);
+    $('.janela', tr).title = s.silencio_janela ? 'em silêncio pela janela configurada' : 'fora da janela de silêncio';
+  }
+
+  const corpoZonas = $('#zonas');
+  for (const [nome, z] of Object.entries(estado.zonas)) {
+    const tr = corpoZonas.querySelector(`tr[data-nome="${CSS.escape(nome)}"]`) || corpoZonas.appendChild(linhaZona(nome));
+    preencher($('.base', tr), z.taxa_pct_h);
+    preencher($('.picos', tr), picosTexto(z.picos));
+  }
+}
+
+$('#pausa').onclick = () => enviar('PATCH', '/global', { pausado: !estado.pausado });
+$('#aplicarSpeed').onclick = () => {
+  const v = $('#speed').value;
+  if (v !== '') enviar('PATCH', '/global', { speed: Number(v) });
+};
+
+async function atualizar() {
+  try {
+    mostrar(await pedir('GET', '/estado'));
+  } catch (err) {
+    mensagem.textContent = `sem ligação ao simulador: ${err.message}`;
+  }
+}
+atualizar();
+setInterval(atualizar, 1000);
+</script>
+</body>
+</html>

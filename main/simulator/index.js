@@ -2,13 +2,14 @@
 // Config and behaviour: decisions doc §7 and .env.example.
 import { readFileSync } from 'node:fs';
 import mqtt from 'mqtt';
+import { criarControlo } from './controlo.js';
+import { criarServidor } from './servidor.js';
 import {
   ZONAS_PADRAO,
   atrasoReligacao,
   guardar,
   horaAcores,
   proximoNivel,
-  silencioso,
   taxaAtual,
 } from './sim.js';
 
@@ -61,6 +62,15 @@ function enviar(s) {
   }
 }
 
+function publicar(s, agora = Date.now()) {
+  guardar(
+    s.buffer,
+    { sensor_id: s.id, nivel_enchimento: Number(s.nivel.toFixed(1)), data_hora: new Date(agora).toISOString() },
+    MAX_BUFFER,
+  );
+  enviar(s);
+}
+
 const inicio = Date.now();
 const sensores = configs.map((c) => {
   const s = { ...c, nivel: Math.random() * 50, buffer: [] };
@@ -68,6 +78,7 @@ const sensores = configs.map((c) => {
   s.client.on('connect', () => enviar(s));
   return s;
 });
+const controlo = criarControlo({ sensores, zonas, speed, inicio, publicar });
 
 // Test-only: learns about pickups so the sensor restarts from an empty container. Sensors themselves never subscribe (NFR-34).
 const observador = ligar('sim-observador', env.OBSERVER_USERNAME, env.OBSERVER_PASSWORD);
@@ -88,16 +99,24 @@ setInterval(() => {
   const agora = Date.now();
   const hora = horaAcores(new Date(agora));
   for (const s of sensores) {
-    s.nivel = proximoNivel(s.nivel, taxaAtual(zonas[s.zona], hora, s.taxa_pct_h), agora - ultimo, speed);
-    if (silencioso(s.silencioso, inicio, agora)) continue;
-    guardar(
-      s.buffer,
-      { sensor_id: s.id, nivel_enchimento: Number(s.nivel.toFixed(1)), data_hora: new Date(agora).toISOString() },
-      MAX_BUFFER,
-    );
-    enviar(s);
+    // Paused: the level freezes but readings keep flowing, so pausing raises no "sem comunicação" alert.
+    if (!controlo.pausado) {
+      s.nivel = proximoNivel(s.nivel, taxaAtual(controlo.zonas[s.zona], hora, s.taxa_pct_h), agora - ultimo, controlo.speed);
+    }
+    if (!controlo.silente(s)) publicar(s, agora);
   }
   ultimo = agora;
 }, intervalMs);
 
 console.log(`${sensores.length} sensores, intervalo ${intervalMs} ms, SPEED ${speed}`);
+
+// Dashboard only with a password: Basic auth is the only protection (HTTPS comes from the proxy in front).
+const httpPort = Number(env.SIM_HTTP_PORT || 8090);
+if (env.SIM_ADMIN_PASSWORD) {
+  const pagina = readFileSync(new URL('./painel.html', import.meta.url), 'utf8');
+  criarServidor({ controlo, password: env.SIM_ADMIN_PASSWORD, pagina }).listen(httpPort, () =>
+    console.log(`painel do simulador na porta ${httpPort}`),
+  );
+} else {
+  console.warn('SIM_ADMIN_PASSWORD vazio: painel do simulador desligado');
+}
