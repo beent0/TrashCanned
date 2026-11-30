@@ -77,9 +77,12 @@ async function pedir(metodo, caminho, corpo) {
   return dados;
 }
 
-async function enviar(metodo, caminho, corpo) {
+// Inputs passed in stop being "dirty" only once the server accepts the change, so a 400 keeps what was typed.
+async function enviar(metodo, caminho, corpo, ...gravados) {
   try {
-    mostrar(await pedir(metodo, caminho, corpo));
+    const novo = await pedir(metodo, caminho, corpo);
+    limpar(...gravados);
+    mostrar(novo);
     mensagem.textContent = '';
   } catch (err) {
     mensagem.textContent = err.message;
@@ -120,8 +123,7 @@ function linhaSensor(s) {
   $('.zona', tr).onchange = (e) => enviar('PATCH', caminho, { zona: e.target.value });
   $('.aplicarTaxa', tr).onclick = () => {
     const v = $('.taxa', tr).value;
-    limpar($('.taxa', tr));
-    enviar('PATCH', caminho, { taxa_pct_h: v === '' ? null : Number(v) });
+    enviar('PATCH', caminho, { taxa_pct_h: v === '' ? null : Number(v) }, $('.taxa', tr));
   };
   $('.silenciar', tr).onclick = () => {
     const atual = estado.sensores.find((x) => x.id === s.id);
@@ -141,8 +143,7 @@ function linhaZona(nome) {
       const base = $('.base', tr).value;
       // Empty goes as null so the server rejects it instead of Number('') silently saving 0.
       const corpo = { taxa_pct_h: base === '' ? null : Number(base), picos: picosLer($('.picos', tr).value) };
-      limpar($('.base', tr), $('.picos', tr));
-      enviar('PUT', `/zonas/${encodeURIComponent(nome)}`, corpo);
+      enviar('PUT', `/zonas/${encodeURIComponent(nome)}`, corpo, $('.base', tr), $('.picos', tr));
     } catch (err) {
       mensagem.textContent = err.message;
     }
