@@ -17,19 +17,19 @@ const servicos = {
 };
 
 const base = { protocolVersion: 5, reconnectPeriod: 0, connectTimeout: 5000 };
-const tls = (extra) => ({ ...base, ca: env.BROKER_CA && readFileSync(env.BROKER_CA), ...extra });
+const opcoesTls = (extra) => ({ ...base, ca: env.BROKER_CA && readFileSync(env.BROKER_CA), ...extra });
 
 const servico = (nome) =>
   mqtt.connectAsync(env.BROKER_URL, { ...base, clientId: `${nome}-${randomUUID()}`, username: nome, password: servicos[nome] });
 // Only SNS-SIM-003: nfr34.test.js runs in parallel as SNS-SIM-001/002, and a second connection with the same
 // client id would take over (disconnect) the other test's session.
 const sensor = (id, clientId = id) =>
-  mqtt.connectAsync(env.BROKER_TLS_URL, tls({ clientId, username: id, password: env.MQTT_SENSOR_PASSWORD }));
+  mqtt.connectAsync(env.BROKER_TLS_URL, opcoesTls({ clientId, username: id, password: env.MQTT_SENSOR_PASSWORD }));
 // Like the simulator: the observer connects on 8883 as the sensors do (KAN-48).
 const observador = () =>
   mqtt.connectAsync(
     env.BROKER_TLS_URL,
-    tls({ clientId: `sim-observador-${randomUUID()}`, username: 'sim-observador', password: env.MQTT_OBSERVER_PASSWORD }),
+    opcoesTls({ clientId: `sim-observador-${randomUUID()}`, username: 'sim-observador', password: env.MQTT_OBSERVER_PASSWORD }),
   );
 
 async function comCliente(ligacao, fn) {
@@ -59,7 +59,7 @@ const recusaSubscrever = (client, filtro) =>
 describe('broker (KAN-56)', { skip }, () => {
   test('recusa ligações anónimas nas duas portas', async () => {
     await assert.rejects(mqtt.connectAsync(env.BROKER_URL, base));
-    await assert.rejects(mqtt.connectAsync(env.BROKER_TLS_URL, tls()));
+    await assert.rejects(mqtt.connectAsync(env.BROKER_TLS_URL, opcoesTls()));
   });
 
   test('8883 não é aceite por um cliente que confia noutra CA', async () => {
