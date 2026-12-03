@@ -22,6 +22,8 @@ const tls = (extra) => ({ ...base, ca: env.BROKER_CA && readFileSync(env.BROKER_
 
 const servico = (nome) =>
   mqtt.connectAsync(env.BROKER_URL, { ...base, clientId: `${nome}-${randomUUID()}`, username: nome, password: servicos[nome] });
+// Only SNS-SIM-003: nfr34.test.js runs in parallel as SNS-SIM-001/002, and a second connection with the same
+// client id would take over (disconnect) the other test's session.
 const sensor = (id, clientId = id) =>
   mqtt.connectAsync(env.BROKER_TLS_URL, tls({ clientId, username: id, password: env.MQTT_SENSOR_PASSWORD }));
 
@@ -57,17 +59,17 @@ describe('broker (KAN-56)', { skip }, () => {
 
   test('8883 recusa um certificado que não é da CA de desenvolvimento', async () => {
     await assert.rejects(
-      mqtt.connectAsync(env.BROKER_TLS_URL, { ...base, username: 'SNS-SIM-001', password: env.MQTT_SENSOR_PASSWORD }),
+      mqtt.connectAsync(env.BROKER_TLS_URL, { ...base, username: 'SNS-SIM-003', password: env.MQTT_SENSOR_PASSWORD }),
       /self-signed|unable to (get|verify)/i,
     );
   });
 
   test('sensor não se liga com o client id de outro sensor', async () => {
-    await assert.rejects(sensor('SNS-SIM-001', 'SNS-SIM-002'));
+    await assert.rejects(sensor('SNS-SIM-003', 'SNS-SIM-002'));
   });
 
   test('sensor não subscreve nada', () =>
-    comCliente(sensor('SNS-SIM-001'), (c) => recusaSubscrever(c, 'eventos/recolha/registada')));
+    comCliente(sensor('SNS-SIM-003'), (c) => recusaSubscrever(c, 'eventos/recolha/registada')));
 
   test('leitura de um sensor chega à Monitorização pela subscrição partilhada', () =>
     comCliente(servico('svc-monitorizacao'), async (mon) => {
@@ -85,7 +87,7 @@ describe('broker (KAN-56)', { skip }, () => {
       await podeSubscrever(c, '$CONTROL/dynamic-security/v1/response');
       await publica(c, '$CONTROL/dynamic-security/v1');
       await recusaPublicar(c, 'eventos/nivel/atualizado');
-      await recusaPublicar(c, 'sensores/SNS-SIM-001/leitura');
+      await recusaPublicar(c, 'sensores/SNS-SIM-003/leitura');
       await recusaSubscrever(c, 'eventos/alerta/#');
     }));
 
