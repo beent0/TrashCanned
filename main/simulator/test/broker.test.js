@@ -14,7 +14,6 @@ const servicos = {
   'svc-core': env.MQTT_SVC_CORE_PASSWORD,
   'svc-monitorizacao': env.MQTT_SVC_MONITORIZACAO_PASSWORD,
   'svc-experience': env.MQTT_SVC_EXPERIENCE_PASSWORD,
-  'sim-observador': env.MQTT_OBSERVER_PASSWORD,
 };
 
 const base = { protocolVersion: 5, reconnectPeriod: 0, connectTimeout: 5000 };
@@ -26,6 +25,12 @@ const servico = (nome) =>
 // client id would take over (disconnect) the other test's session.
 const sensor = (id, clientId = id) =>
   mqtt.connectAsync(env.BROKER_TLS_URL, tls({ clientId, username: id, password: env.MQTT_SENSOR_PASSWORD }));
+// Like the simulator: the observer connects on 8883 as the sensors do (KAN-48).
+const observador = () =>
+  mqtt.connectAsync(
+    env.BROKER_TLS_URL,
+    tls({ clientId: `sim-observador-${randomUUID()}`, username: 'sim-observador', password: env.MQTT_OBSERVER_PASSWORD }),
+  );
 
 async function comCliente(ligacao, fn) {
   const client = await ligacao;
@@ -116,8 +121,8 @@ describe('broker (KAN-56)', { skip }, () => {
       await recusaSubscrever(c, '$SYS/#');
     }));
 
-  test('sim-observador só subscreve recolhas registadas', () =>
-    comCliente(servico('sim-observador'), async (c) => {
+  test('sim-observador liga-se por TLS e só subscreve recolhas registadas', () =>
+    comCliente(observador(), async (c) => {
       await podeSubscrever(c, 'eventos/recolha/registada');
       await recusaSubscrever(c, 'eventos/alerta/#');
       await recusaPublicar(c, 'eventos/recolha/registada');
