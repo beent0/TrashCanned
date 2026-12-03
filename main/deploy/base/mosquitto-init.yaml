@@ -22,17 +22,35 @@ spec:
             - name: DYNSEC_DEV_SEED
               value: "true"
             - name: MQTT_ADMIN_PASSWORD
-              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: admin } }
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-mqtt
+                  key: admin
             - name: MQTT_SVC_CORE_PASSWORD
-              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: svc-core } }
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-mqtt
+                  key: svc-core
             - name: MQTT_SVC_MONITORIZACAO_PASSWORD
-              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: svc-monitorizacao } }
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-mqtt
+                  key: svc-monitorizacao
             - name: MQTT_SVC_EXPERIENCE_PASSWORD
-              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: svc-experience } }
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-mqtt
+                  key: svc-experience
             - name: MQTT_SENSOR_PASSWORD
-              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: sensor } }
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-mqtt
+                  key: sensor
             - name: MQTT_OBSERVER_PASSWORD
-              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: sim-observador } }
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-mqtt
+                  key: sim-observador
           volumeMounts:
             - name: init
               mountPath: /init
