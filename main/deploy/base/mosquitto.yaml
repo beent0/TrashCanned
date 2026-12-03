@@ -1,6 +1,6 @@
-# shortcut: in-cluster only, no external access, because 1883 is anonymous; KAN-56 adds the TLS 8883 listener
-# to mosquitto.conf and KAN-79 exposes it with its own Service (NodePort locally, LoadBalancer on the homelab).
-# From a laptop: kubectl -n trashcanned port-forward svc/mosquitto 1883
+# In-cluster only: 1883 for services, 8883 (TLS) for sensors. KAN-79 exposes 8883 with its own Service
+# (NodePort locally, LoadBalancer on the homelab) and adds the NetworkPolicy on 1883.
+# From a laptop: kubectl -n trashcanned port-forward svc/mosquitto 1883 8883
 apiVersion: v1
 kind: Service
 metadata:
@@ -12,6 +12,8 @@ spec:
   ports:
     - name: mqtt
       port: 1883
+    - name: mqtts
+      port: 8883
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -34,6 +36,15 @@ spec:
           ports:
             - name: mqtt
               containerPort: 1883
+            - name: mqtts
+              containerPort: 8883
+          env:
+            # Only used when the dynamic-security file is first created on the volume.
+            - name: MOSQUITTO_DYNSEC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-mqtt
+                  key: admin
           readinessProbe:
             tcpSocket:
               port: mqtt
@@ -41,12 +52,21 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /mosquitto/config
+            - name: tls
+              mountPath: /mosquitto/certs
+              readOnly: true
             - name: data
               mountPath: /mosquitto/data
       volumes:
         - name: config
           configMap:
             name: mosquitto-config
+        - name: tls
+          secret:
+            secretName: mosquitto-tls
+            items:
+              - { key: server.crt, path: server.crt }
+              - { key: server.key, path: server.key }
   volumeClaimTemplates:
     - metadata:
         name: data

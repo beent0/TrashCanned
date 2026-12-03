@@ -1,0 +1,42 @@
+# Creates the dynamic-security roles and clients (KAN-56); same script as the compose mosquitto-init service.
+# Idempotent. The finished Job is deleted after ttlSecondsAfterFinished so the next kubectl apply -k runs it
+# again (a Job's pod template is immutable, so it cannot be updated in place when the script hash changes).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mosquitto-init
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 120
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mosquitto-init
+          image: eclipse-mosquitto:2
+          command: ["sh", "/init/mosquitto-init.sh"]
+          env:
+            - name: MQTT_HOST
+              value: mosquitto
+            # shortcut: dev seed on in the base (local k3d); the homelab overlay (KAN-75) sets it to "false".
+            - name: DYNSEC_DEV_SEED
+              value: "true"
+            - name: MQTT_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: admin } }
+            - name: MQTT_SVC_CORE_PASSWORD
+              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: svc-core } }
+            - name: MQTT_SVC_MONITORIZACAO_PASSWORD
+              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: svc-monitorizacao } }
+            - name: MQTT_SVC_EXPERIENCE_PASSWORD
+              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: svc-experience } }
+            - name: MQTT_SENSOR_PASSWORD
+              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: sensor } }
+            - name: MQTT_OBSERVER_PASSWORD
+              valueFrom: { secretKeyRef: { name: trashcanned-mqtt, key: sim-observador } }
+          volumeMounts:
+            - name: init
+              mountPath: /init
+      volumes:
+        - name: init
+          configMap:
+            name: mosquitto-init
