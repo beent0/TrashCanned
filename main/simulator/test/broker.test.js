@@ -57,10 +57,11 @@ describe('broker (KAN-56)', { skip }, () => {
     await assert.rejects(mqtt.connectAsync(env.BROKER_TLS_URL, tls()));
   });
 
-  test('8883 recusa um certificado que não é da CA de desenvolvimento', async () => {
+  test('8883 não é aceite por um cliente que confia noutra CA', async () => {
+    const outraCa = readFileSync(new URL('./fixtures/outra-ca.crt', import.meta.url));
     await assert.rejects(
-      mqtt.connectAsync(env.BROKER_TLS_URL, { ...base, username: 'SNS-SIM-003', password: env.MQTT_SENSOR_PASSWORD }),
-      /self-signed|unable to (get|verify)/i,
+      mqtt.connectAsync(env.BROKER_TLS_URL, { ...base, ca: outraCa, username: 'SNS-SIM-003', password: env.MQTT_SENSOR_PASSWORD }),
+      /unable to (get|verify)|self-signed/i,
     );
   });
 
