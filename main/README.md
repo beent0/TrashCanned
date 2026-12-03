@@ -7,7 +7,7 @@ Decisões de arquitetura: `../Phase 3/Resources/TrashCanned_Fase3_Decisoes.pdf`.
 | `backend/` | NestJS. Um só código, três deployments: `SERVICE=experience\|core\|monitorizacao` escolhe o módulo raiz (`src/<service>/`). Prefixo `/api/v1`, `GET /api/v1/health` em todos. |
 | `frontend/` | React + Vite + TypeScript. Em produção é servido pelo `experience`. |
 | `simulator/` | Simulador de sensores (MQTT.js): publica em `sensores/{sensor_id}/leitura`. |
-| `deploy/base/` | Manifestos Kubernetes (base Kustomize) e `mosquitto.conf`, partilhado com o docker-compose. |
+| `deploy/base/` | Manifestos Kubernetes (base Kustomize), `mosquitto.conf`, `mosquitto-init.sh` e `tls/`, partilhados com o docker-compose. |
 | `Dockerfile` | Uma imagem por deployment: `docker build --target experience\|core\|monitorizacao .` |
 
 ## Correr tudo
@@ -24,7 +24,35 @@ Com `--build`, a imagem construída fica com a mesma tag (`ghcr.io/beent0/trashc
 
 - Aplicação: http://localhost:8080 (experience, serve o React e `/api/v1`)
 - PostgreSQL 16: `localhost:5432` (credenciais em `.env.example`)
-- Mosquitto: `localhost:1883` (sem TLS nem autenticação até ao KAN-56)
+- Mosquitto: `localhost:8883` (TLS, sensores) e `localhost:1883` (serviços, só na máquina local). Ver [Broker MQTT](#broker-mqtt).
+
+## Broker MQTT
+
+O Mosquitto 2 não aceita ligações anónimas: cada cliente autentica-se no plugin dynamic security (decisões §1).
+
+| Porta | Para | Clientes |
+|---|---|---|
+| 8883 (TLS) | sensores e simulador | `SNS-…` (papel `sensor`: só publica em `sensores/{o seu id}/leitura`), `sim-observador` |
+| 1883 | serviços dentro do cluster | `svc-core`, `svc-monitorizacao`, `svc-experience`, cada um só com os tópicos de que precisa |
+
+- **`mosquitto-init`** cria os papéis e os clientes em cada arranque (no docker-compose é um serviço que corre e sai; no Kubernetes é um Job) e repõe as palavras-passe a partir do ambiente. Com `DYNSEC_DEV_SEED=true` cria também `SNS-SIM-001..003` e `sim-observador`, que só existem em desenvolvimento.
+- **Palavras-passe:** valores de desenvolvimento por omissão no `docker-compose.yml` (alteráveis no `.env`, ver `.env.example`) e no Secret `trashcanned-mqtt` do Kubernetes. Cada serviço recebe `MQTT_USERNAME` e `MQTT_PASSWORD`.
+- **Palavra-passe do admin:** `MQTT_ADMIN_PASSWORD` (pelo menos 12 caracteres) só é usada quando o ficheiro do dynamic security é criado no volume, no primeiro arranque. Para a mudar depois, apague o volume (`docker compose down -v`, que apaga também a base de dados) ou use `mosquitto_ctrl dynsec setClientPassword admin`.
+- **Certificados:** `deploy/base/tls/` tem uma CA e um certificado de servidor só para desenvolvimento (válidos para `localhost`, `127.0.0.1`, `mosquitto` e `mosquitto.trashcanned.svc.cluster.local`). Os clientes confiam em `tls/ca.crt` (`MQTT_CA` no simulador). Para os gerar de novo: `sh deploy/base/tls/gerar-certs.sh` (usa o openssl dentro do Docker).
+
+### Testes do broker
+
+`simulator/test/broker.test.js` (papéis e ligações) e `simulator/test/nfr34.test.js` (NFR-34) ligam-se ao broker do docker-compose e ficam desativados sem as variáveis abaixo. O CI corre-os no job `broker`. Localmente, pare primeiro o simulador, que usa os mesmos sensores:
+
+```sh
+cd main
+docker compose stop simulator
+docker compose run --rm mosquitto-init
+cd simulator
+BROKER_URL=mqtt://localhost:1883 BROKER_TLS_URL=mqtts://localhost:8883 BROKER_CA=../deploy/base/tls/ca.crt MQTT_SVC_CORE_PASSWORD=trashcanned-dev-core MQTT_SVC_MONITORIZACAO_PASSWORD=trashcanned-dev-monitorizacao MQTT_SVC_EXPERIENCE_PASSWORD=trashcanned-dev-experience MQTT_SENSOR_PASSWORD=trashcanned-dev-sensor MQTT_OBSERVER_PASSWORD=trashcanned-dev-observador NFR34_URL=mqtts://localhost:8883 NFR34_SENSOR=SNS-SIM-001 NFR34_OUTRO=SNS-SIM-002 NFR34_PASSWORD=trashcanned-dev-sensor NFR34_CA=../deploy/base/tls/ca.crt npm test
+```
+
+No Kubernetes, o 8883 só é exposto fora do cluster na KAN-79; até lá: `kubectl -n trashcanned port-forward svc/mosquitto 1883 8883`.
 
 ## Imagens publicadas
 
