@@ -8,6 +8,7 @@ import {
   guardar,
   horaAcores,
   proximoNivel,
+  sensoresDaConfig,
   silencioso,
   taxaAtual,
 } from './sim.js';
@@ -20,17 +21,7 @@ const speed = Number(env.SPEED || 1);
 const MAX_BUFFER = 500;
 const zonas = { ...ZONAS_PADRAO, ...JSON.parse(env.ZONAS_JSON || '{}') };
 
-const configs = env.SENSORS_JSON
-  ? JSON.parse(env.SENSORS_JSON)
-  : Array.from({ length: Number(env.SENSORS || 3) }, (_, i) => ({
-      id: `SNS-SIM-${String(i + 1).padStart(3, '0')}`,
-      zona: i % 2 === 0 ? 'turistica' : 'residencial',
-    }));
-
-for (const c of configs) {
-  if (!c.id) throw new Error('SENSORS_JSON: sensor sem id');
-  if (!zonas[c.zona]) throw new Error(`${c.id}: zona desconhecida "${c.zona}"`);
-}
+const configs = sensoresDaConfig(env, zonas);
 
 // MQTT.js only retries at a fixed period, so reconnection is driven here with backoff.
 function ligar(nome, username, password) {

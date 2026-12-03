@@ -47,3 +47,19 @@ export function atrasoReligacao(tentativa) {
   const teto = Math.min(60_000, 1000 * 2 ** tentativa);
   return teto / 2 + Math.random() * (teto / 2);
 }
+
+// Sensor list from the environment: SENSORS_JSON, or SNS-SIM-001..N with alternating zones sharing SENSOR_PASSWORD.
+export function sensoresDaConfig(env, zonas) {
+  const configs = env.SENSORS_JSON
+    ? JSON.parse(env.SENSORS_JSON)
+    : Array.from({ length: Number(env.SENSORS || 3) }, (_, i) => ({
+        id: `SNS-SIM-${String(i + 1).padStart(3, '0')}`,
+        zona: i % 2 === 0 ? 'turistica' : 'residencial',
+        password: env.SENSOR_PASSWORD,
+      }));
+  for (const c of configs) {
+    if (!c.id) throw new Error('SENSORS_JSON: sensor sem id');
+    if (!zonas[c.zona]) throw new Error(`${c.id}: zona desconhecida "${c.zona}"`);
+  }
+  return configs;
+}
