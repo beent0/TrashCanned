@@ -34,11 +34,26 @@ until dynsec listRoles | grep -q super-admin; do
   sleep 1
 done
 
-# role <name> then "<acltype> <topic>" pairs, all allow.
+# role <name> then "<acltype> <topic>" pairs, all allow. The script is the source of truth for ACLs:
+# any ACL on the role that is not listed here (e.g. after narrowing a role) is removed.
 role() {
   nome=$1; shift
   ctl createRole "$nome"
-  while [ $# -gt 0 ]; do ctl addRoleACL "$nome" "$1" "$2" allow; shift 2; done
+  desejadas='|'
+  while [ $# -gt 0 ]; do
+    ctl addRoleACL "$nome" "$1" "$2" allow
+    desejadas="$desejadas$1 $2|"
+    shift 2
+  done
+  # getRole lists one ACL per line: "[ACLs:]  <acltype> : <allow|deny> : <topic> (priority: N)".
+  dynsec getRole "$nome" |
+    sed -n 's/^\(ACLs:\)\{0,1\} *\([A-Za-z]*\) *: [a-z]* : \(.*\) (priority: [-0-9]*)$/\2 \3/p' |
+    while read -r tipo topico; do
+      case "$desejadas" in
+        *"|$tipo $topico|"*) ;;
+        *) ctl removeRoleACL "$nome" "$tipo" "$topico" ;;
+      esac
+    done
 }
 
 # client <username> <password> <role> [clientid]: creates if missing, always resets the password from the env.
