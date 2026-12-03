@@ -1,5 +1,6 @@
-# In-cluster only: 1883 for services, 8883 (TLS) for sensors. KAN-79 exposes 8883 with its own Service
-# (NodePort locally, LoadBalancer on the homelab) and adds the NetworkPolicy on 1883.
+# In-cluster only: 1883 for services, 8883 (TLS) for sensors.
+# shortcut: no NetworkPolicy on 1883 yet (decisions §1 requires one); KAN-79 adds it and exposes 8883 with its own
+# Service (NodePort locally, LoadBalancer on the homelab).
 # From a laptop: kubectl -n trashcanned port-forward svc/mosquitto 1883 8883
 apiVersion: v1
 kind: Service
