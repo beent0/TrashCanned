@@ -1,0 +1,31 @@
+# Homelab (k3s): copy .env.example to .env here first, then kubectl apply -k deploy/overlays/homelab
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+images:
+  - name: ghcr.io/beent0/trashcanned-core
+    newTag: sha-16d87a5
+  - name: ghcr.io/beent0/trashcanned-monitorizacao
+    newTag: sha-16d87a5
+  - name: ghcr.io/beent0/trashcanned-experience
+    newTag: sha-16d87a5
+
+secretGenerator:
+  # shortcut: only the DB secret is replaced; once KAN-56 lands, also replace its TLS and trashcanned-mqtt secrets and turn DYNSEC_DEV_SEED off.
+  # Replaces the base dev credentials; the build fails when .env is missing.
+  - name: trashcanned-db
+    behavior: replace
+    envs:
+      - .env
+
+patches:
+  - target: { kind: StatefulSet }
+    patch: |-
+      - { op: add, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-path }
+  # shortcut: placeholder host, replace it when the real homelab hostname is known.
+  - target: { kind: Ingress, name: trashcanned }
+    patch: |-
+      - { op: add, path: /spec/rules/0/host, value: trashcanned.home.arpa }

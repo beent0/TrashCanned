@@ -1,0 +1,273 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["core", "monitorizacao"]
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  OPERADOR
+  TECNICO
+
+  @@map("utilizador_role")
+  @@schema("core")
+}
+
+enum RotaEstado {
+  GERADA
+  APROVADA
+  EM_CURSO
+  CONCLUIDA
+
+  @@map("rota_estado")
+  @@schema("core")
+}
+
+enum SensorTipo {
+  VOLUME
+
+  @@map("sensor_tipo")
+  @@schema("core")
+}
+
+enum SensorEstado {
+  FUNCIONAL
+  AVARIADO
+
+  @@map("sensor_estado")
+  @@schema("core")
+}
+
+enum AlertaTipo {
+  CONTENTOR_QUASE_CHEIO
+  CONTENTOR_CHEIO
+  SENSOR_SEM_COMUNICACAO
+
+  @@map("alerta_tipo")
+  @@schema("monitorizacao")
+}
+
+enum AlertaEstado {
+  ATIVO
+  RECONHECIDO
+  RESOLVIDO
+
+  @@map("alerta_estado")
+  @@schema("monitorizacao")
+}
+
+// ============================================================================
+// SCHEMA: core (Utilizador BD: trashcanned_core)
+// ============================================================================
+
+model Empresa {
+  id           Int          @id @default(autoincrement())
+  nome         String       @unique @db.VarChar(120)
+  utilizadores Utilizador[]
+
+  @@map("empresas")
+  @@schema("core")
+}
+
+model Utilizador {
+  id           Int       @id @default(autoincrement())
+  nome         String    @db.VarChar(120)
+  email        String    @unique @db.VarChar(160)
+  passwordHash String    @map("password_hash") @db.VarChar(100)
+  role         Role
+  ativo        Boolean   @default(true)
+  empresaId    Int?      @map("empresa_id")
+  empresa      Empresa?  @relation(fields: [empresaId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  criadoEm     DateTime  @default(now()) @map("criado_em") @db.Timestamptz
+
+  auditorias           Auditoria[]
+  rotasSupervisionadas Rota[]       @relation("RotaSupervisor")
+  rotasOperadas        Rota[]       @relation("RotaOperador")
+  recolhas             Recolha[]
+  calibracoes          Calibracao[]
+
+  @@map("utilizadores")
+  @@schema("core")
+}
+
+model Auditoria {
+  id           BigInt     @id @default(autoincrement())
+  utilizadorId Int        @map("utilizador_id")
+  utilizador   Utilizador @relation(fields: [utilizadorId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  acao         String     @db.VarChar(60)
+  entidade     String     @db.VarChar(40)
+  entidadeId   String     @map("entidade_id") @db.VarChar(40)
+  data         DateTime   @default(now()) @db.Timestamptz
+
+  @@map("auditoria")
+  @@schema("core")
+}
+
+model Deposito {
+  id        Int     @id @default(autoincrement())
+  nome      String  @db.VarChar(80)
+  latitude  Decimal @db.Decimal(10, 7)
+  longitude Decimal @db.Decimal(10, 7)
+  rotas     Rota[]
+
+  @@map("depositos")
+  @@schema("core")
+}
+
+model Rota {
+  id                  Int         @id @default(autoincrement())
+  data                DateTime    @db.Date
+  estado              RotaEstado  @default(GERADA)
+  depositoId          Int         @map("deposito_id")
+  deposito            Deposito    @relation(fields: [depositoId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  supervisorId        Int?        @map("supervisor_id")
+  supervisor          Utilizador? @relation("RotaSupervisor", fields: [supervisorId], references: [id], onUpdate: Cascade, onDelete: SetNull)
+  operadorId          Int?        @map("operador_id")
+  operador            Utilizador? @relation("RotaOperador", fields: [operadorId], references: [id], onUpdate: Cascade, onDelete: SetNull)
+  otimizada           Boolean     @default(false)
+  distanciaEstimadaKm Decimal     @map("distancia_estimada_km") @db.Decimal(6, 2)
+  duracaoEstimadaMin  Int?        @map("duracao_estimada_min")
+  horaInicio          DateTime?   @map("hora_inicio") @db.Timestamptz
+  horaFim             DateTime?   @map("hora_fim") @db.Timestamptz
+
+  paragens Paragem[]
+
+  @@map("rotas")
+  @@schema("core")
+}
+
+model Contentor {
+  id            String    @id @db.VarChar(30)
+  zona          String    @db.VarChar(80)
+  latitude      Decimal   @db.Decimal(10, 7)
+  longitude     Decimal   @db.Decimal(10, 7)
+  capacidadeL   Decimal   @map("capacidade_l") @db.Decimal(8, 1)
+  limiarAviso   Decimal   @default(80) @map("limiar_aviso") @db.Decimal(5, 2)
+  limiarCritico Decimal   @default(95) @map("limiar_critico") @db.Decimal(5, 2)
+  ultimaRecolha DateTime? @map("ultima_recolha") @db.Timestamptz
+
+  sensor   Sensor?
+  paragens Paragem[]
+
+  @@map("contentores")
+  @@schema("core")
+}
+
+model Paragem {
+  id          Int       @id @default(autoincrement())
+  rotaId      Int       @map("rota_id")
+  rota        Rota      @relation(fields: [rotaId], references: [id], onUpdate: Cascade, onDelete: Cascade)
+  contentorId String    @map("contentor_id") @db.VarChar(30)
+  contentor   Contentor @relation(fields: [contentorId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  ordem       Int
+
+  recolha Recolha?
+
+  @@unique([rotaId, ordem])
+  @@map("paragens")
+  @@schema("core")
+}
+
+model Recolha {
+  id          Int        @id @default(autoincrement())
+  paragemId   Int        @unique @map("paragem_id")
+  paragem     Paragem    @relation(fields: [paragemId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  operadorId  Int        @map("operador_id")
+  operador    Utilizador @relation(fields: [operadorId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  dataHora    DateTime   @default(now()) @map("data_hora") @db.Timestamptz
+  observacoes String?    @db.Text
+
+  @@map("recolhas")
+  @@schema("core")
+}
+
+model Sensor {
+  id               String       @id @db.VarChar(30)
+  tipo             SensorTipo   @default(VOLUME)
+  contentorId      String?      @unique @map("contentor_id") @db.VarChar(30)
+  contentor        Contentor?   @relation(fields: [contentorId], references: [id], onUpdate: Cascade, onDelete: SetNull)
+  estado           SensorEstado @default(FUNCIONAL)
+  ultimaCalibracao DateTime?    @map("ultima_calibracao") @db.Timestamptz
+
+  calibracoes Calibracao[]
+
+  @@map("sensores")
+  @@schema("core")
+}
+
+model Calibracao {
+  id                Int          @id @default(autoincrement())
+  sensorId          String       @map("sensor_id") @db.VarChar(30)
+  sensor            Sensor       @relation(fields: [sensorId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  tecnicoId         Int          @map("tecnico_id")
+  tecnico           Utilizador   @relation(fields: [tecnicoId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  data              DateTime     @default(now()) @db.Timestamptz
+  leituraReferencia Decimal      @map("leitura_referencia") @db.Decimal(5, 2)
+  correcaoPp        Decimal      @map("correcao_pp") @db.Decimal(5, 2)
+  observacoes       String?      @db.Text
+  novoEstado        SensorEstado @map("novo_estado")
+
+  @@map("calibracoes")
+  @@schema("core")
+}
+
+// ============================================================================
+// SCHEMA: monitorizacao (Utilizador BD: monitorizacao_svc)
+// ============================================================================
+
+model CopiaContentor {
+  contentorId       String    @id @map("contentor_id") @db.VarChar(30)
+  sensorId          String?   @map("sensor_id") @db.VarChar(30)
+  zona              String    @db.VarChar(80)
+  latitude          Decimal   @db.Decimal(10, 7)
+  longitude         Decimal   @db.Decimal(10, 7)
+  limiarAviso       Decimal   @map("limiar_aviso") @db.Decimal(5, 2)
+  limiarCritico     Decimal   @map("limiar_critico") @db.Decimal(5, 2)
+  nivelAtual        Decimal   @default(0) @map("nivel_atual") @db.Decimal(5, 2)
+  ultimaComunicacao DateTime? @map("ultima_comunicacao") @db.Timestamptz
+  atualizadoEm      DateTime  @default(now()) @map("atualizado_em") @db.Timestamptz
+
+  leituras Leitura[]
+  alertas  Alerta[]
+
+  @@map("copia_contentores")
+  @@schema("monitorizacao")
+}
+
+model Leitura {
+  id              BigInt         @id @default(autoincrement())
+  sensorId        String         @map("sensor_id") @db.VarChar(30)
+  contentorId     String         @map("contentor_id") @db.VarChar(30)
+  contentor       CopiaContentor @relation(fields: [contentorId], references: [contentorId], onUpdate: Cascade, onDelete: Restrict)
+  nivelEnchimento Decimal        @map("nivel_enchimento") @db.Decimal(5, 2)
+  dataHora        DateTime       @map("data_hora") @db.Timestamptz
+
+  @@unique([sensorId, dataHora])
+  @@index([contentorId, dataHora(sort: Desc)])
+  @@map("leituras")
+  @@schema("monitorizacao")
+}
+
+model Alerta {
+  id               Int            @id @default(autoincrement())
+  contentorId      String         @map("contentor_id") @db.VarChar(30)
+  contentor        CopiaContentor @relation(fields: [contentorId], references: [contentorId], onUpdate: Cascade, onDelete: Restrict)
+  sensorId         String?        @map("sensor_id") @db.VarChar(30)
+  tipo             AlertaTipo
+  estado           AlertaEstado   @default(ATIVO)
+  data             DateTime       @default(now()) @db.Timestamptz
+  descricao        String         @db.Text
+  reconhecidoPorId Int?           @map("reconhecido_por_id")
+  resolvidoPorId   Int?           @map("resolvido_por_id")
+
+  @@map("alertas")
+  @@schema("monitorizacao")
+}
