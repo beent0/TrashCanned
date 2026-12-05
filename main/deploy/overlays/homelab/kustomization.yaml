@@ -14,6 +14,7 @@ images:
     newTag: sha-16d87a5
 
 secretGenerator:
+  # shortcut: only the DB secret is replaced; once KAN-56 lands, also replace its TLS and trashcanned-mqtt secrets and turn DYNSEC_DEV_SEED off.
   # Replaces the base dev credentials; the build fails when .env is missing.
   - name: trashcanned-db
     behavior: replace
