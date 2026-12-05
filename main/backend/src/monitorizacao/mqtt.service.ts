@@ -34,6 +34,8 @@ export class MqttService
       password: process.env.MQTT_PASSWORD,
       protocolVersion: 5,
       clean: false,
+      properties: { sessionExpiryInterval: 3600 },
+      // shortcut: Deployment pods get a new HOSTNAME on restart, so the session survives reconnects only; use a StatefulSet for stable client IDs.
       clientId: `svc-monitorizacao-${process.env.HOSTNAME ?? 'local'}`,
       // Acks are sent only after the reading is processed: a crash or DB error leaves it un-acked for redelivery.
       customHandleAcks: (topico, mensagem, _pacote, done) => {
@@ -47,8 +49,7 @@ export class MqttService
                 erro: String(erro),
               }),
             );
-            // shortcut: never calling done() would stall the whole client (packets are handled one at a time), so the error variant
-            // skips the PUBACK without stalling; the broker redelivers only after a reconnect. Upgrade when a retry loop is needed.
+            // shortcut: done(error) skips the PUBACK without stalling the client, but redelivery waits for a reconnect; add a retry loop if needed.
             done(erro instanceof Error ? erro : new Error(String(erro)));
           },
         );
