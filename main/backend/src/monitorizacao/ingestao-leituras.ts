@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { lerDataIso } from './data-iso';
 
 export interface CopiaSensor {
   contentorId: string;
@@ -37,8 +38,6 @@ export abstract class Publicador {
 }
 
 const TOLERANCIA_FUTURO_MS = 5 * 60_000;
-const ISO_DATA_HORA =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 @Injectable()
 export class IngestaoLeituras {
@@ -117,11 +116,9 @@ export class IngestaoLeituras {
     ) {
       return { motivo: 'nivel_enchimento tem de ser um número entre 0 e 100' };
     }
-    if (typeof data_hora !== 'string' || !ISO_DATA_HORA.test(data_hora)) {
-      return { motivo: 'data_hora tem de ser uma data-hora ISO 8601 com fuso' };
-    }
-    const dataHora = new Date(data_hora);
-    if (Number.isNaN(dataHora.getTime())) {
+    const dataHora =
+      typeof data_hora === 'string' ? lerDataIso(data_hora) : null;
+    if (!dataHora) {
       return { motivo: 'data_hora tem de ser uma data-hora ISO 8601 com fuso' };
     }
     if (dataHora.getTime() > Date.now() + TOLERANCIA_FUTURO_MS) {

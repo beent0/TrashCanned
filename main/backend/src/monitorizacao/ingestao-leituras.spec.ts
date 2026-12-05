@@ -206,6 +206,10 @@ describe('IngestaoLeituras.processarLeitura', () => {
       invalida(TOPICO, msg({ nivel_enchimento: 'NaN' }), /nivel_enchimento/));
     it('data_hora inválida', () =>
       invalida(TOPICO, msg({ data_hora: 'ontem' }), /data_hora/));
+    it.each(['2026-02-31T00:00:00Z', '2026-01-01T24:00:00Z', 'Dec 5 2026'])(
+      'data_hora impossível ou fora de ISO %s',
+      (d) => invalida(TOPICO, msg({ data_hora: d }), /data_hora/),
+    );
     it('data_hora sem fuso', () =>
       invalida(TOPICO, msg({ data_hora: '2026-06-01T10:00:00' }), /data_hora/));
     it('data_hora a mais de 5 minutos no futuro', () =>

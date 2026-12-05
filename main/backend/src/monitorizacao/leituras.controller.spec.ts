@@ -79,6 +79,9 @@ describe('LeiturasController', () => {
   it.each([
     { data_inicio: 'ontem' },
     { data_fim: '2026-13-45' },
+    { data_inicio: '2026-02-31T00:00:00Z' },
+    { data_fim: '2026-01-01T24:00:00Z' },
+    { data_inicio: 'Dec 5 2026' },
     { page: '0' },
     { page: 'x' },
     { limit: '0' },

@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { lerDataIso } from './data-iso';
 
 interface ListarQuery {
   sensor_id?: string;
@@ -29,8 +30,8 @@ function inteiro(
 
 function data(nome: string, valor: string | undefined) {
   if (valor === undefined) return undefined;
-  const d = new Date(valor);
-  if (Number.isNaN(d.getTime()))
+  const d = lerDataIso(valor);
+  if (!d)
     throw new BadRequestException(`${nome} não é uma data-hora ISO válida`);
   return d;
 }
