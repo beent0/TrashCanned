@@ -1,7 +1,6 @@
 # Homelab (k3s): copy .env.example to .env here first, then kubectl apply -k deploy/overlays/homelab
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: trashcanned
 
 resources:
   - ../../base
