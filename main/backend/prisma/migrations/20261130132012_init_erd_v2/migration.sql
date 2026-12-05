@@ -257,14 +257,14 @@ ALTER TABLE "core"."contentores"
   ADD CONSTRAINT "chk_contentor_limiares"
   CHECK ("limiar_critico" > "limiar_aviso");
 
--- Utilizadores dedicados por schema
+-- Utilizadores dedicados por schema (sem password: o serviço migrate define-a a partir do ambiente)
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'trashcanned_core') THEN
-        CREATE ROLE trashcanned_core LOGIN PASSWORD 'trashcanned_core';
+        CREATE ROLE trashcanned_core LOGIN;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'monitorizacao_svc') THEN
-        CREATE ROLE monitorizacao_svc LOGIN PASSWORD 'monitorizacao_svc';
+        CREATE ROLE monitorizacao_svc LOGIN;
     END IF;
 END
 $$;
