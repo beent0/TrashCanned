@@ -19,6 +19,8 @@ jobs:
           cache: npm
           cache-dependency-path: main/backend/package-lock.json
       - run: npm ci
+      # Lint and build need the generated Prisma Client types.
+      - run: npx prisma generate
       - run: npx eslint "{src,test}/**/*.ts"
       - run: npm test
       - run: npm run test:e2e
@@ -88,6 +90,7 @@ jobs:
           - { service: core, context: main, target: core }
           - { service: monitorizacao, context: main, target: monitorizacao }
           - { service: experience, context: main, target: experience }
+          - { service: migrate, context: main, target: migrate }
           - { service: simulator, context: main/simulator, target: "" }
     env:
       PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
