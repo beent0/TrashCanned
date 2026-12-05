@@ -1600,6 +1600,8 @@ paths:
                         $ref: '#/components/schemas/Leitura'
                   required:
                   - items
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /process/alertas:
@@ -3722,6 +3724,12 @@ components:
           format: date-time
           example: '2026-11-19T14:25:00Z'
           nullable: true
+        associado_em:
+          type: string
+          format: date-time
+          example: '2026-11-19T14:25:00Z'
+          nullable: true
+          description: Momento da associação ao contentor atual; leituras anteriores são rejeitadas
       required:
       - id
       - tipo
@@ -3813,11 +3821,21 @@ components:
         sensor_id:
           type: string
           example: SNS-MIR-004A
+        contentor_id:
+          type: string
+          example: CNT-MIR-004
+        nivel_medido:
+          type: number
+          minimum: 0
+          maximum: 100
+          example: 94.2
+          description: Valor bruto enviado pelo sensor
         nivel_enchimento:
           type: number
           minimum: 0
           maximum: 100
           example: 96.2
+          description: Valor corrigido (nivel_medido + correcao_pp do contentor, limitado a 0..100)
         data_hora:
           type: string
           format: date-time
@@ -3825,6 +3843,8 @@ components:
       required:
       - id
       - sensor_id
+      - contentor_id
+      - nivel_medido
       - nivel_enchimento
       - data_hora
       description: Leitura guardada pelo serviço de Monitorização (chegou por MQTT, não por REST)
@@ -4156,6 +4176,17 @@ components:
       - contentor_id
       - sensor_id
       - data_hora
+    ContentorAtualizadoEvento:
+      type: object
+      description: Payload MQTT de contentor.atualizado (tópico eventos/contentor/atualizado). sensor_id e correcao_pp são enviados quando se regista uma calibração.
+      properties:
+        sensor_id:
+          type: string
+          example: SNS-SIM-001
+        correcao_pp:
+          type: number
+          example: -2.5
+          description: Correção em pontos percentuais somada ao nivel_medido
     OtimizacaoRequest:
       type: object
       properties:

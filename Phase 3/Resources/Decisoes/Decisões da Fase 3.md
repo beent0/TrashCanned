@@ -1,0 +1,37 @@
+# TrashCanned — Decisões da Fase 3
+
+Só regista o que muda em relação ao SDD da Fase 2. Quando não coincidem, prevalece este documento.
+
+Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Obsidian para ver as ligações.
+
+## Decisões
+
+1. [[01 Só MQTT, com o Eclipse Mosquitto|Só MQTT, com o Eclipse Mosquitto]] — *KAN-44 · 2026-11-23*
+2. [[02 Três deployments no Kubernetes|Três deployments no Kubernetes]] — *KAN-33 · 2026-11-23*
+3. [[03 Integração com a Câmara Municipal continua PINNED|Integração com a Câmara Municipal continua PINNED]] — *KAN-64 · 2026-11-23*
+4. [[04 Sensor de volume mensagem, contentor e calibração|Sensor de volume: mensagem, contentor e calibração]] — *KAN-47 · 2026-11-23*
+5. [[05 Organização do código e stack local de desenvolvimento|Organização do código e stack local de desenvolvimento]] — *KAN-53 · 2026-11-23*
+6. [[06 Requisitos não funcionais alterados|Requisitos não funcionais alterados]] — *KAN-44, KAN-33 · 2026-11-23*
+7. [[07 Simulador de sensores|Simulador de sensores]] — *KAN-48 · 2026-11-23*
+8. [[08 Imagens Docker no GitHub Container Registry e cluster local|Imagens Docker no GitHub Container Registry e cluster local]] — *KAN-73 · 2026-11-30*
+9. [[09 Manifestos Kubernetes base Kustomize|Manifestos Kubernetes: base Kustomize]] — *KAN-51 · 2026-11-30*
+10. [[10 docker-compose com as imagens do GHCR e fins de linha LF|docker-compose com as imagens do GHCR e fins de linha LF]] — *KAN-80 · 2026-11-30*
+11. [[11 Overlays Kustomize (local e homelab) e cluster k3d com um só comando|Overlays Kustomize (local e homelab) e cluster k3d com um só comando]] — *KAN-75 · 2026-12-05*
+12. [[12 Base de dados migrações Prisma, utilizadores por serviço e seed no docker-compose|Base de dados: migrações Prisma, utilizadores por serviço e seed no docker-compose]] — *KAN-54 · 2026-12-05*
+13. [[13 Painel de controlo do simulador|Painel de controlo do simulador]] — *KAN-71 · 2026-11-30*
+14. [[14 Mosquitto com TLS, dynamic security e papéis por cliente|Mosquitto com TLS, dynamic security e papéis por cliente]] — *KAN-56 · 2026-12-03*
+15. [[15 Consumidor de leituras da Monitorização|Consumidor de leituras da Monitorização]] — *KAN-27 · 2026-12-05*
+
+## Temas
+
+- [[MQTT]]
+- [[Segurança]]
+- [[Kubernetes]]
+- [[Docker]]
+- [[CI e imagens]]
+- [[Base de dados]]
+- [[Backend]]
+- [[Monitorização]]
+- [[Sensores]]
+- [[Simulador]]
+- [[Requisitos e âmbito]]

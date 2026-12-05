@@ -65,7 +65,7 @@ async function main() {
   const contentoresAzores = [
     {
       id: 'Dumpster_01',
-      sensorId: 'Sensor_01',
+      sensorId: 'SNS-SIM-001',
       zona: 'Ponta Delgada - Portas da Cidade',
       latitude: 37.739612,
       longitude: -25.668739,
@@ -73,7 +73,7 @@ async function main() {
     },
     {
       id: 'Dumpster_02',
-      sensorId: 'Sensor_02',
+      sensorId: 'SNS-SIM-002',
       zona: 'Ponta Delgada - Avenida Infante D. Henrique',
       latitude: 37.73845,
       longitude: -25.66412,
@@ -81,13 +81,27 @@ async function main() {
     },
     {
       id: 'Dumpster_03',
-      sensorId: 'Sensor_03',
+      sensorId: 'SNS-SIM-003',
       zona: 'Lagoa - Zona Balnear',
       latitude: 37.74389,
       longitude: -25.57314,
       capacidadeL: 800.0,
     },
   ];
+
+  // Databases seeded before KAN-27 hold Sensor_01..03 on the same containers (unique contentor_id); free them first.
+  const antigos = ['Sensor_01', 'Sensor_02', 'Sensor_03'];
+  await prisma.copiaContentor.updateMany({
+    where: { sensorId: { in: antigos } },
+    data: { sensorId: null },
+  });
+  await prisma.sensor.updateMany({
+    where: { id: { in: antigos } },
+    data: { contentorId: null },
+  });
+
+  // Fixed past date so simulator readings are never "before the association" (KAN-27).
+  const associadoEm = new Date('2026-01-01T00:00:00Z');
 
   for (const c of contentoresAzores) {
     await prisma.contentor.upsert({
@@ -111,11 +125,12 @@ async function main() {
 
     await prisma.sensor.upsert({
       where: { id: c.sensorId },
-      update: { contentorId: c.id },
+      update: { contentorId: c.id, associadoEm },
       create: {
         id: c.sensorId,
         tipo: SensorTipo.VOLUME,
         contentorId: c.id,
+        associadoEm,
         estado: SensorEstado.FUNCIONAL,
       },
     });
@@ -124,6 +139,7 @@ async function main() {
       where: { contentorId: c.id },
       update: {
         sensorId: c.sensorId,
+        sensorAssociadoEm: associadoEm,
         zona: c.zona,
         latitude: c.latitude,
         longitude: c.longitude,
@@ -131,6 +147,7 @@ async function main() {
       create: {
         contentorId: c.id,
         sensorId: c.sensorId,
+        sensorAssociadoEm: associadoEm,
         zona: c.zona,
         latitude: c.latitude,
         longitude: c.longitude,

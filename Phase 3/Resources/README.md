@@ -1,6 +1,6 @@
 # TrashCanned — Fase 3 · Resources
 
-Material de referência para a implementação. As decisões da Fase 3 estão em `TrashCanned_Fase3_Decisoes.md`; quando o SDD da Fase 2 e esse documento não coincidem, prevalece o documento da Fase 3.
+Material de referência para a implementação. As decisões da Fase 3 estão em `Decisoes/`, uma nota por decisão com ligações do Obsidian (índice: `Decisoes/Decisões da Fase 3.md`); quando o SDD da Fase 2 e essas notas não coincidem, prevalecem as notas da Fase 3.
 
 | Pasta | Conteúdo |
 |---|---|

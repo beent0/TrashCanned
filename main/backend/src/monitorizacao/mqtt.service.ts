@@ -1,0 +1,93 @@
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { connect, MqttClient } from 'mqtt';
+import { IngestaoLeituras, Publicador } from './ingestao-leituras';
+import { SUBSCRICAO_LEITURAS } from './topicos';
+
+@Injectable()
+export class MqttService
+  extends Publicador
+  implements OnModuleInit, OnModuleDestroy
+{
+  private readonly logger = new Logger(MqttService.name);
+  private cliente?: MqttClient;
+
+  // IngestaoLeituras depends on Publicador (this class), so it is resolved lazily to avoid a cycle.
+  constructor(private readonly moduleRef: ModuleRef) {
+    super();
+  }
+
+  onModuleInit(): void {
+    if (!process.env.MQTT_URL) {
+      this.logger.warn('MQTT_URL não definido: consumo de leituras desligado');
+      return;
+    }
+    const ingestao = this.moduleRef.get(IngestaoLeituras, { strict: false });
+    const cliente = connect(process.env.MQTT_URL, {
+      username: process.env.MQTT_USERNAME,
+      password: process.env.MQTT_PASSWORD,
+      protocolVersion: 5,
+      clean: false,
+      properties: { sessionExpiryInterval: 3600 },
+      // shortcut: Deployment pods get a new HOSTNAME on restart, so the session survives reconnects only; use a StatefulSet for stable client IDs.
+      clientId: `svc-monitorizacao-${process.env.HOSTNAME ?? 'local'}`,
+      // Acks are sent only after the reading is processed: a crash or DB error leaves it un-acked for redelivery.
+      customHandleAcks: (topico, mensagem, _pacote, done) => {
+        ingestao.processarLeitura(topico, mensagem).then(
+          () => done(0),
+          (erro: unknown) => {
+            this.logger.error(
+              JSON.stringify({
+                evento: 'erro_ingestao',
+                topico,
+                erro: String(erro),
+              }),
+            );
+            // shortcut: done(error) skips the PUBACK without stalling the client, but redelivery waits for a reconnect; add a retry loop if needed.
+            done(erro instanceof Error ? erro : new Error(String(erro)));
+          },
+        );
+      },
+    });
+    cliente.on('error', (erro) =>
+      this.logger.error(
+        JSON.stringify({ evento: 'erro_mqtt', erro: erro.message }),
+      ),
+    );
+    cliente.on('connect', () => {
+      cliente.subscribe(SUBSCRICAO_LEITURAS, { qos: 1 }, (erro) => {
+        if (erro)
+          this.logger.error(
+            JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
+          );
+      });
+    });
+    this.cliente = cliente;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.cliente?.endAsync();
+  }
+
+  publicar(topico: string, objeto: unknown): Promise<void> {
+    if (!this.cliente)
+      return Promise.reject(new Error('Cliente MQTT não ligado'));
+    // Not awaiting the PUBACK: it arrives on the same stream that is blocked while a reading is being handled (deadlock).
+    this.cliente.publish(topico, JSON.stringify(objeto), { qos: 1 }, (erro) => {
+      if (erro)
+        this.logger.error(
+          JSON.stringify({
+            evento: 'erro_publicacao',
+            topico,
+            erro: erro.message,
+          }),
+        );
+    });
+    return Promise.resolve();
+  }
+}
