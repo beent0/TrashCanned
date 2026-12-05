@@ -38,6 +38,8 @@ case "$out" in *"permission denied"*) echo "OK: monitorizacao_svc denied on core
 
 [ "$(mon_psql 'select count(*) from monitorizacao.copia_contentores')" = 3 ] || fail "monitorizacao.copia_contentores should have 3 rows"
 echo "OK: monitorizacao.copia_contentores has 3 rows"
+mon_psql 'select count(*) from monitorizacao.leituras' >/dev/null || fail "monitorizacao_svc cannot read monitorizacao.leituras"
+echo "OK: monitorizacao_svc reads monitorizacao.leituras"
 
 docker compose run --rm migrate >/dev/null 2>&1 || fail "second migrate run failed"
 [ "$(count)" = 3 ] || fail "expected 3 contentores after re-running migrate"
