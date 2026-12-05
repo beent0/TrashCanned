@@ -6,6 +6,6 @@ export class ContentoresController {
   async listar() {
     const coreUrl = process.env.CORE_URL ?? 'http://localhost:3000';
     const resposta = await fetch(`${coreUrl}/api/v1/contentores`);
-    return resposta.json();
+    return (await resposta.json()) as unknown;
   }
 }
