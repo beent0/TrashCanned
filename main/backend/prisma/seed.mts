@@ -89,6 +89,17 @@ async function main() {
     },
   ];
 
+  // Databases seeded before KAN-27 hold Sensor_01..03 on the same containers (unique contentor_id); free them first.
+  const antigos = ['Sensor_01', 'Sensor_02', 'Sensor_03'];
+  await prisma.copiaContentor.updateMany({
+    where: { sensorId: { in: antigos } },
+    data: { sensorId: null },
+  });
+  await prisma.sensor.updateMany({
+    where: { id: { in: antigos } },
+    data: { contentorId: null },
+  });
+
   // Fixed past date so simulator readings are never "before the association" (KAN-27).
   const associadoEm = new Date('2026-01-01T00:00:00Z');
 
