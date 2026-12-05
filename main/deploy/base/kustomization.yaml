@@ -8,13 +8,25 @@ resources:
   - config.yaml
   - postgres.yaml
   - mosquitto.yaml
+  - mosquitto-init.yaml
   - core.yaml
   - monitorizacao.yaml
   - experience.yaml
   - ingress.yaml
 
 configMapGenerator:
-  # Same file docker-compose mounts; the hash suffix rolls the broker when it changes.
+  # Same files docker-compose mounts; the hash suffix rolls the broker (or the init Job) when they change.
   - name: mosquitto-config
     files:
       - mosquitto.conf
+  - name: mosquitto-init
+    files:
+      - mosquitto-init.sh
+
+secretGenerator:
+  # shortcut: dev-only TLS material committed in tls/; the homelab overlay (KAN-75) replaces this Secret.
+  - name: mosquitto-tls
+    files:
+      - tls/ca.crt
+      - tls/server.crt
+      - tls/server.key

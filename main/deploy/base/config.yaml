@@ -17,3 +17,18 @@ stringData:
   POSTGRES_USER: trashcanned
   POSTGRES_PASSWORD: trashcanned
   POSTGRES_DB: trashcanned
+---
+# shortcut: dev-only MQTT passwords, same defaults as docker-compose; the homelab overlay (KAN-75) must replace this Secret.
+# admin is only applied when the dynamic-security file is first created on the Mosquitto volume (at least 12 characters).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: trashcanned-mqtt
+type: Opaque
+stringData:
+  admin: trashcanned-dev-admin
+  svc-core: trashcanned-dev-core
+  svc-monitorizacao: trashcanned-dev-monitorizacao
+  svc-experience: trashcanned-dev-experience
+  sim-observador: trashcanned-dev-observador
+  sensor: trashcanned-dev-sensor

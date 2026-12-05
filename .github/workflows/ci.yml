@@ -55,8 +55,46 @@ jobs:
           cache: npm
           cache-dependency-path: main/simulator/package-lock.json
       - run: npm ci
-      # nfr34.test.js is skipped until KAN-56 provides the broker and NFR34_* secrets.
+      # Unit tests only: broker.test.js and nfr34.test.js skip here and run in the broker job.
       - run: npm test
+
+  # Broker security (KAN-56): NFR-34 and the ACL matrix against the compose broker with its dev defaults.
+  broker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: main/simulator
+    env:
+      BROKER_URL: mqtt://localhost:1883
+      BROKER_TLS_URL: mqtts://localhost:8883
+      BROKER_CA: ../deploy/base/tls/ca.crt
+      MQTT_SVC_CORE_PASSWORD: trashcanned-dev-core
+      MQTT_SVC_MONITORIZACAO_PASSWORD: trashcanned-dev-monitorizacao
+      MQTT_SVC_EXPERIENCE_PASSWORD: trashcanned-dev-experience
+      MQTT_SENSOR_PASSWORD: trashcanned-dev-sensor
+      MQTT_OBSERVER_PASSWORD: trashcanned-dev-observador
+      NFR34_URL: mqtts://localhost:8883
+      NFR34_SENSOR: SNS-SIM-001
+      NFR34_PASSWORD: trashcanned-dev-sensor
+      NFR34_OUTRO: SNS-SIM-002
+      NFR34_CA: ../deploy/base/tls/ca.crt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: main/simulator/package-lock.json
+      - run: npm ci
+      # Starts the broker as a dependency; the second run checks that mosquitto-init is idempotent.
+      - run: docker compose run --rm mosquitto-init
+        working-directory: main
+      - run: docker compose run --rm mosquitto-init
+        working-directory: main
+      - run: npm test
+      - if: failure()
+        run: docker compose logs mosquitto
+        working-directory: main
 
   openapi:
     runs-on: ubuntu-latest

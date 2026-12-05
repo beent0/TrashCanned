@@ -36,6 +36,14 @@ spec:
           env:
             - name: DATABASE_URL
               value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)
+            # Only this deployment's MQTT client; the other keys of trashcanned-mqtt stay out of the pod.
+            - name: MQTT_USERNAME
+              value: svc-experience
+            - name: MQTT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-mqtt
+                  key: svc-experience
           ports:
             - name: http
               containerPort: 3000

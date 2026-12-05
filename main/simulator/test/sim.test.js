@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ZONAS_PADRAO, atrasoReligacao, guardar, horaAcores, proximoNivel, silencioso, taxaAtual } from '../sim.js';
+import { ZONAS_PADRAO, atrasoReligacao, guardar, horaAcores, proximoNivel, sensoresDaConfig, silencioso, taxaAtual } from '../sim.js';
 
 const { turistica, residencial } = ZONAS_PADRAO;
 const HORA = 3_600_000;
@@ -39,4 +39,30 @@ test('buffer guarda só as leituras mais recentes', () => {
 test('religação entre 0.5 s e 60 s', () => {
   assert.ok(atrasoReligacao(0) >= 500 && atrasoReligacao(0) <= 1000);
   assert.ok(atrasoReligacao(20) >= 30_000 && atrasoReligacao(20) <= 60_000);
+});
+
+test('sem SENSORS_JSON cria SNS-SIM-001..N com zonas alternadas e SENSOR_PASSWORD', () => {
+  assert.deepEqual(sensoresDaConfig({ SENSORS: '3', SENSOR_PASSWORD: 'dev-sensor-pw' }, ZONAS_PADRAO), [
+    { id: 'SNS-SIM-001', zona: 'turistica', password: 'dev-sensor-pw' },
+    { id: 'SNS-SIM-002', zona: 'residencial', password: 'dev-sensor-pw' },
+    { id: 'SNS-SIM-003', zona: 'turistica', password: 'dev-sensor-pw' },
+  ]);
+});
+
+test('SENSORS_JSON tem precedência, com palavra-passe por sensor', () => {
+  const sensores = [
+    { id: 'SNS-A', password: 'pa', zona: 'turistica' },
+    { id: 'SNS-B', password: 'pb', zona: 'residencial', taxa_pct_h: 4 },
+  ];
+  const env = { SENSORS_JSON: JSON.stringify(sensores), SENSORS: '5', SENSOR_PASSWORD: 'ignorada' };
+  assert.deepEqual(sensoresDaConfig(env, ZONAS_PADRAO), sensores);
+});
+
+test('recusa sensor sem id ou com zona desconhecida', () => {
+  const comJson = (sensores) => ({ SENSORS_JSON: JSON.stringify(sensores) });
+  assert.throws(() => sensoresDaConfig(comJson([{ zona: 'turistica' }]), ZONAS_PADRAO), /sensor sem id/);
+  assert.throws(
+    () => sensoresDaConfig(comJson([{ id: 'SNS-A', zona: 'praia' }]), ZONAS_PADRAO),
+    /SNS-A: zona desconhecida "praia"/,
+  );
 });

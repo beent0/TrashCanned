@@ -18,12 +18,34 @@ services:
       interval: 5s
       retries: 10
 
+  # 8883: sensors over TLS. 1883: services, published on localhost only to run a service outside Docker.
   mosquitto:
     image: eclipse-mosquitto:2
-    ports: ["1883:1883"]
+    ports: ["8883:8883", "127.0.0.1:1883:1883"]
+    environment:
+      # Only used when the dynamic-security file is first created on the volume (at least 12 characters).
+      MOSQUITTO_DYNSEC_PASSWORD: ${MQTT_ADMIN_PASSWORD:-trashcanned-dev-admin}
     volumes:
       - ./deploy/base/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./deploy/base/tls:/mosquitto/certs:ro
       - mosquitto-data:/mosquitto/data
+
+  # One-shot: creates the dynamic-security roles and clients, then exits. Idempotent, runs on every up.
+  mosquitto-init:
+    image: eclipse-mosquitto:2
+    entrypoint: ["sh", "/mosquitto-init.sh"]
+    restart: "no"
+    environment:
+      MQTT_ADMIN_PASSWORD: ${MQTT_ADMIN_PASSWORD:-trashcanned-dev-admin}
+      MQTT_SVC_CORE_PASSWORD: ${MQTT_SVC_CORE_PASSWORD:-trashcanned-dev-core}
+      MQTT_SVC_MONITORIZACAO_PASSWORD: ${MQTT_SVC_MONITORIZACAO_PASSWORD:-trashcanned-dev-monitorizacao}
+      MQTT_SVC_EXPERIENCE_PASSWORD: ${MQTT_SVC_EXPERIENCE_PASSWORD:-trashcanned-dev-experience}
+      DYNSEC_DEV_SEED: "true"
+      MQTT_SENSOR_PASSWORD: ${MQTT_SENSOR_PASSWORD:-trashcanned-dev-sensor}
+      MQTT_OBSERVER_PASSWORD: ${MQTT_OBSERVER_PASSWORD:-trashcanned-dev-observador}
+    volumes:
+      - ./deploy/base/mosquitto-init.sh:/mosquitto-init.sh:ro
+    depends_on: [mosquitto]
 
   # One-shot: applies migrations, sets the role passwords and seeds, as the schema owner.
   migrate:
@@ -43,10 +65,12 @@ services:
     build: { context: ., target: core }
     environment:
       <<: *backend-env
+      MQTT_USERNAME: svc-core
+      MQTT_PASSWORD: ${MQTT_SVC_CORE_PASSWORD:-trashcanned-dev-core}
       DATABASE_URL: postgresql://trashcanned_core:${CORE_DB_PASSWORD:-trashcanned_core}@postgres:5432/${POSTGRES_DB:-trashcanned}
     depends_on:
       migrate: { condition: service_completed_successfully }
-      mosquitto: { condition: service_started }
+      mosquitto-init: { condition: service_completed_successfully }
 
   monitorizacao:
     <<: *backend
@@ -54,10 +78,12 @@ services:
     build: { context: ., target: monitorizacao }
     environment:
       <<: *backend-env
+      MQTT_USERNAME: svc-monitorizacao
+      MQTT_PASSWORD: ${MQTT_SVC_MONITORIZACAO_PASSWORD:-trashcanned-dev-monitorizacao}
       DATABASE_URL: postgresql://monitorizacao_svc:${MONITORIZACAO_DB_PASSWORD:-monitorizacao_svc}@postgres:5432/${POSTGRES_DB:-trashcanned}
     depends_on:
       migrate: { condition: service_completed_successfully }
-      mosquitto: { condition: service_started }
+      mosquitto-init: { condition: service_completed_successfully }
 
   experience:
     <<: *backend
@@ -65,20 +91,27 @@ services:
     build: { context: ., target: experience }
     environment:
       <<: *backend-env
+      MQTT_USERNAME: svc-experience
+      MQTT_PASSWORD: ${MQTT_SVC_EXPERIENCE_PASSWORD:-trashcanned-dev-experience}
       CORE_URL: http://core:3000
       MONITORIZACAO_URL: http://monitorizacao:3000
     ports: ["8080:3000"]
     depends_on:
       core: { condition: service_started }
-      mosquitto: { condition: service_started }
+      mosquitto-init: { condition: service_completed_successfully }
 
   simulator:
     image: ghcr.io/beent0/trashcanned-simulator:latest
     build: ./simulator
     restart: unless-stopped
     environment:
-      MQTT_URL: mqtt://mosquitto:1883
+      # Sensors connect like real ones: TLS on 8883, one client per sensor (NFR-34).
+      MQTT_URL: mqtts://mosquitto:8883
+      MQTT_CA: /certs/ca.crt
       SENSORS: 3
+      SENSOR_PASSWORD: ${MQTT_SENSOR_PASSWORD:-trashcanned-dev-sensor}
+      OBSERVER_USERNAME: sim-observador
+      OBSERVER_PASSWORD: ${MQTT_OBSERVER_PASSWORD:-trashcanned-dev-observador}
       INTERVAL_MS: ${INTERVAL_MS:-5000}
       SPEED: ${SPEED:-1}
       SENSORS_JSON: ${SENSORS_JSON:-}
@@ -86,7 +119,10 @@ services:
       # Dashboard (KAN-71) is off while empty; the container always listens on 8090.
       SIM_ADMIN_PASSWORD: ${SIM_ADMIN_PASSWORD:-}
     ports: ["${SIM_HTTP_PORT:-8090}:8090"]
-    depends_on: [mosquitto]
+    volumes:
+      - ./deploy/base/tls/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      mosquitto-init: { condition: service_completed_successfully }
 
 volumes:
   pgdata:
