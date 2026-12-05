@@ -1,0 +1,81 @@
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { connect, MqttClient } from 'mqtt';
+import { IngestaoLeituras, Publicador } from './ingestao-leituras';
+
+const SUBSCRICAO_LEITURAS = '$share/monitorizacao/sensores/+/leitura';
+
+@Injectable()
+export class MqttService
+  extends Publicador
+  implements OnModuleInit, OnModuleDestroy
+{
+  private readonly logger = new Logger(MqttService.name);
+  private cliente?: MqttClient;
+
+  // IngestaoLeituras depends on Publicador (this class), so it is resolved lazily to avoid a cycle.
+  constructor(private readonly moduleRef: ModuleRef) {
+    super();
+  }
+
+  onModuleInit(): void {
+    if (!process.env.MQTT_URL) {
+      this.logger.warn('MQTT_URL não definido: consumo de leituras desligado');
+      return;
+    }
+    const ingestao = this.moduleRef.get(IngestaoLeituras, { strict: false });
+    const cliente = connect(process.env.MQTT_URL, {
+      username: process.env.MQTT_USERNAME,
+      password: process.env.MQTT_PASSWORD,
+      protocolVersion: 5,
+      clean: false,
+      clientId: `svc-monitorizacao-${process.env.HOSTNAME ?? 'local'}`,
+      // Acks are sent only after the reading is processed: a crash or DB error leaves it un-acked for redelivery.
+      customHandleAcks: (topico, mensagem, _pacote, done) => {
+        ingestao.processarLeitura(topico, mensagem).then(
+          () => done(0),
+          (erro: unknown) => {
+            this.logger.error(
+              JSON.stringify({
+                evento: 'erro_ingestao',
+                topico,
+                erro: String(erro),
+              }),
+            );
+            // shortcut: never calling done() would stall the whole client (packets are handled one at a time), so the error variant
+            // skips the PUBACK without stalling; the broker redelivers only after a reconnect. Upgrade when a retry loop is needed.
+            done(erro instanceof Error ? erro : new Error(String(erro)));
+          },
+        );
+      },
+    });
+    cliente.on('error', (erro) =>
+      this.logger.error(
+        JSON.stringify({ evento: 'erro_mqtt', erro: erro.message }),
+      ),
+    );
+    cliente.on('connect', () => {
+      cliente.subscribe(SUBSCRICAO_LEITURAS, { qos: 1 }, (erro) => {
+        if (erro)
+          this.logger.error(
+            JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
+          );
+      });
+    });
+    this.cliente = cliente;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.cliente?.endAsync();
+  }
+
+  async publicar(topico: string, objeto: unknown): Promise<void> {
+    if (!this.cliente) throw new Error('Cliente MQTT não ligado');
+    await this.cliente.publishAsync(topico, JSON.stringify(objeto), { qos: 1 });
+  }
+}

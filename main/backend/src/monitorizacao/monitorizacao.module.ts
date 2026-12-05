@@ -1,10 +1,23 @@
 import { Module } from '@nestjs/common';
 import { HealthController } from '../health.controller';
 import { PrismaModule } from '../prisma/prisma.module';
+import {
+  IngestaoLeituras,
+  LeiturasRepository,
+  Publicador,
+} from './ingestao-leituras';
+import { LeiturasPrismaRepository } from './leituras.prisma-repository';
+import { MqttService } from './mqtt.service';
 
 // Monitorização e Alertas: leituras MQTT, limiares, alertas, sensores sem comunicação.
 @Module({
   imports: [PrismaModule],
   controllers: [HealthController],
+  providers: [
+    IngestaoLeituras,
+    MqttService,
+    { provide: Publicador, useExisting: MqttService },
+    { provide: LeiturasRepository, useClass: LeiturasPrismaRepository },
+  ],
 })
 export class MonitorizacaoModule {}
