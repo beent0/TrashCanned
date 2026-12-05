@@ -16,6 +16,7 @@ async function main() {
     },
   });
 
+  // shortcut: same fake bcrypt hash for every user, nobody can log in; replace when auth lands (KAN-26).
   const passwordHashPlaceholder =
     '$2b$10$CwTycUXWue0Thq9StjUM0uJ8.1m4n9x8Z2Q7V6Y5X4W3V2U1T0S9R';
 
