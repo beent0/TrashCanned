@@ -196,6 +196,7 @@ model Sensor {
   contentor        Contentor?   @relation(fields: [contentorId], references: [id], onUpdate: Cascade, onDelete: SetNull)
   estado           SensorEstado @default(FUNCIONAL)
   ultimaCalibracao DateTime?    @map("ultima_calibracao") @db.Timestamptz
+  associadoEm      DateTime?    @map("associado_em") @db.Timestamptz
 
   calibracoes Calibracao[]
 
@@ -226,6 +227,8 @@ model Calibracao {
 model CopiaContentor {
   contentorId       String    @id @map("contentor_id") @db.VarChar(30)
   sensorId          String?   @map("sensor_id") @db.VarChar(30)
+  sensorAssociadoEm DateTime? @map("sensor_associado_em") @db.Timestamptz
+  correcaoPp        Decimal   @default(0) @map("correcao_pp") @db.Decimal(5, 2)
   zona              String    @db.VarChar(80)
   latitude          Decimal   @db.Decimal(10, 7)
   longitude         Decimal   @db.Decimal(10, 7)
@@ -247,6 +250,7 @@ model Leitura {
   sensorId        String         @map("sensor_id") @db.VarChar(30)
   contentorId     String         @map("contentor_id") @db.VarChar(30)
   contentor       CopiaContentor @relation(fields: [contentorId], references: [contentorId], onUpdate: Cascade, onDelete: Restrict)
+  nivelMedido     Decimal        @map("nivel_medido") @db.Decimal(5, 2)
   nivelEnchimento Decimal        @map("nivel_enchimento") @db.Decimal(5, 2)
   dataHora        DateTime       @map("data_hora") @db.Timestamptz
 

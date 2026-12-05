@@ -89,6 +89,9 @@ async function main() {
     },
   ];
 
+  // Fixed past date so simulator readings are never "before the association" (KAN-27).
+  const associadoEm = new Date('2026-01-01T00:00:00Z');
+
   for (const c of contentoresAzores) {
     await prisma.contentor.upsert({
       where: { id: c.id },
@@ -111,11 +114,12 @@ async function main() {
 
     await prisma.sensor.upsert({
       where: { id: c.sensorId },
-      update: { contentorId: c.id },
+      update: { contentorId: c.id, associadoEm },
       create: {
         id: c.sensorId,
         tipo: SensorTipo.VOLUME,
         contentorId: c.id,
+        associadoEm,
         estado: SensorEstado.FUNCIONAL,
       },
     });
@@ -124,6 +128,7 @@ async function main() {
       where: { contentorId: c.id },
       update: {
         sensorId: c.sensorId,
+        sensorAssociadoEm: associadoEm,
         zona: c.zona,
         latitude: c.latitude,
         longitude: c.longitude,
@@ -131,6 +136,7 @@ async function main() {
       create: {
         contentorId: c.id,
         sensorId: c.sensorId,
+        sensorAssociadoEm: associadoEm,
         zona: c.zona,
         latitude: c.latitude,
         longitude: c.longitude,
