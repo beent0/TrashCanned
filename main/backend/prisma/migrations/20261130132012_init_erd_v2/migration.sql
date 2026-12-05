@@ -272,13 +272,13 @@ $$;
 ALTER ROLE trashcanned_core SET search_path TO core, public;
 ALTER ROLE monitorizacao_svc SET search_path TO monitorizacao, public;
 
-GRANT USAGE, CREATE ON SCHEMA core TO trashcanned_core;
+GRANT USAGE ON SCHEMA core TO trashcanned_core;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA core TO trashcanned_core;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA core TO trashcanned_core;
 ALTER DEFAULT PRIVILEGES IN SCHEMA core GRANT ALL ON TABLES TO trashcanned_core;
 ALTER DEFAULT PRIVILEGES IN SCHEMA core GRANT ALL ON SEQUENCES TO trashcanned_core;
 
-GRANT USAGE, CREATE ON SCHEMA monitorizacao TO monitorizacao_svc;
+GRANT USAGE ON SCHEMA monitorizacao TO monitorizacao_svc;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA monitorizacao TO monitorizacao_svc;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA monitorizacao TO monitorizacao_svc;
 ALTER DEFAULT PRIVILEGES IN SCHEMA monitorizacao GRANT ALL ON TABLES TO monitorizacao_svc;
