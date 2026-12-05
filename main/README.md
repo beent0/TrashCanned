@@ -1,6 +1,6 @@
 # TrashCanned — código (Fase 3)
 
-Decisões de arquitetura: `../Phase 3/Resources/TrashCanned_Fase3_Decisoes.pdf`. API: `../Phase 3/Resources/APIs/openapi_v5.yaml`.
+Decisões de arquitetura: `../Phase 3/Resources/Decisoes/` (índice: `Decisões da Fase 3.md`). API: `../Phase 3/Resources/APIs/openapi_v5.yaml`.
 
 | Pasta | Conteúdo |
 |---|---|

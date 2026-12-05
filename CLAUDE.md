@@ -22,7 +22,7 @@ Every ticket goes through these steps in order. Each step ends on its completion
    Done: every change committed, working tree clean.
 6. **Review** — Invoke `mattpocock-skills:code-review` with `main` as the fixed point. Fix the real findings, one commit each.
    Done: no open findings on either axis (Standards, Spec).
-7. **Decisões** — Record the ticket's decisions in `Phase 3/Resources/TrashCanned_Fase3_Decisoes.md`, in Portuguese, following the file's existing section format (`## N. Título`, then `*KAN-<n> · YYYY-MM-DD*`, then **Porquê:**). Markdown only. Commit it.
+7. **Decisões** — Record each of the ticket's decisions as a new note in `Phase 3/Resources/Decisoes/`, in Portuguese, named `NN Título.md` (next number, no `:` in the name). Follow the existing notes: frontmatter (`decisao`, `data`, `tickets`), `# N. Título`, `*KAN-<n> · YYYY-MM-DD*`, **Porquê:**, bullets; write references to earlier decisions as `[[NN Título|N]]`; end with `Temas:` linking the matching theme hubs (`[[MQTT]]`, `[[Kubernetes]]`…, new hub only if none fits) and `[[Decisões da Fase 3]]`. Add the note to the list in `Decisões da Fase 3.md`. Markdown only. Commit it.
    Done: every decision from step 2 is in the file.
 8. **PR** — Write the body with `mattpocock-skills:pr`. The user approves each `git push` and `gh pr create`; ask before running them.
    Done: PR open against `main`, link given to the user.
