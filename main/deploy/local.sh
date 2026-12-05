@@ -27,7 +27,7 @@ up() {
   fi
 
   kube apply -k "$DIR/overlays/local"
-  for w in statefulset/postgres statefulset/mosquitto deployment/core deployment/monitorizacao deployment/experience; do
+  for w in $(kube get statefulset,deployment -o name); do
     kube rollout status "$w" --timeout=300s
   done
 
