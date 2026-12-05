@@ -3,6 +3,7 @@ import {
   CopiaSensor,
   IngestaoLeituras,
   LeiturasRepository,
+  NovaLeitura,
   Publicador,
   ResultadoGuardar,
 } from './ingestao-leituras';
@@ -31,13 +32,7 @@ class RepositorioMemoria extends LeiturasRepository {
     );
   }
 
-  guardarLeitura(l: {
-    sensorId: string;
-    contentorId: string;
-    nivelMedido: number;
-    nivelEnchimento: number;
-    dataHora: Date;
-  }): Promise<ResultadoGuardar> {
+  guardarLeitura(l: NovaLeitura): Promise<ResultadoGuardar> {
     if (
       this.leituras.some(
         (x) => x.sensorId === l.sensorId && +x.dataHora === +l.dataHora,

@@ -1,5 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { lerDataIso } from './data-iso';
+import {
+  TOPICO_ERROS_LEITURAS,
+  TOPICO_LEITURA,
+  TOPICO_NIVEL_ATUALIZADO,
+} from './topicos';
 
 export interface CopiaSensor {
   contentorId: string;
@@ -37,6 +42,7 @@ export abstract class Publicador {
   abstract publicar(topico: string, objeto: unknown): Promise<void>;
 }
 
+const MOTIVO_DATA_HORA = 'data_hora tem de ser uma data-hora ISO 8601 com fuso';
 const TOLERANCIA_FUTURO_MS = 5 * 60_000;
 
 @Injectable()
@@ -53,12 +59,12 @@ export class IngestaoLeituras {
     payload: Buffer | string,
   ): Promise<ResultadoLeitura> {
     const texto = payload.toString();
-    const erro = await this.validar(topico, texto);
-    if ('motivo' in erro) {
-      await this.rejeitar(topico, texto, erro.motivo);
-      return { tipo: 'invalida', motivo: erro.motivo };
+    const validacao = await this.validar(topico, texto);
+    if ('motivo' in validacao) {
+      await this.rejeitar(topico, texto, validacao.motivo);
+      return { tipo: 'invalida', motivo: validacao.motivo };
     }
-    const { copia, nivelMedido, dataHora } = erro;
+    const { copia, nivelMedido, dataHora } = validacao;
 
     const nivelEnchimento = Math.min(
       100,
@@ -74,7 +80,7 @@ export class IngestaoLeituras {
     if (guardada.duplicada) return { tipo: 'duplicada' };
 
     if (guardada.nivelMudou) {
-      await this.publicador.publicar('eventos/nivel/atualizado', {
+      await this.publicador.publicar(TOPICO_NIVEL_ATUALIZADO, {
         contentor_id: copia.contentorId,
         sensor_id: copia.sensorId,
         nivel_enchimento: nivelEnchimento,
@@ -119,13 +125,13 @@ export class IngestaoLeituras {
     const dataHora =
       typeof data_hora === 'string' ? lerDataIso(data_hora) : null;
     if (!dataHora) {
-      return { motivo: 'data_hora tem de ser uma data-hora ISO 8601 com fuso' };
+      return { motivo: MOTIVO_DATA_HORA };
     }
     if (dataHora.getTime() > Date.now() + TOLERANCIA_FUTURO_MS) {
       return { motivo: 'data_hora está mais de 5 minutos no futuro' };
     }
 
-    const idDoTopico = /^sensores\/([^/]+)\/leitura$/.exec(topico)?.[1];
+    const idDoTopico = TOPICO_LEITURA.exec(topico)?.[1];
     if (idDoTopico !== sensor_id) {
       return { motivo: 'sensor_id não corresponde ao tópico' };
     }
@@ -142,7 +148,7 @@ export class IngestaoLeituras {
     this.logger.warn(
       JSON.stringify({ evento: 'leitura_invalida', motivo, topico }),
     );
-    await this.publicador.publicar('erros/leituras', {
+    await this.publicador.publicar(TOPICO_ERROS_LEITURAS, {
       motivo,
       topico,
       payload,

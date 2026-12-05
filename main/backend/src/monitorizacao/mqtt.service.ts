@@ -7,8 +7,7 @@ import {
 import { ModuleRef } from '@nestjs/core';
 import { connect, MqttClient } from 'mqtt';
 import { IngestaoLeituras, Publicador } from './ingestao-leituras';
-
-const SUBSCRICAO_LEITURAS = '$share/monitorizacao/sensores/+/leitura';
+import { SUBSCRICAO_LEITURAS } from './topicos';
 
 @Injectable()
 export class MqttService
