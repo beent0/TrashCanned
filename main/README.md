@@ -8,6 +8,7 @@ Decisões de arquitetura: `../Phase 3/Resources/TrashCanned_Fase3_Decisoes.pdf`.
 | `frontend/` | React + Vite + TypeScript. Em produção é servido pelo `experience`. |
 | `simulator/` | Simulador de sensores (MQTT.js): publica em `sensores/{sensor_id}/leitura`. |
 | `deploy/base/` | Manifestos Kubernetes (base Kustomize) e `mosquitto.conf`, partilhado com o docker-compose. |
+| `deploy/overlays/` | `local` (k3d) e `homelab`: diferenças de cada ambiente sobre a base. |
 | `Dockerfile` | Uma imagem por deployment: `docker build --target experience\|core\|monitorizacao .` |
 
 ## Correr tudo
@@ -26,6 +27,30 @@ Com `--build`, a imagem construída fica com a mesma tag (`ghcr.io/beent0/trashc
 - PostgreSQL 16: `localhost:5432` (credenciais em `.env.example`)
 - Mosquitto: `localhost:1883` (sem TLS nem autenticação até ao KAN-56)
 - Painel do simulador: http://localhost:8090. Só arranca com `SIM_ADMIN_PASSWORD` definido no `.env`; qualquer utilizador, essa palavra-passe.
+
+## Kubernetes local (k3d)
+
+Precisa de Docker, [k3d](https://k3d.io), kubectl e curl. No Windows, correr no Git Bash.
+
+```sh
+cd main
+sh deploy/local.sh up     # cria o cluster trashcanned, aplica deploy/overlays/local e espera até estar pronto
+sh deploy/local.sh down   # apaga o cluster e os dados
+```
+
+- Aplicação: http://trashcanned.localhost:8081 (não colide com o docker-compose, na 8080)
+- Usa as imagens `latest` do GHCR; para ir buscar versões novas: `down` e depois `up`. Código ainda não publicado testa-se com `docker compose up --build`.
+- O simulador corre fora do cluster. O Mosquitto só é acessível com `kubectl --context k3d-trashcanned -n trashcanned port-forward svc/mosquitto 1883`.
+
+## Kubernetes no homelab
+
+```sh
+cd main
+cp deploy/overlays/homelab/.env.example deploy/overlays/homelab/.env   # definir POSTGRES_PASSWORD
+kubectl apply -k deploy/overlays/homelab
+```
+
+O host (`trashcanned.home.arpa`, provisório) e as tags das imagens mudam-se em `deploy/overlays/homelab/kustomization.yaml`.
 
 ## Imagens publicadas
 

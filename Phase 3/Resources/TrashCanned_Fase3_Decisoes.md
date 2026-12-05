@@ -170,7 +170,44 @@ Só regista o que muda em relação ao SDD da Fase 2. Quando não coincidem, pre
 - **`.gitattributes` na raiz com `* text=auto eol=lf`**, com `git add --renormalize .` no mesmo commit (hoje não havia ficheiros com CRLF). Porquê: com `core.autocrlf=true` no Windows, ficheiros como o `mosquitto.conf` chegavam aos contentores Linux com CRLF; o Git deteta os binários (PDF, PNG, XLSX) e não os converte.
 - **Independente da KAN-51.** Porquê: não mexe na montagem do `mosquitto.conf` nem nos manifestos, por isso os dois ramos não entram em conflito.
 
-## 11. Painel de controlo do simulador
+## 11. Overlays Kustomize (local e homelab) e cluster k3d com um só comando
+
+*KAN-75 · 2026-12-05*
+
+**Porquê:** a equipa deve conseguir testar o Kubernetes no portátil sem o homelab ligado, e a mesma base (decisão 9) tem de servir os dois ambientes com as suas diferenças: host, réplicas, armazenamento, versões das imagens e credenciais.
+
+- **Dois overlays sobre a base, sem a alterar:** `main/deploy/overlays/local` e `main/deploy/overlays/homelab`. Porquê: cada ambiente só declara o que muda, e a KAN-76 pode reutilizar a base ou o overlay local.
+- **Script POSIX `main/deploy/local.sh` com `up` e `down`**, em vez de um Makefile. Porquê: corre no Linux, no Mac e no Git Bash do Windows sem instalar `make`.
+- **`up` idempotente:** cria o cluster `trashcanned` ou arranca-o se já existir, aplica o overlay, espera pelo rollout de todos os workloads e depois por 200 em `/api/v1/health` através do Ingress; falha com código diferente de zero se não ficar pronto. Porquê: repetir o comando recupera de um cluster parado ou criado a meio, e quem o corre sabe se o sistema funciona.
+- **Todas as chamadas ao `kubectl` levam `--context k3d-trashcanned`** e o k3d não muda o contexto atual. Porquê: o script nunca pode alterar o homelab ou outro cluster por engano.
+- **Host `trashcanned.localhost` na porta 8081.** Porquê: `*.localhost` resolve para 127.0.0.1 sem editar o ficheiro hosts, e a 8080 fica para o docker-compose, por isso os dois podem correr ao mesmo tempo.
+- **Local com as imagens `latest` do GHCR, sem `k3d image import`.** Substitui, para o overlay local, o "os overlays fixam `sha-<SHA curto>`" da decisão 9. Porquê: o cluster local deve correr o último `main` sem build nem login; código ainda não publicado testa-se com `docker compose up --build`.
+- **Local com uma réplica de core e de experience e o HPA do monitorizacao de 1 a 2.** Porquê: cabe num portátil e o HPA continua a poder ser testado.
+- **Homelab:** réplicas e recursos da base, StorageClass `local-path` explícita, as três imagens da aplicação fixas em `sha-16d87a5` e host provisório `trashcanned.home.arpa` até se saber o nome real. Porquê: deploys reproduzíveis e volumes num sítio previsível.
+- **Secret `trashcanned-db` do homelab gerado a partir de `deploy/overlays/homelab/.env`**, ignorado pelo Git, com um `.env.example` no repositório; sem o `.env`, o `kubectl apply -k` falha. Porquê: a palavra-passe não fica no Git e as credenciais de desenvolvimento da base nunca chegam ao homelab. Mudar a palavra-passe depois do primeiro deploy obriga também a um `ALTER USER` no PostgreSQL.
+- **O simulador continua fora do cluster** (decisão 2); o Mosquitto só é acessível com `port-forward`.
+- **Fora do âmbito:** TLS, Mosquitto na 8883 e NetworkPolicy (KAN-79), smoke test no CI (KAN-76) e deploy real no homelab. Quando a KAN-56 entrar, o overlay do homelab tem de substituir também o Secret TLS, o Secret `trashcanned-mqtt` e desligar o `DYNSEC_DEV_SEED`.
+- **Verificação manual em k3d:** `up` num cluster novo e num cluster já existente, todos os pods Ready, 200 em `/api/v1/health` e `/` através do Ingress, e `down` apaga o cluster. O overlay do homelab foi só renderizado: host, tags, StorageClass e Secret corretos, e falha sem o `.env`.
+
+## 12. Base de dados: migrações Prisma, utilizadores por serviço e seed no docker-compose
+
+*KAN-54 · 2026-12-05*
+
+**Porquê:** o esquema do ERD v2 já existia em Prisma num ramo por integrar, mas o `docker compose up` não aplicava migrações nem seed e todos os serviços ligavam-se ao PostgreSQL como superutilizador. As tarefas seguintes (KAN-27, KAN-55, KAN-22) precisam de uma base de dados pronta e com a separação de schemas da arquitetura garantida pela própria base de dados.
+
+- **Continuar no ramo do colega, com merge do `main`** (sem rebase). Porquê: o histórico já estava publicado e a autoria dos dois commits iniciais fica preservada.
+- **A migração cria os papéis `trashcanned_core` e `monitorizacao_svc` sem palavra-passe**; o serviço `migrate` define-as a partir de `CORE_DB_PASSWORD` e `MONITORIZACAO_DB_PASSWORD` (com valores de desenvolvimento por omissão). Porquê: nenhuma palavra-passe fica no Git e o homelab pode mudá-las sem editar uma migração. A migração foi editada no próprio ficheiro porque nunca chegou ao `main`; quem já tinha a base de dados deste ramo tem de a recriar.
+- **Cada papel só tem acesso ao seu schema, e só a dados** (`USAGE` no schema e privilégios nas tabelas, sem `CREATE`). Porquê: as migrações correm como dono dos schemas, por isso os serviços não precisam de criar objetos; o `monitorizacao_svc` recebe "permission denied" em `core`, o que cumpre a fronteira do diagrama de arquitetura sem depender da disciplina do código.
+- **Serviço único `migrate` no docker-compose** que corre `npm run db:setup` (`prisma migrate deploy`, palavras-passe dos papéis e `prisma db seed`) como dono dos schemas; o `core` e o `monitorizacao` esperam por ele com `service_completed_successfully`. Porquê: uma migração falhada impede os serviços de arrancar, em vez de os deixar a consultar tabelas que não existem. A KAN-74 reutiliza o mesmo comando num Job do Kubernetes.
+- **Seed em cada `up`, idempotente** (só `upsert`). Porquê: uma base de dados nova tem sempre os 3 contentores dos Açores e um utilizador por perfil, e repetir o `up` não duplica linhas.
+- **`DATABASE_URL` por serviço; o `experience` não tem nenhum.** Porquê: o `experience` só chega aos dados pelas APIs do `core` e do `monitorizacao`.
+- **Alvo `migrate` no Dockerfile, construído antes do `npm prune`, e publicado no GHCR pelo CI.** Porquê: mantém a CLI do Prisma só nessa imagem, sem aumentar as imagens dos serviços, e o `docker compose pull` continua a funcionar.
+- **Seed e script dos papéis correm com `node` (ficheiros `.mts`), sem `ts-node`.** Porquê: o comando de seed com `ts-node` falhava ao interpretar as opções do compilador; o Node 24 executa TypeScript diretamente.
+- **Mantidos do ramo do colega:** `GET /api/v1/contentores` no `core`, o proxy no `experience` e o cartão no frontend, como prova de que a cadeia experience → core → base de dados funciona. Removido o `prisma-8.md` (README gerado pelo Prisma).
+- **Teste:** script local `main/deploy/compose-smoke.sh`, fora do CI: sobe a stack, verifica 3 contentores através do `experience`, a recusa do `monitorizacao_svc` em `core`, a leitura das tabelas do `monitorizacao` e que repetir o `migrate` mantém 3 contentores. Sem novos testes Jest, porque a alteração é configuração e SQL.
+- **Fora do âmbito:** Kubernetes (utilizadores por serviço e Job de migrações, KAN-74; segredos, KAN-77), stack no CI (KAN-76), CRUD de contentores (KAN-55), ingestão de leituras (KAN-27), mapa (KAN-22) e hashes reais das palavras-passe no seed (KAN-26).
+
+## 13. Painel de controlo do simulador
 
 *KAN-71 · 2026-11-30*
 

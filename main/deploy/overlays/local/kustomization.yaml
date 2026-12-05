@@ -1,0 +1,21 @@
+# Laptop (k3d): sh deploy/local.sh up  ->  http://trashcanned.localhost:8081
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+replicas:
+  - name: core
+    count: 1
+  - name: experience
+    count: 1
+
+patches:
+  - target: { kind: HorizontalPodAutoscaler, name: monitorizacao }
+    patch: |-
+      - { op: replace, path: /spec/minReplicas, value: 1 }
+      - { op: replace, path: /spec/maxReplicas, value: 2 }
+  - target: { kind: Ingress, name: trashcanned }
+    patch: |-
+      - { op: add, path: /spec/rules/0/host, value: trashcanned.localhost }
