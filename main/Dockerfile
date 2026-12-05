@@ -1,10 +1,18 @@
-# One Dockerfile, one image per deployment: docker build --target <experience|core|monitorizacao> .
-FROM node:24-alpine AS backend-build
+# One Dockerfile, one image per deployment: docker build --target <experience|core|monitorizacao|migrate> .
+FROM node:24-alpine AS backend-deps
 WORKDIR /app
 COPY backend/package*.json ./
 RUN npm ci
 COPY backend/ .
-RUN npx prisma generate && npm run build && npm prune --omit=dev
+RUN npx prisma generate
+
+# One-shot job: migrations, DB role passwords and seed. Built before the prune, so it keeps the Prisma CLI.
+FROM backend-deps AS migrate
+USER node
+CMD ["npm", "run", "db:setup"]
+
+FROM backend-deps AS backend-build
+RUN npm run build && npm prune --omit=dev
 
 FROM node:24-alpine AS frontend-build
 WORKDIR /app

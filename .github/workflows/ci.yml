@@ -88,6 +88,7 @@ jobs:
           - { service: core, context: main, target: core }
           - { service: monitorizacao, context: main, target: monitorizacao }
           - { service: experience, context: main, target: experience }
+          - { service: migrate, context: main, target: migrate }
           - { service: simulator, context: main/simulator, target: "" }
     env:
       PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
