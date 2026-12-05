@@ -28,33 +28,45 @@ export class LeiturasPrismaRepository extends LeiturasRepository {
     };
   }
 
-  async guardarLeitura(l: NovaLeitura): Promise<ResultadoGuardar> {
+  async guardarLeitura(leitura: NovaLeitura): Promise<ResultadoGuardar> {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await tx.leitura.create({
           data: {
-            sensorId: l.sensorId,
-            contentorId: l.contentorId,
-            nivelMedido: l.nivelMedido,
-            nivelEnchimento: l.nivelEnchimento,
-            dataHora: l.dataHora,
+            sensorId: leitura.sensorId,
+            contentorId: leitura.contentorId,
+            nivelMedido: leitura.nivelMedido,
+            nivelEnchimento: leitura.nivelEnchimento,
+            dataHora: leitura.dataHora,
           },
         });
-        // "Newer" is decided in the UPDATE itself, so concurrent replicas cannot move the level backwards.
+        // "Newer" and "value changed" are decided in the UPDATEs themselves, so concurrent replicas cannot move the level backwards.
+        const maisNova: Prisma.CopiaContentorWhereInput = {
+          contentorId: leitura.contentorId,
+          OR: [
+            { ultimaComunicacao: null },
+            { ultimaComunicacao: { lt: leitura.dataHora } },
+          ],
+        };
         const { count } = await tx.copiaContentor.updateMany({
           where: {
-            contentorId: l.contentorId,
-            OR: [
-              { ultimaComunicacao: null },
-              { ultimaComunicacao: { lt: l.dataHora } },
-            ],
+            AND: [maisNova, { nivelAtual: { not: leitura.nivelEnchimento } }],
           },
           data: {
-            nivelAtual: l.nivelEnchimento,
-            ultimaComunicacao: l.dataHora,
+            nivelAtual: leitura.nivelEnchimento,
+            ultimaComunicacao: leitura.dataHora,
             atualizadoEm: new Date(),
           },
         });
+        if (count === 0) {
+          await tx.copiaContentor.updateMany({
+            where: maisNova,
+            data: {
+              ultimaComunicacao: leitura.dataHora,
+              atualizadoEm: new Date(),
+            },
+          });
+        }
         // KAN-45: evaluate alerts here, inside the transaction.
         return { duplicada: false, nivelMudou: count > 0 };
       });

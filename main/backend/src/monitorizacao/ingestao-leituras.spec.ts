@@ -21,6 +21,7 @@ class RepositorioMemoria extends LeiturasRepository {
     nivelMedido: number;
     nivelEnchimento: number;
   }[] = [];
+  nivelAtual = 0;
   falha = false;
 
   encontrarCopiaPorSensor(sensorId: string) {
@@ -46,9 +47,13 @@ class RepositorioMemoria extends LeiturasRepository {
     }
     this.leituras.push(l);
     const copia = this.copia!;
-    const nivelMudou =
+    const maisNova =
       !copia.ultimaComunicacao || l.dataHora > copia.ultimaComunicacao;
-    if (nivelMudou) copia.ultimaComunicacao = l.dataHora;
+    const nivelMudou = maisNova && l.nivelEnchimento !== this.nivelAtual;
+    if (maisNova) {
+      copia.ultimaComunicacao = l.dataHora;
+      this.nivelAtual = l.nivelEnchimento;
+    }
     return Promise.resolve({ duplicada: false, nivelMudou });
   }
 }
@@ -124,6 +129,21 @@ describe('IngestaoLeituras.processarLeitura', () => {
       });
     },
   );
+
+  it('guarda leitura mais recente com o mesmo nível sem publicar', async () => {
+    await ingestao.processarLeitura(
+      TOPICO,
+      msg({ data_hora: '2026-06-01T10:00:00Z' }),
+    );
+    pub.publicados = [];
+    const r = await ingestao.processarLeitura(
+      TOPICO,
+      msg({ data_hora: '2026-06-01T11:00:00Z' }),
+    );
+    expect(r).toEqual({ tipo: 'guardada', nivelMudou: false });
+    expect(repo.leituras).toHaveLength(2);
+    expect(pub.publicados).toEqual([]);
+  });
 
   it('guarda leitura mais antiga sem mover o nível nem publicar', async () => {
     await ingestao.processarLeitura(
