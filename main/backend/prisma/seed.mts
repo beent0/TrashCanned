@@ -65,7 +65,7 @@ async function main() {
   const contentoresAzores = [
     {
       id: 'Dumpster_01',
-      sensorId: 'Sensor_01',
+      sensorId: 'SNS-SIM-001',
       zona: 'Ponta Delgada - Portas da Cidade',
       latitude: 37.739612,
       longitude: -25.668739,
@@ -73,7 +73,7 @@ async function main() {
     },
     {
       id: 'Dumpster_02',
-      sensorId: 'Sensor_02',
+      sensorId: 'SNS-SIM-002',
       zona: 'Ponta Delgada - Avenida Infante D. Henrique',
       latitude: 37.73845,
       longitude: -25.66412,
@@ -81,7 +81,7 @@ async function main() {
     },
     {
       id: 'Dumpster_03',
-      sensorId: 'Sensor_03',
+      sensorId: 'SNS-SIM-003',
       zona: 'Lagoa - Zona Balnear',
       latitude: 37.74389,
       longitude: -25.57314,
