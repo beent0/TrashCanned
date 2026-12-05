@@ -74,8 +74,20 @@ export class MqttService
     await this.cliente?.endAsync();
   }
 
-  async publicar(topico: string, objeto: unknown): Promise<void> {
-    if (!this.cliente) throw new Error('Cliente MQTT não ligado');
-    await this.cliente.publishAsync(topico, JSON.stringify(objeto), { qos: 1 });
+  publicar(topico: string, objeto: unknown): Promise<void> {
+    if (!this.cliente)
+      return Promise.reject(new Error('Cliente MQTT não ligado'));
+    // Not awaiting the PUBACK: it arrives on the same stream that is blocked while a reading is being handled (deadlock).
+    this.cliente.publish(topico, JSON.stringify(objeto), { qos: 1 }, (erro) => {
+      if (erro)
+        this.logger.error(
+          JSON.stringify({
+            evento: 'erro_publicacao',
+            topico,
+            erro: erro.message,
+          }),
+        );
+    });
+    return Promise.resolve();
   }
 }
