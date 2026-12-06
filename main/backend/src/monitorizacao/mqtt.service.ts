@@ -55,7 +55,7 @@ export class MqttService
           (erro: unknown) => {
             this.logger.error(
               JSON.stringify({
-                evento: 'erro_processamento',
+                evento: 'erro_ingestao',
                 topico,
                 erro: String(erro),
               }),
