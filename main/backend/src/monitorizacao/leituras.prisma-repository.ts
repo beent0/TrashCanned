@@ -62,15 +62,16 @@ export class LeiturasPrismaRepository extends LeiturasRepository {
             atualizadoEm: new Date(),
           },
         });
-        let semMudanca = 0;
+        let atualizadasSemMudanca = 0;
         if (count === 0) {
-          ({ count: semMudanca } = await tx.copiaContentor.updateMany({
-            where: maisNova,
-            data: {
-              ultimaComunicacao: leitura.dataHora,
-              atualizadoEm: new Date(),
-            },
-          }));
+          ({ count: atualizadasSemMudanca } =
+            await tx.copiaContentor.updateMany({
+              where: maisNova,
+              data: {
+                ultimaComunicacao: leitura.dataHora,
+                atualizadoEm: new Date(),
+              },
+            }));
         }
 
         // shortcut: when the reading is the newest, the UPDATE above holds the copy row's lock until COMMIT, so
@@ -88,7 +89,7 @@ export class LeiturasPrismaRepository extends LeiturasRepository {
           select: { tipo: true },
         });
         const novos = decidir({
-          maisNova: count > 0 || semMudanca > 0,
+          maisNova: count > 0 || atualizadasSemMudanca > 0,
           limiarAviso: copia.limiarAviso.toNumber(),
           limiarCritico: copia.limiarCritico.toNumber(),
           ultimaRecolha: copia.ultimaRecolha,

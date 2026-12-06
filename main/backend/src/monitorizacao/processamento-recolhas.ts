@@ -45,17 +45,22 @@ export class ProcessamentoRecolhas {
     if ('motivo' in validacao) return this.rejeitar(topico, validacao.motivo);
     const { contentorId, dataHora } = validacao;
 
-    const r = await this.repositorio.registarRecolha(contentorId, (estado) =>
-      decidirRecolha(dataHora, estado),
+    const registo = await this.repositorio.registarRecolha(
+      contentorId,
+      (estado) => decidirRecolha(dataHora, estado),
     );
-    if (r.desconhecido) return this.rejeitar(topico, 'Contentor desconhecido');
-    for (const alerta of r.alertasFechados) {
+    if (registo.desconhecido)
+      return this.rejeitar(topico, 'Contentor desconhecido');
+    for (const alerta of registo.alertasFechados) {
       await this.publicador.publicar(
         TOPICO_ALERTA_ATUALIZADO,
         alertaParaEvento(alerta),
       );
     }
-    return { tipo: 'registada', alertasFechados: r.alertasFechados.length };
+    return {
+      tipo: 'registada',
+      alertasFechados: registo.alertasFechados.length,
+    };
   }
 
   // Only the fields this consumer uses are checked; recolha_id, rota_id and the rest are ignored.
