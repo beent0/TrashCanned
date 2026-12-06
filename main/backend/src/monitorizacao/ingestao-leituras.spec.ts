@@ -368,6 +368,16 @@ describe('IngestaoLeituras.processarLeitura', () => {
       ]);
     });
 
+    it('uma descida de nível sem recolha não fecha nem cria alertas', async () => {
+      await leituraA(96, '2026-06-01T10:00:00Z');
+      pub.publicados = [];
+      await leituraA(40, '2026-06-01T10:05:00Z');
+      expect(repo.alertas.map((a) => a.estado)).toEqual(['ATIVO', 'ATIVO']);
+      expect(
+        pub.publicados.filter((p) => p.topico.startsWith('eventos/alerta/')),
+      ).toEqual([]);
+    });
+
     it('não avalia uma leitura que não é a mais recente do contentor', async () => {
       await leituraA(50, '2026-06-01T10:00:00Z');
       await leituraA(90, '2026-06-01T09:00:00Z');
