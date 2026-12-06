@@ -1,6 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  Alerta,
+  alertaParaEvento,
+  avaliarAlertas,
+  DecidirAlertas,
+} from './alertas';
 import { lerDataIso } from './data-iso';
 import {
+  TOPICO_ALERTA_CRIADO,
   TOPICO_ERROS_LEITURAS,
   TOPICO_LEITURA,
   TOPICO_NIVEL_ATUALIZADO,
@@ -23,7 +30,8 @@ export interface NovaLeitura {
 }
 
 export type ResultadoGuardar =
-  { duplicada: true } | { duplicada: false; nivelMudou: boolean };
+  | { duplicada: true }
+  | { duplicada: false; nivelMudou: boolean; alertasCriados: Alerta[] };
 
 export type ResultadoLeitura =
   | { tipo: 'guardada'; nivelMudou: boolean }
@@ -35,7 +43,11 @@ export abstract class LeiturasRepository {
   abstract encontrarCopiaPorSensor(
     sensorId: string,
   ): Promise<CopiaSensor | null>;
-  abstract guardarLeitura(leitura: NovaLeitura): Promise<ResultadoGuardar>;
+  // Saves the reading and, in the same transaction, creates the alerts `decidir` returns.
+  abstract guardarLeitura(
+    leitura: NovaLeitura,
+    decidir: DecidirAlertas,
+  ): Promise<ResultadoGuardar>;
 }
 
 export abstract class Publicador {
@@ -70,14 +82,24 @@ export class IngestaoLeituras {
       100,
       Math.max(0, nivelMedido + copia.correcaoPp),
     );
-    const guardada = await this.repositorio.guardarLeitura({
+    const leitura = {
       sensorId: copia.sensorId,
       contentorId: copia.contentorId,
       nivelMedido,
       nivelEnchimento,
       dataHora,
-    });
+    };
+    const guardada = await this.repositorio.guardarLeitura(leitura, (estado) =>
+      avaliarAlertas(leitura, estado),
+    );
     if (guardada.duplicada) return { tipo: 'duplicada' };
+
+    for (const alerta of guardada.alertasCriados) {
+      await this.publicador.publicar(
+        TOPICO_ALERTA_CRIADO,
+        alertaParaEvento(alerta),
+      );
+    }
 
     if (guardada.nivelMudou) {
       await this.publicador.publicar(TOPICO_NIVEL_ATUALIZADO, {
