@@ -4158,8 +4158,8 @@ components:
           type: integer
           example: 51
         contentor_id:
-          type: integer
-          example: 7
+          type: string
+          example: CNT-MIR-004
         sensor_id:
           type: string
           nullable: true
@@ -4176,6 +4176,11 @@ components:
       - contentor_id
       - sensor_id
       - data_hora
+    AlertaEvento:
+      description: Payload MQTT de alerta.criado e alerta.atualizado (tópicos eventos/alerta/criado e eventos/alerta/atualizado). O alerta completo,
+        com a mesma forma do REST, para cada evento valer por si.
+      allOf:
+      - $ref: '#/components/schemas/Alerta'
     ContentorAtualizadoEvento:
       type: object
       description: Payload MQTT de contentor.atualizado (tópico eventos/contentor/atualizado). sensor_id e correcao_pp são enviados quando se regista uma calibração.
