@@ -40,6 +40,21 @@ export interface LeituraAvaliada {
   dataHora: Date;
 }
 
+// The fill-level alert types, each with the container threshold that opens it.
+const REGRAS_ENCHIMENTO: {
+  tipo: AlertaTipo;
+  campo: 'limiarAviso' | 'limiarCritico';
+  nome: string;
+}[] = [
+  {
+    tipo: 'CONTENTOR_QUASE_CHEIO',
+    campo: 'limiarAviso',
+    nome: 'limiar de aviso',
+  },
+  { tipo: 'CONTENTOR_CHEIO', campo: 'limiarCritico', nome: 'limiar crítico' },
+];
+const TIPOS_ENCHIMENTO = REGRAS_ENCHIMENTO.map((r) => r.tipo);
+
 export function avaliarAlertas(
   leitura: LeituraAvaliada,
   estado: EstadoContentor,
@@ -49,20 +64,8 @@ export function avaliarAlertas(
   if (estado.ultimaRecolha && leitura.dataHora <= estado.ultimaRecolha)
     return [];
 
-  const regras = [
-    {
-      tipo: 'CONTENTOR_QUASE_CHEIO' as const,
-      limiar: estado.limiarAviso,
-      nome: 'limiar de aviso',
-    },
-    {
-      tipo: 'CONTENTOR_CHEIO' as const,
-      limiar: estado.limiarCritico,
-      nome: 'limiar crítico',
-    },
-  ];
   const nivel = leitura.nivelEnchimento;
-  return regras
+  return REGRAS_ENCHIMENTO.map((r) => ({ ...r, limiar: estado[r.campo] }))
     .filter((r) => nivel >= r.limiar && !estado.tiposAbertos.includes(r.tipo))
     .map((r) => ({
       tipo: r.tipo,
@@ -79,11 +82,6 @@ export interface DecisaoRecolha {
   ultimaRecolha: Date | null;
   fechar: number[];
 }
-
-const TIPOS_ENCHIMENTO: AlertaTipo[] = [
-  'CONTENTOR_QUASE_CHEIO',
-  'CONTENTOR_CHEIO',
-];
 
 // A collection empties the bin: its fill-level alerts close, a silent sensor stays flagged.
 export function decidirRecolha(
