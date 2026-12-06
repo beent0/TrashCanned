@@ -70,6 +70,39 @@ export function avaliarAlertas(
     }));
 }
 
+export interface EstadoRecolha {
+  ultimaRecolha: Date | null;
+  abertos: Pick<Alerta, 'id' | 'tipo'>[];
+}
+
+export interface DecisaoRecolha {
+  ultimaRecolha: Date | null;
+  fechar: number[];
+}
+
+const TIPOS_ENCHIMENTO: AlertaTipo[] = [
+  'CONTENTOR_QUASE_CHEIO',
+  'CONTENTOR_CHEIO',
+];
+
+// A collection empties the bin: its fill-level alerts close, a silent sensor stays flagged.
+export function decidirRecolha(
+  dataHora: Date,
+  estado: EstadoRecolha,
+): DecisaoRecolha {
+  // Only moves forward: a late or repeated event must not let older readings through again.
+  const ultimaRecolha =
+    estado.ultimaRecolha && estado.ultimaRecolha > dataHora
+      ? estado.ultimaRecolha
+      : dataHora;
+  return {
+    ultimaRecolha,
+    fechar: estado.abertos
+      .filter((a) => TIPOS_ENCHIMENTO.includes(a.tipo))
+      .map((a) => a.id),
+  };
+}
+
 export function alertaParaEvento(alerta: Alerta) {
   return {
     id: alerta.id,

@@ -7,7 +7,12 @@ import {
 import { ModuleRef } from '@nestjs/core';
 import { connect, MqttClient } from 'mqtt';
 import { IngestaoLeituras, Publicador } from './ingestao-leituras';
-import { SUBSCRICAO_LEITURAS } from './topicos';
+import { ProcessamentoRecolhas } from './processamento-recolhas';
+import {
+  SUBSCRICAO_LEITURAS,
+  SUBSCRICAO_RECOLHAS,
+  TOPICO_RECOLHA_REGISTADA,
+} from './topicos';
 
 @Injectable()
 export class MqttService
@@ -28,6 +33,13 @@ export class MqttService
       return;
     }
     const ingestao = this.moduleRef.get(IngestaoLeituras, { strict: false });
+    const recolhas = this.moduleRef.get(ProcessamentoRecolhas, {
+      strict: false,
+    });
+    const processar = (topico: string, mensagem: Buffer): Promise<unknown> =>
+      topico === TOPICO_RECOLHA_REGISTADA
+        ? recolhas.processarRecolha(topico, mensagem)
+        : ingestao.processarLeitura(topico, mensagem);
     const cliente = connect(process.env.MQTT_URL, {
       username: process.env.MQTT_USERNAME,
       password: process.env.MQTT_PASSWORD,
@@ -36,14 +48,14 @@ export class MqttService
       properties: { sessionExpiryInterval: 3600 },
       // shortcut: Deployment pods get a new HOSTNAME on restart, so the session survives reconnects only; use a StatefulSet for stable client IDs.
       clientId: `svc-monitorizacao-${process.env.HOSTNAME ?? 'local'}`,
-      // Acks are sent only after the reading is processed: a crash or DB error leaves it un-acked for redelivery.
+      // Acks are sent only after the message is processed: a crash or DB error leaves it un-acked for redelivery.
       customHandleAcks: (topico, mensagem, _pacote, done) => {
-        ingestao.processarLeitura(topico, mensagem).then(
+        processar(topico, mensagem).then(
           () => done(0),
           (erro: unknown) => {
             this.logger.error(
               JSON.stringify({
-                evento: 'erro_ingestao',
+                evento: 'erro_processamento',
                 topico,
                 erro: String(erro),
               }),
@@ -60,12 +72,16 @@ export class MqttService
       ),
     );
     cliente.on('connect', () => {
-      cliente.subscribe(SUBSCRICAO_LEITURAS, { qos: 1 }, (erro) => {
-        if (erro)
-          this.logger.error(
-            JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
-          );
-      });
+      cliente.subscribe(
+        [SUBSCRICAO_LEITURAS, SUBSCRICAO_RECOLHAS],
+        { qos: 1 },
+        (erro) => {
+          if (erro)
+            this.logger.error(
+              JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
+            );
+        },
+      );
     });
     this.cliente = cliente;
   }

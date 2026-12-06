@@ -9,6 +9,11 @@ import {
 import { LeiturasController } from './leituras.controller';
 import { LeiturasPrismaRepository } from './leituras.prisma-repository';
 import { MqttService } from './mqtt.service';
+import {
+  ProcessamentoRecolhas,
+  RecolhasRepository,
+} from './processamento-recolhas';
+import { RecolhasPrismaRepository } from './recolhas.prisma-repository';
 
 // Monitorização e Alertas: leituras MQTT, limiares, alertas, sensores sem comunicação.
 @Module({
@@ -19,6 +24,8 @@ import { MqttService } from './mqtt.service';
     MqttService,
     { provide: Publicador, useExisting: MqttService },
     { provide: LeiturasRepository, useClass: LeiturasPrismaRepository },
+    ProcessamentoRecolhas,
+    { provide: RecolhasRepository, useClass: RecolhasPrismaRepository },
   ],
 })
 export class MonitorizacaoModule {}
