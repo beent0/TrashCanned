@@ -7,6 +7,7 @@ import {
 } from './alertas';
 import { lerDataIso } from './data-iso';
 import { lerObjetoJson } from './objeto-json';
+import { Publicador } from './publicador';
 import {
   TOPICO_ALERTA_CRIADO,
   TOPICO_ERROS_LEITURAS,
@@ -49,10 +50,6 @@ export abstract class LeiturasRepository {
     leitura: NovaLeitura,
     decidir: DecidirAlertas,
   ): Promise<ResultadoGuardar>;
-}
-
-export abstract class Publicador {
-  abstract publicar(topico: string, objeto: unknown): Promise<void>;
 }
 
 const MOTIVO_DATA_HORA = 'data_hora tem de ser uma data-hora ISO 8601 com fuso';

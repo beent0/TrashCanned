@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { connect, MqttClient } from 'mqtt';
-import { IngestaoLeituras, Publicador } from './ingestao-leituras';
+import { IngestaoLeituras } from './ingestao-leituras';
+import { Publicador } from './publicador';
 import { ProcessamentoRecolhas } from './processamento-recolhas';
 import {
   SUBSCRICAO_LEITURAS,

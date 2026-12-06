@@ -11,9 +11,9 @@ import {
   IngestaoLeituras,
   LeiturasRepository,
   NovaLeitura,
-  Publicador,
   ResultadoGuardar,
 } from './ingestao-leituras';
+import { Publicador } from './publicador';
 
 class RepositorioMemoria extends LeiturasRepository {
   copia: CopiaSensor | null = {

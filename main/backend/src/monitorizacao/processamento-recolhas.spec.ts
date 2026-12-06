@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { Publicador } from './ingestao-leituras';
+import { Publicador } from './publicador';
 import { Alerta, AlertaEstado, AlertaTipo, ESTADOS_ABERTOS } from './alertas';
 import {
   DecidirRecolha,

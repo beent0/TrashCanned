@@ -8,7 +8,7 @@ import {
 } from './alertas';
 import { lerDataIso } from './data-iso';
 import { lerObjetoJson } from './objeto-json';
-import { Publicador } from './ingestao-leituras';
+import { Publicador } from './publicador';
 import { TOPICO_ALERTA_ATUALIZADO } from './topicos';
 
 export type DecidirRecolha = (estado: EstadoRecolha) => DecisaoRecolha;
