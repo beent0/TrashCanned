@@ -1,17 +1,33 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
+import { AuthModule } from '../auth/auth.module';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { HealthController } from '../health.controller';
+import { ExperienceAuthController } from './auth.controller';
+import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
 
 // Web Experience API + WebSocket gateway; also serves the React build (copied to /app/public in the image).
 @Module({
   imports: [
+    AuthModule,
     ServeStaticModule.forRoot({
       rootPath: join(__dirname, '..', '..', 'public'),
       exclude: ['/api/{*path}', '/ws/{*path}'],
     }),
   ],
-  controllers: [HealthController, ContentoresController],
+  controllers: [
+    HealthController,
+    ContentoresController,
+    ExperienceAuthController,
+  ],
+  providers: [
+    ExperienceAuthService,
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
 })
 export class ExperienceModule {}
