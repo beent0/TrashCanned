@@ -6,6 +6,7 @@ import {
   DecidirAlertas,
 } from './alertas';
 import { lerDataIso } from './data-iso';
+import { lerObjetoJson } from './objeto-json';
 import {
   TOPICO_ALERTA_CRIADO,
   TOPICO_ERROS_LEITURAS,
@@ -119,19 +120,9 @@ export class IngestaoLeituras {
     | { motivo: string }
     | { copia: CopiaSensor; nivelMedido: number; dataHora: Date }
   > {
-    let corpo: unknown;
-    try {
-      corpo = JSON.parse(texto);
-    } catch {
-      return { motivo: 'Payload não é JSON válido' };
-    }
-    if (typeof corpo !== 'object' || corpo === null || Array.isArray(corpo)) {
-      return { motivo: 'Payload não é um objeto JSON' };
-    }
-    const { sensor_id, nivel_enchimento, data_hora } = corpo as Record<
-      string,
-      unknown
-    >;
+    const objeto = lerObjetoJson(texto);
+    if ('motivo' in objeto) return objeto;
+    const { sensor_id, nivel_enchimento, data_hora } = objeto.corpo;
 
     if (typeof sensor_id !== 'string' || sensor_id === '') {
       return { motivo: 'sensor_id em falta ou inválido' };

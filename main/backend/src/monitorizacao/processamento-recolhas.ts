@@ -7,6 +7,7 @@ import {
   EstadoRecolha,
 } from './alertas';
 import { lerDataIso } from './data-iso';
+import { lerObjetoJson } from './objeto-json';
 import { Publicador } from './ingestao-leituras';
 import { TOPICO_ALERTA_ATUALIZADO } from './topicos';
 
@@ -61,16 +62,9 @@ export class ProcessamentoRecolhas {
   private validar(
     texto: string,
   ): { motivo: string } | { contentorId: string; dataHora: Date } {
-    let corpo: unknown;
-    try {
-      corpo = JSON.parse(texto);
-    } catch {
-      return { motivo: 'Payload não é JSON válido' };
-    }
-    if (typeof corpo !== 'object' || corpo === null || Array.isArray(corpo)) {
-      return { motivo: 'Payload não é um objeto JSON' };
-    }
-    const { contentor_id, data_hora } = corpo as Record<string, unknown>;
+    const objeto = lerObjetoJson(texto);
+    if ('motivo' in objeto) return objeto;
+    const { contentor_id, data_hora } = objeto.corpo;
     if (typeof contentor_id !== 'string' || contentor_id === '') {
       return { motivo: 'contentor_id em falta ou inválido' };
     }
