@@ -1,12 +1,19 @@
 import { Logger } from '@nestjs/common';
 import {
+  Alerta,
+  AlertaEstado,
+  AlertaTipo,
+  DecidirAlertas,
+  ESTADOS_ABERTOS,
+} from './alertas';
+import {
   CopiaSensor,
   IngestaoLeituras,
   LeiturasRepository,
   NovaLeitura,
-  Publicador,
   ResultadoGuardar,
 } from './ingestao-leituras';
+import { Publicador } from './publicador';
 
 class RepositorioMemoria extends LeiturasRepository {
   copia: CopiaSensor | null = {
@@ -23,6 +30,10 @@ class RepositorioMemoria extends LeiturasRepository {
     nivelEnchimento: number;
   }[] = [];
   nivelAtual = 0;
+  limiarAviso = 80;
+  limiarCritico = 95;
+  ultimaRecolha: Date | null = null;
+  alertas: Alerta[] = [];
   falha = false;
 
   encontrarCopiaPorSensor(sensorId: string) {
@@ -32,7 +43,10 @@ class RepositorioMemoria extends LeiturasRepository {
     );
   }
 
-  guardarLeitura(l: NovaLeitura): Promise<ResultadoGuardar> {
+  guardarLeitura(
+    l: NovaLeitura,
+    decidir: DecidirAlertas,
+  ): Promise<ResultadoGuardar> {
     if (
       this.leituras.some(
         (x) => x.sensorId === l.sensorId && +x.dataHora === +l.dataHora,
@@ -49,7 +63,35 @@ class RepositorioMemoria extends LeiturasRepository {
       copia.ultimaComunicacao = l.dataHora;
       this.nivelAtual = l.nivelEnchimento;
     }
-    return Promise.resolve({ duplicada: false, nivelMudou });
+    const novos = decidir({
+      maisNova,
+      limiarAviso: this.limiarAviso,
+      limiarCritico: this.limiarCritico,
+      ultimaRecolha: this.ultimaRecolha,
+      tiposAbertos: this.alertas
+        .filter(
+          (a) =>
+            a.contentorId === l.contentorId &&
+            ESTADOS_ABERTOS.includes(a.estado),
+        )
+        .map((a) => a.tipo),
+    });
+    const alertasCriados = novos.map((n) => {
+      const alerta: Alerta = {
+        id: this.alertas.length + 1,
+        tipo: n.tipo,
+        estado: 'ATIVO',
+        data: new Date('2026-06-01T12:00:00Z'),
+        descricao: n.descricao,
+        contentorId: l.contentorId,
+        sensorId: null,
+        reconhecidoPorId: null,
+        resolvidoPorId: null,
+      };
+      this.alertas.push(alerta);
+      return alerta;
+    });
+    return Promise.resolve({ duplicada: false, nivelMudou, alertasCriados });
   }
 }
 
@@ -243,5 +285,145 @@ describe('IngestaoLeituras.processarLeitura', () => {
       'db em baixo',
     );
     expect(pub.publicados).toEqual([]);
+  });
+
+  describe('alertas de enchimento', () => {
+    const leituraA = (nivel: number, dataHora = '2026-06-01T10:00:00Z') =>
+      ingestao.processarLeitura(
+        TOPICO,
+        msg({ nivel_enchimento: nivel, data_hora: dataHora }),
+      );
+    const alertasCriados = () =>
+      pub.publicados.filter((p) => p.topico === 'eventos/alerta/criado');
+
+    it('cria CONTENTOR_QUASE_CHEIO ao atingir o limiar de aviso e publica o alerta completo', async () => {
+      await leituraA(80);
+      expect(alertasCriados()).toEqual([
+        {
+          topico: 'eventos/alerta/criado',
+          objeto: {
+            id: 1,
+            tipo: 'CONTENTOR_QUASE_CHEIO',
+            estado: 'ATIVO',
+            data: '2026-06-01T12:00:00.000Z',
+            descricao: 'Dumpster_01 atingiu 80.0% (limiar de aviso 80%).',
+            contentor_id: 'Dumpster_01',
+            sensor_id: null,
+            reconhecido_por_id: null,
+            resolvido_por_id: null,
+          },
+        },
+      ]);
+    });
+
+    it('um salto além dos dois limiares cria os dois alertas', async () => {
+      await leituraA(96.2);
+      expect(alertasCriados().map((p) => p.objeto)).toEqual([
+        expect.objectContaining({
+          tipo: 'CONTENTOR_QUASE_CHEIO',
+          descricao: 'Dumpster_01 atingiu 96.2% (limiar de aviso 80%).',
+        }),
+        expect.objectContaining({
+          tipo: 'CONTENTOR_CHEIO',
+          descricao: 'Dumpster_01 atingiu 96.2% (limiar crítico 95%).',
+        }),
+      ]);
+    });
+
+    const existente = (tipo: AlertaTipo, estado: AlertaEstado): Alerta => ({
+      id: 99,
+      tipo,
+      estado,
+      data: new Date('2026-05-01T00:00:00Z'),
+      descricao: 'anterior',
+      contentorId: 'Dumpster_01',
+      sensorId: null,
+      reconhecidoPorId: null,
+      resolvidoPorId: null,
+    });
+
+    it.each(['ATIVO', 'RECONHECIDO'] as const)(
+      'não duplica um alerta do mesmo tipo em estado %s',
+      async (estado) => {
+        repo.alertas.push(existente('CONTENTOR_QUASE_CHEIO', estado));
+        await leituraA(85);
+        expect(alertasCriados()).toEqual([]);
+      },
+    );
+
+    it('um alerta aberto de outro tipo não impede o novo', async () => {
+      repo.alertas.push(existente('CONTENTOR_QUASE_CHEIO', 'ATIVO'));
+      await leituraA(95);
+      expect(alertasCriados().map((p) => p.objeto)).toEqual([
+        expect.objectContaining({ tipo: 'CONTENTOR_CHEIO' }),
+      ]);
+    });
+
+    it('volta a alertar depois de um alerta resolvido à mão', async () => {
+      repo.alertas.push(existente('CONTENTOR_CHEIO', 'RESOLVIDO'));
+      await leituraA(97);
+      expect(alertasCriados().map((p) => p.objeto)).toEqual([
+        expect.objectContaining({ tipo: 'CONTENTOR_QUASE_CHEIO' }),
+        expect.objectContaining({ tipo: 'CONTENTOR_CHEIO' }),
+      ]);
+    });
+
+    it('uma descida de nível sem recolha não fecha nem cria alertas', async () => {
+      await leituraA(96, '2026-06-01T10:00:00Z');
+      pub.publicados = [];
+      await leituraA(40, '2026-06-01T10:05:00Z');
+      expect(repo.alertas.map((a) => a.estado)).toEqual(['ATIVO', 'ATIVO']);
+      expect(
+        pub.publicados.filter((p) => p.topico.startsWith('eventos/alerta/')),
+      ).toEqual([]);
+    });
+
+    it('não avalia uma leitura que não é a mais recente do contentor', async () => {
+      await leituraA(50, '2026-06-01T10:00:00Z');
+      await leituraA(90, '2026-06-01T09:00:00Z');
+      expect(alertasCriados()).toEqual([]);
+    });
+
+    it('avalia a leitura mais recente mesmo sem mudança de nível', async () => {
+      await leituraA(97, '2026-06-01T10:00:00Z');
+      repo.alertas.forEach((a) => (a.estado = 'RESOLVIDO'));
+      pub.publicados = [];
+      await leituraA(97, '2026-06-01T10:05:00Z');
+      expect(alertasCriados()).toHaveLength(2);
+    });
+
+    it.each(['2026-06-01T09:00:00Z', '2026-06-01T10:00:00Z'])(
+      'não cria alerta para leitura de %s, até à última recolha (10:00)',
+      async (dataHora) => {
+        repo.ultimaRecolha = new Date('2026-06-01T10:00:00Z');
+        await leituraA(97, dataHora);
+        expect(alertasCriados()).toEqual([]);
+      },
+    );
+
+    it('usa os limiares do próprio contentor', async () => {
+      repo.limiarAviso = 70;
+      repo.limiarCritico = 92.5;
+      await leituraA(92.5);
+      expect(alertasCriados().map((p) => p.objeto)).toEqual([
+        expect.objectContaining({
+          descricao: 'Dumpster_01 atingiu 92.5% (limiar de aviso 70%).',
+        }),
+        expect.objectContaining({
+          descricao: 'Dumpster_01 atingiu 92.5% (limiar crítico 92.5%).',
+        }),
+      ]);
+    });
+
+    it('abaixo do limiar de aviso não cria alerta', async () => {
+      await leituraA(79.9);
+      expect(alertasCriados()).toEqual([]);
+    });
+
+    it('cria alerta para leitura posterior à última recolha', async () => {
+      repo.ultimaRecolha = new Date('2026-06-01T10:00:00Z');
+      await leituraA(97, '2026-06-01T10:00:01Z');
+      expect(alertasCriados()).toHaveLength(2);
+    });
   });
 });
