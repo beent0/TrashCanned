@@ -79,11 +79,19 @@ describe('ContentoresController (Monitorização)', () => {
     expect(c.nivel_estado).toBeNull();
   });
 
+  it('deixa de fora os contentores removidos', async () => {
+    findMany.mockResolvedValue([]);
+    await controller.listar({});
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { removidoEm: null } }),
+    );
+  });
+
   it('filtra por zona', async () => {
     findMany.mockResolvedValue([]);
     await controller.listar({ zona: 'Lagoa' });
     expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { zona: 'Lagoa' } }),
+      expect.objectContaining({ where: { removidoEm: null, zona: 'Lagoa' } }),
     );
   });
 
