@@ -6,14 +6,30 @@ import { HealthController } from '../health.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { CoreAuthController } from './auth.controller';
 import { CoreAuthService } from './auth.service';
-import { ContentoresController } from './contentores.controller';
+import { CoreMqttService } from './core-mqtt.service';
+import { ProcessContentoresController } from './process-contentores.controller';
+import { ProcessInventarioService } from './process-inventario.service';
+import { ProcessSensoresController } from './process-sensores.controller';
+import { SystemContentoresController } from './system-contentores.controller';
+import { SystemInventarioService } from './system-inventario.service';
+import { SystemSensoresController } from './system-sensores.controller';
 
 // Process APIs (Contas e acessos, Inventário, Rotas, Relatórios) + System APIs.
 @Module({
   imports: [PrismaModule, AuthModule],
-  controllers: [HealthController, ContentoresController, CoreAuthController],
+  controllers: [
+    HealthController,
+    CoreAuthController,
+    SystemContentoresController,
+    SystemSensoresController,
+    ProcessContentoresController,
+    ProcessSensoresController,
+  ],
   providers: [
     CoreAuthService,
+    CoreMqttService,
+    SystemInventarioService,
+    ProcessInventarioService,
     { provide: APP_GUARD, useClass: ServiceAuthGuard },
   ],
 })

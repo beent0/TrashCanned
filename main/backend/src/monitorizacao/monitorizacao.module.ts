@@ -26,6 +26,7 @@ import { RecolhasPrismaRepository } from './recolhas.prisma-repository';
     { provide: LeiturasRepository, useClass: LeiturasPrismaRepository },
     ProcessamentoRecolhas,
     { provide: RecolhasRepository, useClass: RecolhasPrismaRepository },
+    { provide: APP_GUARD, useClass: ServiceAuthGuard },
   ],
 })
 export class MonitorizacaoModule {}

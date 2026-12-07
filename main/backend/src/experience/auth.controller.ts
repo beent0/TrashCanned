@@ -14,7 +14,6 @@ import { JwtUserPayload, LoginDto } from '../auth/auth.types';
 import { CurrentUser, Public, Roles } from '../auth/decorators';
 import { ExperienceAuthService } from './auth.service';
 
-
 @Controller('exp')
 export class ExperienceAuthController {
   constructor(private readonly authService: ExperienceAuthService) {}

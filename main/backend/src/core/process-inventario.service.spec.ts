@@ -1,0 +1,204 @@
+import { BadGatewayException } from '@nestjs/common';
+import { SensorEstado, SensorTipo } from '@prisma/client';
+import { CoreMqttService } from './core-mqtt.service';
+import { ProcessInventarioService } from './process-inventario.service';
+
+describe('ProcessInventarioService', () => {
+  let service: ProcessInventarioService;
+  let mqttMock: {
+    gerarPasswordSensor: jest.Mock;
+    registarClienteSensor: jest.Mock;
+    revogarClienteSensor: jest.Mock;
+    publicarContentorAtualizado: jest.Mock;
+  };
+  let fetchSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    mqttMock = {
+      gerarPasswordSensor: jest.fn().mockReturnValue('secret-mqtt-pass-123'),
+      registarClienteSensor: jest.fn().mockResolvedValue(undefined),
+      revogarClienteSensor: jest.fn().mockResolvedValue(undefined),
+      publicarContentorAtualizado: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new ProcessInventarioService(
+      mqttMock as unknown as CoreMqttService,
+    );
+    fetchSpy = jest.spyOn(global, 'fetch');
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
+  it('cria contentor via System API e publica evento CRIADO', async () => {
+    const contentor = {
+      id: 'CNT-MIR-005',
+      zona: 'Santa Iria',
+      localizacao: [37.8396, -25.7942] as [number, number],
+      capacidade_l: 800,
+      limiar_aviso: 80,
+      limiar_critico: 95,
+      ultima_recolha: null,
+      sensor_id: null,
+    };
+
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve(contentor),
+    });
+
+    const res = await service.criarContentor({
+      id: 'CNT-MIR-005',
+      zona: 'Santa Iria',
+      localizacao: [37.8396, -25.7942],
+      capacidade_l: 800,
+    });
+
+    expect(res).toEqual(contentor);
+    expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
+      op: 'CRIADO',
+      contentor_id: 'CNT-MIR-005',
+      contentor,
+      sensor_id: null,
+    });
+  });
+
+  it('regista sensor, cria cliente no Mosquitto, devolve mqtt_password uma vez e publica ALTERADO', async () => {
+    const sensor = {
+      id: 'SNS-MIR-005A',
+      tipo: SensorTipo.VOLUME,
+      contentor_id: 'CNT-MIR-005',
+      estado: SensorEstado.FUNCIONAL,
+      ultima_comunicacao: null,
+      ultima_calibracao: null,
+      associado_em: '2026-12-07T12:00:00.000Z',
+    };
+    const contentor = {
+      id: 'CNT-MIR-005',
+      zona: 'Santa Iria',
+      localizacao: [37.8396, -25.7942] as [number, number],
+      capacidade_l: 800,
+      limiar_aviso: 80,
+      limiar_critico: 95,
+      ultima_recolha: null,
+      sensor_id: 'SNS-MIR-005A',
+    };
+
+    fetchSpy
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () => Promise.resolve(sensor),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(contentor),
+      });
+
+    const res = await service.criarSensor({
+      id: 'SNS-MIR-005A',
+      contentor_id: 'CNT-MIR-005',
+    });
+
+    expect(mqttMock.registarClienteSensor).toHaveBeenCalledWith(
+      'SNS-MIR-005A',
+      'secret-mqtt-pass-123',
+    );
+    expect(res.mqtt_password).toBe('secret-mqtt-pass-123');
+    expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
+      op: 'ALTERADO',
+      contentor_id: 'CNT-MIR-005',
+      contentor,
+      sensor_id: 'SNS-MIR-005A',
+    });
+  });
+
+  it('faz rollback do sensor na System API se falhar o registo no Mosquitto dynsec', async () => {
+    const sensor = {
+      id: 'SNS-FAIL-01',
+      tipo: SensorTipo.VOLUME,
+      contentor_id: null,
+      estado: SensorEstado.FUNCIONAL,
+      ultima_comunicacao: null,
+      ultima_calibracao: null,
+      associado_em: null,
+    };
+
+    fetchSpy
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () => Promise.resolve(sensor),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 204,
+      });
+
+    mqttMock.registarClienteSensor.mockRejectedValueOnce(
+      new Error('dynsec timeout'),
+    );
+
+    await expect(service.criarSensor({ id: 'SNS-FAIL-01' })).rejects.toThrow(
+      BadGatewayException,
+    );
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const [deleteUrl, deleteInit] = fetchSpy.mock.calls[1] as [
+      string,
+      RequestInit,
+    ];
+    expect(deleteUrl).toContain('/api/v1/system/sensores/SNS-FAIL-01');
+    expect(deleteInit.method).toBe('DELETE');
+  });
+
+  it('remove sensor, revoga cliente MQTT e atualiza contentor anteriormente associado', async () => {
+    const sensorAnterior = {
+      id: 'SNS-MIR-005A',
+      tipo: SensorTipo.VOLUME,
+      contentor_id: 'CNT-MIR-005',
+      estado: SensorEstado.FUNCIONAL,
+      ultima_comunicacao: null,
+      ultima_calibracao: null,
+      associado_em: '2026-12-07T12:00:00.000Z',
+    };
+    const contentorSemSensor = {
+      id: 'CNT-MIR-005',
+      zona: 'Santa Iria',
+      localizacao: [37.8396, -25.7942] as [number, number],
+      capacidade_l: 800,
+      limiar_aviso: 80,
+      limiar_critico: 95,
+      ultima_recolha: null,
+      sensor_id: null,
+    };
+
+    fetchSpy
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(sensorAnterior),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 204,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(contentorSemSensor),
+      });
+
+    await service.removerSensor('SNS-MIR-005A');
+
+    expect(mqttMock.revogarClienteSensor).toHaveBeenCalledWith('SNS-MIR-005A');
+    expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
+      op: 'ALTERADO',
+      contentor_id: 'CNT-MIR-005',
+      contentor: contentorSemSensor,
+      sensor_id: null,
+    });
+  });
+});
