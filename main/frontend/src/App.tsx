@@ -14,21 +14,14 @@ interface Utilizador {
 interface Contentor {
   id: string;
   zona: string;
-  localizacao: [number, number];
   capacidade_l: number;
-  nivel_atual?: number;
-  nivel_estado?: 'NORMAL' | 'AVISO' | 'CRITICO';
-  limiar_aviso: number;
-  limiar_critico: number;
+  nivel_atual: number | null;
+  nivel_estado: 'NORMAL' | 'AVISO' | 'CRITICO' | null;
   sensor_id: string | null;
 }
 
-interface PaginaContentores {
-  items: Contentor[];
-  page: number;
-  limit: number;
-  total: number;
-}
+// shortcut: volta a pedir a lista a cada 5 s; sai quando a KAN-46 enviar o nivel.atualizado por Socket.IO.
+const INTERVALO_CONTENTORES_MS = 5000;
 
 export function App() {
   const [token, setToken] = useState<string | null>(() =>
@@ -50,26 +43,36 @@ export function App() {
     }
 
     const headers = { Authorization: `Bearer ${token}` };
+    const sessaoExpirada = () => {
+      localStorage.removeItem(TOKEN_KEY);
+      setToken(null);
+    };
 
-    Promise.all([
-      fetch('/api/v1/exp/me', { headers }),
-      fetch('/api/v1/exp/contentores', { headers }),
-    ])
-      .then(async ([resMe, resContentores]) => {
-        if (resMe.status === 401 || resContentores.status === 401) {
-          localStorage.removeItem(TOKEN_KEY);
-          setToken(null);
-          return;
-        }
-        if (resMe.ok) {
-          setUtilizador((await resMe.json()) as Utilizador);
-        }
-        if (resContentores.ok) {
-          const pagina = (await resContentores.json()) as PaginaContentores;
-          setContentores(Array.isArray(pagina.items) ? pagina.items : []);
-        }
+    fetch('/api/v1/exp/me', { headers })
+      .then(async (res) => {
+        if (res.status === 401) return sessaoExpirada();
+        if (res.ok) setUtilizador((await res.json()) as Utilizador);
       })
       .catch(() => setErro('Erro de ligação ao servidor.'));
+
+    // shortcut: só a primeira página (máx. 100 contentores); paginar quando a KAN-22 fizer o mapa.
+    const carregarContentores = () =>
+      fetch('/api/v1/exp/contentores?limit=100', { headers })
+        .then(async (res) => {
+          if (res.status === 401) return sessaoExpirada();
+          if (!res.ok) return setErro('Erro ao carregar os contentores.');
+          const pagina = (await res.json()) as { items: Contentor[] };
+          setContentores(pagina.items);
+          setErro(null);
+        })
+        .catch(() => setErro('Erro de ligação ao servidor.'));
+
+    void carregarContentores();
+    const intervalo = setInterval(
+      () => void carregarContentores(),
+      INTERVALO_CONTENTORES_MS,
+    );
+    return () => clearInterval(intervalo);
   }, [token]);
 
   async function handleLogin(e: FormEvent) {
@@ -166,6 +169,7 @@ export function App() {
       )}
 
       <h2>Contentores ({contentores.length})</h2>
+      {erro && <p style={{ color: 'crimson' }}>{erro}</p>}
       {contentores.map((c) => (
         <div
           key={c.id}
@@ -180,11 +184,12 @@ export function App() {
           <p><strong>Zona:</strong> {c.zona}</p>
           <p><strong>Capacidade:</strong> {c.capacidade_l} L</p>
           <p>
-            <strong>Nível:</strong> {c.nivel_atual ?? 0}% ({c.nivel_estado ?? 'NORMAL'})
+            <strong>Nível:</strong>{' '}
+            {c.nivel_atual === null
+              ? 'sem leituras'
+              : `${c.nivel_atual} % (${c.nivel_estado})`}
           </p>
-          <p>
-            <strong>Sensor:</strong> {c.sensor_id ?? 'Sem sensor'}
-          </p>
+          <p><strong>Sensor:</strong> {c.sensor_id ?? 'Sem sensor'}</p>
         </div>
       ))}
     </main>
