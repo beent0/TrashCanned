@@ -1,4 +1,9 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import {
+  type AlertaEvento,
+  type NivelAtualizadoEvento,
+  useEventosTempoReal,
+} from './useEventosTempoReal';
 
 const TOKEN_KEY = 'trashcanned_access_token';
 
@@ -17,11 +22,18 @@ interface Contentor {
   capacidade_l: number;
   nivel_atual: number | null;
   nivel_estado: 'NORMAL' | 'AVISO' | 'CRITICO' | null;
+  limiar_aviso: number;
+  limiar_critico: number;
   sensor_id: string | null;
 }
 
-// shortcut: volta a pedir a lista a cada 5 s; sai quando a KAN-46 enviar o nivel.atualizado por Socket.IO.
-const INTERVALO_CONTENTORES_MS = 5000;
+// Same rule (>=) as the backend's nivel_estado and the fill-level alerts (decisão 17).
+function comNivel(c: Contentor, e: NivelAtualizadoEvento): Contentor {
+  const nivel = e.nivel_enchimento;
+  const estado =
+    nivel >= c.limiar_critico ? 'CRITICO' : nivel >= c.limiar_aviso ? 'AVISO' : 'NORMAL';
+  return { ...c, nivel_atual: nivel, nivel_estado: estado };
+}
 
 export function App() {
   const [token, setToken] = useState<string | null>(() =>
@@ -34,46 +46,58 @@ export function App() {
 
   const [utilizador, setUtilizador] = useState<Utilizador | null>(null);
   const [contentores, setContentores] = useState<Contentor[]>([]);
+  // shortcut: só os alertas recebidos com a página aberta; carregar os abertos quando a KAN-82 der GET /exp/alertas.
+  const [alertas, setAlertas] = useState<AlertaEvento[]>([]);
+
+  const sessaoExpirada = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+  }, []);
+
+  // shortcut: só a primeira página (máx. 100 contentores); paginar quando a KAN-22 fizer o mapa.
+  const carregarContentores = useCallback(() => {
+    if (!token) return;
+    fetch('/api/v1/exp/contentores?limit=100', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (res) => {
+        if (res.status === 401) return sessaoExpirada();
+        if (!res.ok) return setErro('Erro ao carregar os contentores.');
+        const pagina = (await res.json()) as { items: Contentor[] };
+        setContentores(pagina.items);
+        setErro(null);
+      })
+      .catch(() => setErro('Erro de ligação ao servidor.'));
+  }, [token, sessaoExpirada]);
 
   useEffect(() => {
     if (!token) {
       setUtilizador(null);
       setContentores([]);
+      setAlertas([]);
       return;
     }
 
-    const headers = { Authorization: `Bearer ${token}` };
-    const sessaoExpirada = () => {
-      localStorage.removeItem(TOKEN_KEY);
-      setToken(null);
-    };
-
-    fetch('/api/v1/exp/me', { headers })
+    fetch('/api/v1/exp/me', { headers: { Authorization: `Bearer ${token}` } })
       .then(async (res) => {
         if (res.status === 401) return sessaoExpirada();
         if (res.ok) setUtilizador((await res.json()) as Utilizador);
       })
       .catch(() => setErro('Erro de ligação ao servidor.'));
 
-    // shortcut: só a primeira página (máx. 100 contentores); paginar quando a KAN-22 fizer o mapa.
-    const carregarContentores = () =>
-      fetch('/api/v1/exp/contentores?limit=100', { headers })
-        .then(async (res) => {
-          if (res.status === 401) return sessaoExpirada();
-          if (!res.ok) return setErro('Erro ao carregar os contentores.');
-          const pagina = (await res.json()) as { items: Contentor[] };
-          setContentores(pagina.items);
-          setErro(null);
-        })
-        .catch(() => setErro('Erro de ligação ao servidor.'));
+    carregarContentores();
+  }, [token, sessaoExpirada, carregarContentores]);
 
-    void carregarContentores();
-    const intervalo = setInterval(
-      () => void carregarContentores(),
-      INTERVALO_CONTENTORES_MS,
-    );
-    return () => clearInterval(intervalo);
-  }, [token]);
+  useEventosTempoReal(token, {
+    nivelAtualizado: (e) =>
+      setContentores((atuais) =>
+        atuais.map((c) => (c.id === e.contentor_id ? comNivel(c, e) : c)),
+      ),
+    alerta: (a) =>
+      setAlertas((atuais) => [a, ...atuais.filter((x) => x.id !== a.id)]),
+    religado: carregarContentores,
+    sessaoExpirada,
+  });
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -114,6 +138,7 @@ export function App() {
     setToken(null);
     setUtilizador(null);
     setContentores([]);
+    setAlertas([]);
     setErro(null);
   }
 
@@ -165,6 +190,26 @@ export function App() {
           <strong>Sessão iniciada:</strong> {utilizador.nome} ({utilizador.email}) —{' '}
           <code>{utilizador.role}</code>
           {utilizador.empresa && <span> · Empresa: {utilizador.empresa.nome}</span>}
+        </section>
+      )}
+
+      {alertas.length > 0 && (
+        <section style={{ marginBottom: '1.5rem' }}>
+          <h2>Alertas</h2>
+          {alertas.map((a) => (
+            <p
+              key={a.id}
+              style={{
+                margin: '0 0 0.5rem',
+                padding: '0.5rem 0.75rem',
+                borderRadius: '6px',
+                background: a.estado === 'RESOLVIDO' ? '#eee' : '#fdecea',
+                color: a.estado === 'RESOLVIDO' ? '#666' : 'crimson',
+              }}
+            >
+              <strong>{a.estado}</strong> · {a.descricao}
+            </p>
+          ))}
         </section>
       )}
 
