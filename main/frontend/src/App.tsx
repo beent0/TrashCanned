@@ -31,18 +31,50 @@ const INTERVALO_CONTENTORES_MS = 5000;
 
 type SecaoAtiva = 'MAPA' | 'DETALHE_CONTENTOR' | 'ALERTAS' | 'ROTAS' | 'ADMIN' | 'TECNICO' | 'RELATORIOS';
 
-function LogoFolha({ tamanho = 28 }: { tamanho?: number }) {
+function LogoFolha({ tamanho = 32 }: { tamanho?: number }) {
   return (
-    <svg width={tamanho} height={tamanho} viewBox="0 0 36 44" fill="none">
+    <svg width={tamanho} height={tamanho * 1.15} viewBox="0 0 40 46" fill="none">
+      {/* Pino gota verde fiel ao Figma */}
       <path
-        d="M18 2C9.163 2 2 9.163 2 18c0 11.5 16 24 16 24s16-12.5 16-24c0-8.837-7.163-16-16-16z"
+        d="M20 2C10.059 2 2 10.059 2 20c0 12.2 18 24 18 24s18-11.8 18-24c0-9.941-8.059-18-18-18z"
         fill="#3e7c24"
       />
+      {/* Folha branca inclinada no interior */}
       <path
-        d="M19.5 10C14 11.5 11.5 16.5 13 22c3.5 1 8.5-1.5 9.5-7 .3-1.8-.8-3.8-3-5z"
+        d="M23.5 11.5C16.2 12.2 12.5 17.8 13.8 25.5c5.8.8 11.4-2.8 12.2-10.2.2-1.6-.6-3.1-2.5-3.8z"
         fill="#ffffff"
       />
-      <path d="M13.5 22.5L18.5 15" stroke="#3e7c24" strokeWidth="1.6" strokeLinecap="round" />
+      {/* Nervura central da folha */}
+      <path
+        d="M14.2 25.2C16.8 21.2 19.6 18.2 22.8 15.2"
+        stroke="#3e7c24"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconeHamburger() {
+  return (
+    <svg width="34" height="30" viewBox="0 0 34 30" fill="none">
+      <rect x="1" y="1" width="32" height="6.5" rx="3.25" fill="#3e7c24" />
+      <rect x="1" y="11.75" width="32" height="6.5" rx="3.25" fill="#3e7c24" />
+      <rect x="1" y="22.5" width="32" height="6.5" rx="3.25" fill="#3e7c24" />
+    </svg>
+  );
+}
+
+function IconeSetaVoltar() {
+  return (
+    <svg width="34" height="30" viewBox="0 0 34 30" fill="none">
+      <path
+        d="M14 4L3 15L14 26M3 15H31"
+        stroke="#3e7c24"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -404,31 +436,34 @@ export function App() {
       )}
 
       {/* Barra Superior (Portátil) */}
-      <header style={{ background: 'var(--bg-dark)', padding: '20px 48px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            {secao === 'DETALHE_CONTENTOR' ? (
-              <button
-                onClick={() => setSecao('MAPA')}
-                title="Voltar ao mapa"
-                style={{ background: 'transparent', border: 'none', color: '#4d922b', fontSize: '28px', cursor: 'pointer', padding: 0, lineHeight: 1 }}
-              >
-                &larr;
-              </button>
-            ) : (
-              <button
-                onClick={() => setMenuAberto(true)}
-                title="Abrir menu"
-                style={{ background: 'transparent', border: 'none', color: '#4d922b', fontSize: '26px', cursor: 'pointer', padding: 0, lineHeight: 1 }}
-              >
-                &#9776;
-              </button>
-            )}
-            <LogoFolha tamanho={28} />
-            <h1 style={{ margin: 0, fontSize: '22px' }}>{tituloCabecalho}</h1>
-          </div>
-          <div className="tc-subtitle-caps" style={{ marginTop: '8px', marginLeft: '44px' }}>
-            {subtituloCabecalho}
+      <header style={{ background: 'var(--bg-dark)', padding: '22px 48px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '22px' }}>
+          {secao === 'DETALHE_CONTENTOR' ? (
+            <button
+              onClick={() => setSecao('MAPA')}
+              title="Voltar ao mapa"
+              style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: '8px 0 0 0', display: 'flex', alignItems: 'center' }}
+            >
+              <IconeSetaVoltar />
+            </button>
+          ) : (
+            <button
+              onClick={() => setMenuAberto(true)}
+              title="Abrir menu"
+              style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: '8px 0 0 0', display: 'flex', alignItems: 'center' }}
+            >
+              <IconeHamburger />
+            </button>
+          )}
+
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <LogoFolha tamanho={30} />
+              <h1 style={{ margin: 0, fontSize: '23px', fontWeight: 700 }}>{tituloCabecalho}</h1>
+            </div>
+            <div className="tc-subtitle-caps" style={{ marginTop: '8px', marginLeft: '2px' }}>
+              {subtituloCabecalho}
+            </div>
           </div>
         </div>
 
@@ -463,11 +498,22 @@ export function App() {
               <select
                 value={filtroZona}
                 onChange={(e) => setFiltroZona(e.target.value)}
-                style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '14px', fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#fff',
+                  fontSize: '14px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  outline: 'none',
+                  appearance: 'none',
+                  WebkitAppearance: 'none',
+                  paddingRight: '12px',
+                }}
               >
                 <option value="TODOS" style={{ background: 'var(--bg-dark)' }}>Todos · Zona ▾</option>
                 {zonasDisponiveis.map((z) => (
-                  <option key={z} value={z} style={{ background: 'var(--bg-dark)' }}>{z}</option>
+                  <option key={z} value={z} style={{ background: 'var(--bg-dark)' }}>{z} ▾</option>
                 ))}
               </select>
 
@@ -558,11 +604,22 @@ export function App() {
               <select
                 value={filtroTipoAlerta}
                 onChange={(e) => setFiltroTipoAlerta(e.target.value)}
-                style={{ background: 'transparent', border: 'none', color: 'var(--accent-lime)', fontSize: '14px', fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--accent-lime)',
+                  fontSize: '14px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  outline: 'none',
+                  appearance: 'none',
+                  WebkitAppearance: 'none',
+                  paddingRight: '12px',
+                }}
               >
                 <option value="TODOS" style={{ background: 'var(--bg-dark)' }}>Tipo: todos ▾</option>
-                <option value="CONTENTOR_CHEIO" style={{ background: 'var(--bg-dark)' }}>Tipo: CONTENTOR_CHEIO</option>
-                <option value="AVISO_ENCHIMENTO" style={{ background: 'var(--bg-dark)' }}>Tipo: AVISO_ENCHIMENTO</option>
+                <option value="CONTENTOR_CHEIO" style={{ background: 'var(--bg-dark)' }}>Tipo: CONTENTOR_CHEIO ▾</option>
+                <option value="AVISO_ENCHIMENTO" style={{ background: 'var(--bg-dark)' }}>Tipo: AVISO_ENCHIMENTO ▾</option>
               </select>
             </div>
 

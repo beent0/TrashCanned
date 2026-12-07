@@ -4,8 +4,8 @@ export const CONTENTORES_MOCK: Contentor[] = [
   {
     id: 'CNT-MIR-001',
     zona: 'Miradouro / Centro',
-    latitude: 37.8396,
-    longitude: -25.7942,
+    latitude: 37.7396,
+    longitude: -25.6687,
     capacidade_litros: 1100,
     nivel_enchimento: 42.5,
     limiar_aviso: 80,
@@ -17,8 +17,8 @@ export const CONTENTORES_MOCK: Contentor[] = [
   {
     id: 'CNT-MIR-002',
     zona: 'Zona Turística Norte',
-    latitude: 37.8412,
-    longitude: -25.7965,
+    latitude: 37.7438,
+    longitude: -25.6645,
     capacidade_litros: 1100,
     nivel_enchimento: 84.0,
     limiar_aviso: 80,
@@ -30,8 +30,8 @@ export const CONTENTORES_MOCK: Contentor[] = [
   {
     id: 'CNT-MIR-003',
     zona: 'Porto / Marina',
-    latitude: 37.8380,
-    longitude: -25.7920,
+    latitude: 37.7418,
+    longitude: -25.6752,
     capacidade_litros: 800,
     nivel_enchimento: 96.2,
     limiar_aviso: 80,
@@ -43,8 +43,8 @@ export const CONTENTORES_MOCK: Contentor[] = [
   {
     id: 'CNT-RES-004',
     zona: 'Bairro Residencial Sul',
-    latitude: 37.8365,
-    longitude: -25.7955,
+    latitude: 37.7452,
+    longitude: -25.6785,
     capacidade_litros: 1100,
     nivel_enchimento: 18.0,
     limiar_aviso: 80,

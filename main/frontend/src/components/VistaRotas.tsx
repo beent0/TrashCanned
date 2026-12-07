@@ -43,7 +43,7 @@ export function VistaRotas({
 
     if (!mapContainerRef.current || mapRef.current) return;
 
-    const map = L.map(mapContainerRef.current).setView([37.76, -25.63], 11);
+    const map = L.map(mapContainerRef.current).setView([37.7430, -25.6720], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);

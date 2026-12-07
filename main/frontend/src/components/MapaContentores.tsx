@@ -62,7 +62,7 @@ export function MapaContentores({ contentores, selecionadoId, onSelecionar }: Pr
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const map = L.map(containerRef.current).setView([37.76, -25.63], 11);
+    const map = L.map(containerRef.current).setView([37.7415, -25.6700], 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
