@@ -10,6 +10,7 @@ import {
   AuthenticatedRequest,
   getJwtSecret,
   JwtUserPayload,
+  TOKEN_INVALIDO,
 } from './auth.types';
 import { IS_PUBLIC_KEY } from './decorators';
 
@@ -30,12 +31,12 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const authHeader = request.headers.authorization;
     if (!authHeader?.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Token em falta, expirado ou inválido.');
+      throw new UnauthorizedException(TOKEN_INVALIDO);
     }
 
     const token = authHeader.slice('Bearer '.length).trim();
     if (!token) {
-      throw new UnauthorizedException('Token em falta, expirado ou inválido.');
+      throw new UnauthorizedException(TOKEN_INVALIDO);
     }
 
     try {
@@ -45,7 +46,7 @@ export class JwtAuthGuard implements CanActivate {
       request.user = payload;
       return true;
     } catch {
-      throw new UnauthorizedException('Token em falta, expirado ou inválido.');
+      throw new UnauthorizedException(TOKEN_INVALIDO);
     }
   }
 }

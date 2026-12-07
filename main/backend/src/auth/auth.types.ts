@@ -1,6 +1,9 @@
 import { Role } from '@prisma/client';
 import { Request } from 'express';
 
+// The one 401 message for a missing, expired or invalid token; the dashboard matches it on the socket handshake.
+export const TOKEN_INVALIDO = 'Token em falta, expirado ou inválido.';
+
 export interface JwtUserPayload {
   sub: number;
   email: string;

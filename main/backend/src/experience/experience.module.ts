@@ -11,6 +11,8 @@ import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
 import { ExperienceInventarioService } from './experience-inventario.service';
 import { ExperienceSensoresController } from './sensores.controller';
+import { EventosGateway } from './eventos.gateway';
+import { EventosMqttService } from './eventos-mqtt.service';
 
 // Web Experience API + WebSocket gateway; also serves the React build (copied to /app/public in the image).
 @Module({
@@ -30,6 +32,8 @@ import { ExperienceSensoresController } from './sensores.controller';
   providers: [
     ExperienceAuthService,
     ExperienceInventarioService,
+    EventosGateway,
+    EventosMqttService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
