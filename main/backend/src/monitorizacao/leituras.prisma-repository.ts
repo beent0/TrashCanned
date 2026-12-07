@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { Alerta, DecidirAlertas, ESTADOS_ABERTOS } from './alertas';
 import {
   CopiaSensor,
   LeiturasRepository,
@@ -28,7 +29,10 @@ export class LeiturasPrismaRepository extends LeiturasRepository {
     };
   }
 
-  async guardarLeitura(leitura: NovaLeitura): Promise<ResultadoGuardar> {
+  async guardarLeitura(
+    leitura: NovaLeitura,
+    decidir: DecidirAlertas,
+  ): Promise<ResultadoGuardar> {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await tx.leitura.create({
@@ -58,17 +62,52 @@ export class LeiturasPrismaRepository extends LeiturasRepository {
             atualizadoEm: new Date(),
           },
         });
+        let atualizadasSemMudanca = 0;
         if (count === 0) {
-          await tx.copiaContentor.updateMany({
-            where: maisNova,
-            data: {
-              ultimaComunicacao: leitura.dataHora,
-              atualizadoEm: new Date(),
-            },
-          });
+          ({ count: atualizadasSemMudanca } =
+            await tx.copiaContentor.updateMany({
+              where: maisNova,
+              data: {
+                ultimaComunicacao: leitura.dataHora,
+                atualizadoEm: new Date(),
+              },
+            }));
         }
-        // KAN-45: evaluate alerts here, inside the transaction.
-        return { duplicada: false, nivelMudou: count > 0 };
+
+        // shortcut: when the reading is the newest, the UPDATE above holds the copy row's lock until COMMIT, so
+        // concurrent readings and collections for this container are serialized and the open-alert check below
+        // cannot race (READ COMMITTED). If evaluation ever moves out of this transaction, add a partial unique
+        // index on alertas (contentor_id, tipo) WHERE estado IN ('ATIVO','RECONHECIDO').
+        const copia = await tx.copiaContentor.findUniqueOrThrow({
+          where: { contentorId: leitura.contentorId },
+        });
+        const abertos = await tx.alerta.findMany({
+          where: {
+            contentorId: leitura.contentorId,
+            estado: { in: ESTADOS_ABERTOS },
+          },
+          select: { tipo: true },
+        });
+        const novos = decidir({
+          maisNova: count > 0 || atualizadasSemMudanca > 0,
+          limiarAviso: copia.limiarAviso.toNumber(),
+          limiarCritico: copia.limiarCritico.toNumber(),
+          ultimaRecolha: copia.ultimaRecolha,
+          tiposAbertos: abertos.map((a) => a.tipo),
+        });
+        const alertasCriados: Alerta[] = [];
+        for (const novo of novos) {
+          alertasCriados.push(
+            await tx.alerta.create({
+              data: {
+                contentorId: leitura.contentorId,
+                tipo: novo.tipo,
+                descricao: novo.descricao,
+              },
+            }),
+          );
+        }
+        return { duplicada: false, nivelMudou: count > 0, alertasCriados };
       });
     } catch (e) {
       if (

@@ -236,6 +236,7 @@ model CopiaContentor {
   limiarCritico     Decimal   @map("limiar_critico") @db.Decimal(5, 2)
   nivelAtual        Decimal   @default(0) @map("nivel_atual") @db.Decimal(5, 2)
   ultimaComunicacao DateTime? @map("ultima_comunicacao") @db.Timestamptz
+  ultimaRecolha     DateTime? @map("ultima_recolha") @db.Timestamptz
   atualizadoEm      DateTime  @default(now()) @map("atualizado_em") @db.Timestamptz
 
   leituras Leitura[]

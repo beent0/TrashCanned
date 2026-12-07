@@ -22,6 +22,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 14. [[14 Mosquitto com TLS, dynamic security e papéis por cliente|Mosquitto com TLS, dynamic security e papéis por cliente]] — *KAN-56 · 2026-12-03*
 15. [[15 Consumidor de leituras da Monitorização|Consumidor de leituras da Monitorização]] — *KAN-27 · 2026-12-05*
 16. [[16 Autenticacao JWT e controlo de acesso RBAC|Autenticação JWT e controlo de acesso RBAC]] — *KAN-26 · 2026-12-06*
+17. [[16 Alertas de enchimento|Alertas de enchimento]] — *KAN-45 · 2026-12-06*
 
 ## Temas
 
