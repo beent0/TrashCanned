@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Role } from '@prisma/client';
+import { AlertaTipo, Role } from '@prisma/client';
 import {
   OnGatewayConnection,
   OnGatewayInit,
@@ -30,17 +30,21 @@ type TokenVerificado = JwtUserPayload & { exp: number };
 const salaPerfil = (role: Role) => `role:${role}`;
 const salaOperador = (operadorId: number) => `operador:${operadorId}`;
 
-// Levels and alerts: the roles that act on them (ADMIN gets no live events).
-const TOPICOS_PARA_PERFIS = new Set([
-  TOPICO_NIVEL_ATUALIZADO,
+// Levels: the roles that act on them (ADMIN gets no live events).
+const SALAS_NIVEL = [Role.SUPERVISOR, Role.OPERADOR, Role.TECNICO].map(
+  salaPerfil,
+);
+
+// Alerts go where REST shows them: TECNICO sees silent sensors, SUPERVISOR and OPERADOR the fill-level ones.
+const SALAS_POR_TIPO_ALERTA: Record<AlertaTipo, string[]> = {
+  CONTENTOR_QUASE_CHEIO: [Role.SUPERVISOR, Role.OPERADOR].map(salaPerfil),
+  CONTENTOR_CHEIO: [Role.SUPERVISOR, Role.OPERADOR].map(salaPerfil),
+  SENSOR_SEM_COMUNICACAO: [salaPerfil(Role.TECNICO)],
+};
+const TOPICOS_ALERTA = new Set([
   TOPICO_ALERTA_CRIADO,
   TOPICO_ALERTA_ATUALIZADO,
 ]);
-const SALAS_PERFIS_OPERACIONAIS = [
-  Role.SUPERVISOR,
-  Role.OPERADOR,
-  Role.TECNICO,
-].map(salaPerfil);
 
 // Route and pickup events: supervisors, plus only the operator named in the payload.
 const TOPICOS_DO_OPERADOR = new Set([
@@ -113,14 +117,25 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
     topico: string,
     texto: string,
   ): { erro: string } | { salas: string[]; corpo: Record<string, unknown> } {
-    const paraPerfis = TOPICOS_PARA_PERFIS.has(topico);
-    if (!paraPerfis && !TOPICOS_DO_OPERADOR.has(topico)) {
+    const deAlerta = TOPICOS_ALERTA.has(topico);
+    const deNivel = topico === TOPICO_NIVEL_ATUALIZADO;
+    if (!deNivel && !deAlerta && !TOPICOS_DO_OPERADOR.has(topico)) {
       return { erro: 'Tópico desconhecido' };
     }
     const lido = lerObjetoJson(texto);
     if ('motivo' in lido) return { erro: lido.motivo };
     const { corpo } = lido;
-    if (paraPerfis) return { salas: SALAS_PERFIS_OPERACIONAIS, corpo };
+    if (deNivel) return { salas: SALAS_NIVEL, corpo };
+    if (deAlerta) {
+      const tipo = corpo.tipo;
+      if (
+        typeof tipo !== 'string' ||
+        !Object.hasOwn(SALAS_POR_TIPO_ALERTA, tipo)
+      ) {
+        return { erro: 'tipo de alerta em falta ou desconhecido' };
+      }
+      return { salas: SALAS_POR_TIPO_ALERTA[tipo as AlertaTipo], corpo };
+    }
     const operadorId = corpo.operador_id;
     if (typeof operadorId !== 'number' || !Number.isInteger(operadorId)) {
       return { erro: 'operador_id em falta ou inválido' };
