@@ -1,11 +1,11 @@
 ---
-decisao: 19
+decisao: 20
 data: 2026-12-07
 tickets:
   - KAN-46
 ---
 
-# 19. WebSocket gateway e eventos em tempo real no dashboard
+# 20. WebSocket gateway e eventos em tempo real no dashboard
 
 *KAN-46 · 2026-12-07*
 
