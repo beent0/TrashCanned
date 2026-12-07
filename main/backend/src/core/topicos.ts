@@ -1,0 +1,4 @@
+export const TOPICO_CONTENTOR_ATUALIZADO = 'eventos/contentor/atualizado';
+export const TOPICO_DYNSEC_CONTROL = '$CONTROL/dynamic-security/v1';
+export const TOPICO_DYNSEC_RESPONSE = '$CONTROL/dynamic-security/v1/response';
+export const ROLE_MQTT_SENSOR = 'sensor';
