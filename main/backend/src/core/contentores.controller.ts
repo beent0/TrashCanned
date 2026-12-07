@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
-@Controller('contentores')
+@Controller('process/contentores')
 export class ContentoresController {
   constructor(private readonly prisma: PrismaService) {}
 

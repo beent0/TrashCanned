@@ -1,6 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { lerDataIso } from './data-iso';
 import {
+  Alerta,
+  alertaParaEvento,
+  avaliarAlertas,
+  DecidirAlertas,
+} from './alertas';
+import { lerDataIso } from './data-iso';
+import { lerObjetoJson } from './objeto-json';
+import { Publicador } from './publicador';
+import {
+  TOPICO_ALERTA_CRIADO,
   TOPICO_ERROS_LEITURAS,
   TOPICO_LEITURA,
   TOPICO_NIVEL_ATUALIZADO,
@@ -23,7 +32,8 @@ export interface NovaLeitura {
 }
 
 export type ResultadoGuardar =
-  { duplicada: true } | { duplicada: false; nivelMudou: boolean };
+  | { duplicada: true }
+  | { duplicada: false; nivelMudou: boolean; alertasCriados: Alerta[] };
 
 export type ResultadoLeitura =
   | { tipo: 'guardada'; nivelMudou: boolean }
@@ -35,11 +45,11 @@ export abstract class LeiturasRepository {
   abstract encontrarCopiaPorSensor(
     sensorId: string,
   ): Promise<CopiaSensor | null>;
-  abstract guardarLeitura(leitura: NovaLeitura): Promise<ResultadoGuardar>;
-}
-
-export abstract class Publicador {
-  abstract publicar(topico: string, objeto: unknown): Promise<void>;
+  // Saves the reading and, in the same transaction, creates the alerts `decidir` returns.
+  abstract guardarLeitura(
+    leitura: NovaLeitura,
+    decidir: DecidirAlertas,
+  ): Promise<ResultadoGuardar>;
 }
 
 const MOTIVO_DATA_HORA = 'data_hora tem de ser uma data-hora ISO 8601 com fuso';
@@ -70,14 +80,24 @@ export class IngestaoLeituras {
       100,
       Math.max(0, nivelMedido + copia.correcaoPp),
     );
-    const guardada = await this.repositorio.guardarLeitura({
+    const leitura = {
       sensorId: copia.sensorId,
       contentorId: copia.contentorId,
       nivelMedido,
       nivelEnchimento,
       dataHora,
-    });
+    };
+    const guardada = await this.repositorio.guardarLeitura(leitura, (estado) =>
+      avaliarAlertas(leitura, estado),
+    );
     if (guardada.duplicada) return { tipo: 'duplicada' };
+
+    for (const alerta of guardada.alertasCriados) {
+      await this.publicador.publicar(
+        TOPICO_ALERTA_CRIADO,
+        alertaParaEvento(alerta),
+      );
+    }
 
     if (guardada.nivelMudou) {
       await this.publicador.publicar(TOPICO_NIVEL_ATUALIZADO, {
@@ -97,19 +117,9 @@ export class IngestaoLeituras {
     | { motivo: string }
     | { copia: CopiaSensor; nivelMedido: number; dataHora: Date }
   > {
-    let corpo: unknown;
-    try {
-      corpo = JSON.parse(texto);
-    } catch {
-      return { motivo: 'Payload não é JSON válido' };
-    }
-    if (typeof corpo !== 'object' || corpo === null || Array.isArray(corpo)) {
-      return { motivo: 'Payload não é um objeto JSON' };
-    }
-    const { sensor_id, nivel_enchimento, data_hora } = corpo as Record<
-      string,
-      unknown
-    >;
+    const objeto = lerObjetoJson(texto);
+    if ('motivo' in objeto) return objeto;
+    const { sensor_id, nivel_enchimento, data_hora } = objeto.corpo;
 
     if (typeof sensor_id !== 'string' || sensor_id === '') {
       return { motivo: 'sensor_id em falta ou inválido' };

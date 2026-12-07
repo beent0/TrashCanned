@@ -1,0 +1,41 @@
+import { Role } from '@prisma/client';
+import { Request } from 'express';
+
+export interface JwtUserPayload {
+  sub: number;
+  email: string;
+  role: Role;
+}
+
+export interface AuthenticatedRequest extends Request {
+  user?: JwtUserPayload;
+}
+
+export interface LoginDto {
+  email: string;
+  password: string;
+}
+
+export interface UtilizadorDto {
+  id: number;
+  nome: string;
+  email: string;
+  role: Role;
+  ativo: boolean;
+  empresa: { id: number; nome: string } | null;
+}
+
+export interface AuthResponseDto {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  utilizador: UtilizadorDto;
+}
+
+export function getJwtSecret(): string {
+  return process.env.JWT_SECRET ?? 'trashcanned-dev-jwt-secret-change-me';
+}
+
+export function getInternalServiceToken(): string {
+  return process.env.INTERNAL_SERVICE_TOKEN ?? 'trashcanned-dev-internal-token';
+}

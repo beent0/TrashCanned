@@ -1,18 +1,200 @@
-import { useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import type { Alerta, Contentor, PerfilUtilizador } from './types/trashcanned';
 import { ALERTAS_MOCK, CONTENTORES_MOCK } from './mocks/dadosMock';
 import { MapaContentores } from './components/MapaContentores';
 
+const TOKEN_KEY = 'trashcanned_access_token';
+
+interface Utilizador {
+  id: number;
+  nome: string;
+  email: string;
+  role: PerfilUtilizador;
+  ativo: boolean;
+  empresa: { id: number; nome: string } | null;
+}
+
+// Formato devolvido por GET /api/v1/exp/contentores (KAN-84)
+interface ContentorApi {
+  id: string;
+  zona: string;
+  localizacao?: [number, number];
+  capacidade_l: number;
+  nivel_atual: number | null;
+  nivel_estado: 'NORMAL' | 'AVISO' | 'CRITICO' | null;
+  limiar_aviso?: number;
+  limiar_critico?: number;
+  sensor_id: string | null;
+}
+
+// shortcut: volta a pedir a lista a cada 5 s; sai quando a KAN-46 enviar o nivel.atualizado por Socket.IO.
+const INTERVALO_CONTENTORES_MS = 5000;
+
 export function App() {
-  const [perfil, setPerfil] = useState<PerfilUtilizador>('SUPERVISOR');
+  const [token, setToken] = useState<string | null>(() =>
+    localStorage.getItem(TOKEN_KEY),
+  );
+  const [email, setEmail] = useState('admin@trashcanned.pt');
+  const [password, setPassword] = useState('trashcanned');
+  const [erro, setErro] = useState<string | null>(null);
+  const [aCarregar, setACarregar] = useState(false);
+
+  const [utilizador, setUtilizador] = useState<Utilizador | null>(null);
+  const [perfilSimulado, setPerfilSimulado] = useState<PerfilUtilizador>('SUPERVISOR');
   const [abaAtiva, setAbaAtiva] = useState<'MAPA' | 'ROTAS' | 'ADMIN' | 'TECNICO' | 'RELATORIOS'>('MAPA');
-  const [contentores] = useState<Contentor[]>(CONTENTORES_MOCK);
-  const [selecionado, setSelecionado] = useState<Contentor | null>(CONTENTORES_MOCK[2]);
+
+  const [contentores, setContentores] = useState<Contentor[]>(CONTENTORES_MOCK);
+  const [selecionado, setSelecionado] = useState<Contentor | null>(CONTENTORES_MOCK[2] ?? null);
   const [alertas, setAlertas] = useState<Alerta[]>(ALERTAS_MOCK);
+
+  // Perfil efetivo: usa o do utilizador autenticado pela API, ou o simulado em modo offline
+  const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
+
+  useEffect(() => {
+    if (!token || token === 'modo-offline') {
+      if (!token) {
+        setUtilizador(null);
+      }
+      return;
+    }
+
+    const headers = { Authorization: `Bearer ${token}` };
+    const sessaoExpirada = () => {
+      localStorage.removeItem(TOKEN_KEY);
+      setToken(null);
+    };
+
+    fetch('/api/v1/exp/me', { headers })
+      .then(async (res) => {
+        if (res.status === 401) return sessaoExpirada();
+        if (res.ok) setUtilizador((await res.json()) as Utilizador);
+      })
+      .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
+
+    const carregarContentores = () =>
+      fetch('/api/v1/exp/contentores?limit=100', { headers })
+        .then(async (res) => {
+          if (res.status === 401) return sessaoExpirada();
+          if (!res.ok) return setErro('Erro ao carregar os contentores.');
+          const pagina = (await res.json()) as { items: ContentorApi[] };
+
+          // Adapta o formato da API (KAN-84) para o tipo Contentor usado no mapa
+          const mapeados: Contentor[] = pagina.items.map((item, idx) => ({
+            id: item.id,
+            zona: item.zona,
+            latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
+            longitude: item.localizacao?.[1] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].longitude,
+            nivel_enchimento: item.nivel_atual ?? 0,
+            limiar_aviso: item.limiar_aviso ?? 80,
+            limiar_critico: item.limiar_critico ?? 95,
+            estado: item.nivel_estado ?? 'NORMAL',
+            sensor_id: item.sensor_id,
+          }));
+
+          if (mapeados.length > 0) {
+            setContentores(mapeados);
+          }
+          setErro(null);
+        })
+        .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
+
+    void carregarContentores();
+    const intervalo = setInterval(
+      () => void carregarContentores(),
+      INTERVALO_CONTENTORES_MS,
+    );
+    return () => clearInterval(intervalo);
+  }, [token]);
+
+  async function handleLogin(e: FormEvent) {
+    e.preventDefault();
+    setErro(null);
+    setACarregar(true);
+
+    try {
+      const res = await fetch('/api/v1/exp/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const dados = (await res.json()) as {
+        access_token?: string;
+        message?: string | string[];
+      };
+
+      if (!res.ok || !dados.access_token) {
+        const msg = Array.isArray(dados.message)
+          ? dados.message.join(', ')
+          : dados.message;
+        setErro(msg ?? 'Credenciais inválidas.');
+        return;
+      }
+
+      localStorage.setItem(TOKEN_KEY, dados.access_token);
+      setToken(dados.access_token);
+    } catch {
+      setErro('Não foi possível contactar o servidor. Podes entrar em Modo Offline para testar a UI.');
+    } finally {
+      setACarregar(false);
+    }
+  }
+
+  function entrarModoOffline() {
+    localStorage.setItem(TOKEN_KEY, 'modo-offline');
+    setToken('modo-offline');
+    setUtilizador(null);
+    setContentores(CONTENTORES_MOCK);
+    setErro(null);
+  }
+
+  function handleLogout() {
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setUtilizador(null);
+    setErro(null);
+  }
 
   function atualizarEstadoAlerta(id: string, novoEstado: 'RECONHECIDO' | 'RESOLVIDO') {
     setAlertas((prev) =>
       prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a))
+    );
+  }
+
+  if (!token) {
+    return (
+      <main style={{ fontFamily: 'system-ui, sans-serif', padding: '2rem', maxWidth: '400px', margin: '4rem auto', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+        <h1 style={{ marginTop: 0 }}>TrashCanned — Entrar</h1>
+        <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <label>
+            E-mail
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              style={{ display: 'block', width: '100%', padding: '0.5rem', marginTop: '0.25rem', boxSizing: 'border-box' }}
+            />
+          </label>
+          <label>
+            Palavra-passe
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              style={{ display: 'block', width: '100%', padding: '0.5rem', marginTop: '0.25rem', boxSizing: 'border-box' }}
+            />
+          </label>
+          {erro && <p style={{ color: 'crimson', margin: 0, fontSize: '14px' }}>{erro}</p>}
+          <button type="submit" disabled={aCarregar} style={{ padding: '0.6rem', background: '#1e293b', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
+            {aCarregar ? 'A entrar...' : 'Entrar'}
+          </button>
+          <button type="button" onClick={entrarModoOffline} style={{ padding: '0.5rem', background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '6px', cursor: 'pointer' }}>
+            Entrar sem servidor (Dados Mock)
+          </button>
+        </form>
+      </main>
     );
   }
 
@@ -41,22 +223,31 @@ export function App() {
           </nav>
         </div>
 
-        {/* Seletor temporário de Perfil (até KAN-26 estar pronto) */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
-          <span>Simular Perfil:</span>
-          <select
-            value={perfil}
-            onChange={(e) => {
-              setPerfil(e.target.value as PerfilUtilizador);
-              setAbaAtiva('MAPA');
-            }}
-            style={{ padding: '4px 8px', borderRadius: '4px' }}
-          >
-            <option value="SUPERVISOR">Supervisor</option>
-            <option value="OPERADOR">Operador</option>
-            <option value="TECNICO">Técnico</option>
-            <option value="ADMIN">Administrador</option>
-          </select>
+        {/* Utilizador autenticado ou Seletor de Perfil em Modo Offline */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px' }}>
+          {utilizador ? (
+            <span>{utilizador.nome} (<strong>{utilizador.role}</strong>)</span>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span>Perfil (Mock):</span>
+              <select
+                value={perfilSimulado}
+                onChange={(e) => {
+                  setPerfilSimulado(e.target.value as PerfilUtilizador);
+                  setAbaAtiva('MAPA');
+                }}
+                style={{ padding: '4px 8px', borderRadius: '4px' }}
+              >
+                <option value="SUPERVISOR">Supervisor</option>
+                <option value="OPERADOR">Operador</option>
+                <option value="TECNICO">Técnico</option>
+                <option value="ADMIN">Administrador</option>
+              </select>
+            </div>
+          )}
+          <button type="button" onClick={handleLogout} style={{ padding: '4px 10px', borderRadius: '4px', border: '1px solid #64748b', background: 'transparent', color: '#fff', cursor: 'pointer' }}>
+            Sair
+          </button>
         </div>
       </header>
 

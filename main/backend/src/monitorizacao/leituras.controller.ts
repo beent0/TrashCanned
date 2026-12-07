@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { inteiro } from '../consultas';
 import { lerDataIso } from './data-iso';
 
 interface ListarQuery {
@@ -10,22 +11,6 @@ interface ListarQuery {
   data_fim?: string;
   page?: string;
   limit?: string;
-}
-
-function inteiro(
-  nome: string,
-  valor: string | undefined,
-  porOmissao: number,
-  max: number,
-) {
-  if (valor === undefined) return porOmissao;
-  const n = Number(valor);
-  if (!Number.isInteger(n) || n < 1 || n > max) {
-    throw new BadRequestException(
-      `${nome} tem de ser um inteiro entre 1 e ${max}`,
-    );
-  }
-  return n;
 }
 
 function data(nome: string, valor: string | undefined) {

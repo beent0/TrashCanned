@@ -33,6 +33,7 @@ spec:
                 name: trashcanned-config
             - secretRef:
                 name: trashcanned-db
+            - secretRef: { name: trashcanned-auth }
           env:
             - name: DATABASE_URL
               value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)

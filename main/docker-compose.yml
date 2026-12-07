@@ -3,6 +3,8 @@ x-backend: &backend
   restart: unless-stopped
   environment: &backend-env
     MQTT_URL: mqtt://mosquitto:1883
+    JWT_SECRET: ${JWT_SECRET:-trashcanned-dev-jwt-secret}
+    INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-trashcanned-dev-internal-token}
 
 services:
   postgres:

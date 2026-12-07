@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient, Role, SensorEstado, SensorTipo } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import * as bcrypt from 'bcryptjs';
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL!,
@@ -16,9 +17,7 @@ async function main() {
     },
   });
 
-  // shortcut: same fake bcrypt hash for every user, nobody can log in; replace when auth lands (KAN-26).
-  const passwordHashPlaceholder =
-    '$2b$10$CwTycUXWue0Thq9StjUM0uJ8.1m4n9x8Z2Q7V6Y5X4W3V2U1T0S9R';
+  const devPasswordHash = await bcrypt.hash('trashcanned', 10);
 
   const utilizadores = [
     {
@@ -50,11 +49,16 @@ async function main() {
   for (const u of utilizadores) {
     await prisma.utilizador.upsert({
       where: { email: u.email },
-      update: { nome: u.nome, role: u.role, empresaId: u.empresaId },
+      update: {
+        nome: u.nome,
+        role: u.role,
+        empresaId: u.empresaId,
+        passwordHash: devPasswordHash,
+      },
       create: {
         nome: u.nome,
         email: u.email,
-        passwordHash: passwordHashPlaceholder,
+        passwordHash: devPasswordHash,
         role: u.role,
         ativo: true,
         empresaId: u.empresaId,
