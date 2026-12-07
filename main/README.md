@@ -67,6 +67,7 @@ sh deploy/local.sh down   # apaga o cluster e os dados
 ```
 
 - Aplicação: http://trashcanned.localhost:8081 (não colide com o docker-compose, na 8080)
+- O Job `migrate` aplica as migrações e o seed da base de dados no `up`.
 - Usa as imagens `latest` do GHCR; para ir buscar versões novas: `down` e depois `up`. Código ainda não publicado testa-se com `docker compose up --build`.
 - O simulador corre fora do cluster. O Mosquitto só é acessível com `kubectl --context k3d-trashcanned -n trashcanned port-forward svc/mosquitto 1883`.
 
@@ -74,7 +75,7 @@ sh deploy/local.sh down   # apaga o cluster e os dados
 
 ```sh
 cd main
-cp deploy/overlays/homelab/.env.example deploy/overlays/homelab/.env   # definir POSTGRES_PASSWORD
+cp deploy/overlays/homelab/.env.example deploy/overlays/homelab/.env   # definir POSTGRES_PASSWORD, CORE_DB_PASSWORD e MONITORIZACAO_DB_PASSWORD
 kubectl apply -k deploy/overlays/homelab
 ```
 
