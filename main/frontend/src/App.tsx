@@ -33,20 +33,22 @@ interface ContentorApi {
 }
 
 function comNivel(c: Contentor, e: NivelAtualizadoEvento): Contentor {
-  const nivel = e.nivel_enchimento;
-  const estado =
-    nivel >= c.limiar_critico ? 'CRITICO' : nivel >= c.limiar_aviso ? 'AVISO' : 'NORMAL';
-  return { ...c, nivel_enchimento: nivel, estado };
+  return {
+    ...c,
+    nivel_enchimento: e.nivel_enchimento,
+    ultima_comunicacao: new Date().toISOString(),
+  };
 }
 
 function mapearAlertaEvento(a: AlertaEvento): Alerta {
   return {
-    id: a.id,
+    id: String(a.id),
     contentor_id: a.contentor_id ?? '',
+    sensor_id: a.sensor_id ?? null,
     tipo: (a.tipo as Alerta['tipo']) ?? 'CONTENTOR_CHEIO',
     descricao: a.descricao,
     estado: a.estado,
-    criado_em: a.criado_em ?? new Date().toISOString(),
+    data: new Date().toISOString(),
   };
 }
 
@@ -141,11 +143,13 @@ export function App() {
           zona: item.zona,
           latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
           longitude: item.localizacao?.[1] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].longitude,
+          capacidade_litros: item.capacidade_l ?? 1000,
           nivel_enchimento: item.nivel_atual ?? 0,
           limiar_aviso: item.limiar_aviso ?? 80,
           limiar_critico: item.limiar_critico ?? 95,
-          estado: item.nivel_estado ?? 'NORMAL',
+          estado: 'ATIVO',
           sensor_id: item.sensor_id,
+          ultima_comunicacao: new Date().toISOString(),
         }));
 
         if (mapeados.length > 0) setContentores(mapeados);
@@ -183,11 +187,13 @@ export function App() {
         atual && atual.id === e.contentor_id ? comNivel(atual, e) : atual,
       );
     },
-    alerta: (a) =>
+    alerta: (a) => {
+      const alertaId = String(a.id);
       setAlertas((atuais) => [
         mapearAlertaEvento(a),
-        ...atuais.filter((x) => x.id !== a.id),
-      ]),
+        ...atuais.filter((x) => x.id !== alertaId),
+      ]);
+    },
     religado: carregarContentores,
     sessaoExpirada,
   });
@@ -272,7 +278,7 @@ export function App() {
     );
 
     setContentores((prev) =>
-      prev.map((c) => (c.id === contentorId ? { ...c, nivel_enchimento: 0, estado: 'NORMAL' } : c))
+      prev.map((c) => (c.id === contentorId ? { ...c, nivel_enchimento: 0 } : c))
     );
 
     setAlertas((prev) =>
@@ -613,13 +619,13 @@ export function App() {
                 · {selecionado.nivel_enchimento.toFixed(1).replace('.', ',')}%
               </div>
               <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-                {Math.round(selecionado.nivel_enchimento * 10)} L / 1000 L
+                {Math.round((selecionado.nivel_enchimento / 100) * selecionado.capacidade_litros)} L / {selecionado.capacidade_litros} L
               </div>
             </div>
 
             {/* Cartão Capacidade & Sensor */}
             <div className="tc-card" style={{ width: '100%', textAlign: 'center' }}>
-              <strong style={{ display: 'block', marginBottom: '6px' }}>Capacidade total · 1000 L</strong>
+              <strong style={{ display: 'block', marginBottom: '6px' }}>Capacidade total · {selecionado.capacidade_litros} L</strong>
               <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                 Limiares · Aviso {selecionado.limiar_aviso}% / Crítico {selecionado.limiar_critico}%
               </div>
