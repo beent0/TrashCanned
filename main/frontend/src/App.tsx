@@ -14,15 +14,20 @@ interface Utilizador {
 interface Contentor {
   id: string;
   zona: string;
-  latitude: string;
-  longitude: string;
-  capacidadeL: string;
-  limiarAviso: string;
-  limiarCritico: string;
-  sensor?: {
-    id: string;
-    estado: string;
-  } | null;
+  localizacao: [number, number];
+  capacidade_l: number;
+  nivel_atual?: number;
+  nivel_estado?: 'NORMAL' | 'AVISO' | 'CRITICO';
+  limiar_aviso: number;
+  limiar_critico: number;
+  sensor_id: string | null;
+}
+
+interface PaginaContentores {
+  items: Contentor[];
+  page: number;
+  limit: number;
+  total: number;
 }
 
 export function App() {
@@ -60,7 +65,8 @@ export function App() {
           setUtilizador((await resMe.json()) as Utilizador);
         }
         if (resContentores.ok) {
-          setContentores((await resContentores.json()) as Contentor[]);
+          const pagina = (await resContentores.json()) as PaginaContentores;
+          setContentores(Array.isArray(pagina.items) ? pagina.items : []);
         }
       })
       .catch(() => setErro('Erro de ligação ao servidor.'));
@@ -172,10 +178,12 @@ export function App() {
         >
           <h3 style={{ marginTop: 0 }}>{c.id}</h3>
           <p><strong>Zona:</strong> {c.zona}</p>
-          <p><strong>Capacidade:</strong> {c.capacidadeL} L</p>
+          <p><strong>Capacidade:</strong> {c.capacidade_l} L</p>
           <p>
-            <strong>Sensor:</strong>{' '}
-            {c.sensor ? `${c.sensor.id} (${c.sensor.estado})` : 'Sem sensor'}
+            <strong>Nível:</strong> {c.nivel_atual ?? 0}% ({c.nivel_estado ?? 'NORMAL'})
+          </p>
+          <p>
+            <strong>Sensor:</strong> {c.sensor_id ?? 'Sem sensor'}
           </p>
         </div>
       ))}
