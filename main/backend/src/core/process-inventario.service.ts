@@ -114,6 +114,7 @@ export class ProcessInventarioService {
       contentor_id: criado.id,
       contentor: criado,
       sensor_id: criado.sensor_id,
+      sensor_associado_em: await this.sensorAssociadoEm(criado.sensor_id),
     });
 
     return criado;
@@ -136,6 +137,7 @@ export class ProcessInventarioService {
       contentor_id: atualizado.id,
       contentor: atualizado,
       sensor_id: atualizado.sensor_id,
+      sensor_associado_em: await this.sensorAssociadoEm(atualizado.sensor_id),
     });
 
     return atualizado;
@@ -212,7 +214,11 @@ export class ProcessInventarioService {
     }
 
     if (criado.contentor_id) {
-      await this.publicarEstadoContentor(criado.contentor_id, criado.id);
+      await this.publicarEstadoContentor(
+        criado.contentor_id,
+        criado.id,
+        criado.associado_em,
+      );
     }
 
     return {
@@ -245,6 +251,7 @@ export class ProcessInventarioService {
       await this.publicarEstadoContentor(
         atualizado.contentor_id,
         atualizado.id,
+        atualizado.associado_em,
       );
     }
 
@@ -280,6 +287,7 @@ export class ProcessInventarioService {
   private async publicarEstadoContentor(
     contentorId: string,
     sensorId: string | null,
+    sensorAssociadoEm: string | null = null,
   ): Promise<void> {
     const contentor = await this.obterContentor(contentorId);
     await this.mqtt.publicarContentorAtualizado({
@@ -287,6 +295,13 @@ export class ProcessInventarioService {
       contentor_id: contentor.id,
       contentor,
       sensor_id: sensorId,
+      sensor_associado_em: sensorAssociadoEm,
     });
+  }
+
+  private async sensorAssociadoEm(
+    sensorId: string | null,
+  ): Promise<string | null> {
+    return sensorId ? (await this.obterSensor(sensorId)).associado_em : null;
   }
 }

@@ -61,6 +61,7 @@ describe('ProcessInventarioService', () => {
       contentor_id: 'CNT-MIR-005',
       contentor,
       sensor_id: null,
+      sensor_associado_em: null,
     });
   });
 
@@ -112,6 +113,7 @@ describe('ProcessInventarioService', () => {
       contentor_id: 'CNT-MIR-005',
       contentor,
       sensor_id: 'SNS-MIR-005A',
+      sensor_associado_em: '2026-12-07T12:00:00.000Z',
     });
   });
 
@@ -199,6 +201,45 @@ describe('ProcessInventarioService', () => {
       contentor_id: 'CNT-MIR-005',
       contentor: contentorSemSensor,
       sensor_id: null,
+      sensor_associado_em: null,
+    });
+  });
+
+  it('altera contentor com sensor e publica o associado_em do sensor', async () => {
+    const contentor = {
+      id: 'CNT-MIR-005',
+      zona: 'Santa Iria',
+      localizacao: [37.8396, -25.7942] as [number, number],
+      capacidade_l: 800,
+      limiar_aviso: 70,
+      limiar_critico: 95,
+      ultima_recolha: null,
+      sensor_id: 'SNS-MIR-005A',
+    };
+    const sensor = {
+      id: 'SNS-MIR-005A',
+      associado_em: '2026-12-07T12:00:00.000Z',
+    };
+    fetchSpy
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(contentor),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(sensor),
+      });
+
+    await service.atualizarContentor('CNT-MIR-005', { limiar_aviso: 70 });
+
+    expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
+      op: 'ALTERADO',
+      contentor_id: 'CNT-MIR-005',
+      contentor,
+      sensor_id: 'SNS-MIR-005A',
+      sensor_associado_em: '2026-12-07T12:00:00.000Z',
     });
   });
 });
