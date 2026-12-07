@@ -1,0 +1,289 @@
+import { Logger } from '@nestjs/common';
+import {
+  ContentoresRepository,
+  CopiaContentorSync,
+  SincronizacaoContentores,
+  TxContentores,
+} from './sincronizacao-contentores';
+
+class RepositorioMemoria
+  extends ContentoresRepository
+  implements TxContentores
+{
+  linhas = new Map<string, CopiaContentorSync>();
+  falha = false;
+
+  executar<T>(fn: (tx: TxContentores) => Promise<T>): Promise<T> {
+    if (this.falha) return Promise.reject(new Error('db em baixo'));
+    return fn(this);
+  }
+  obter(id: string) {
+    return Promise.resolve(this.linhas.get(id) ?? null);
+  }
+  criar(copia: CopiaContentorSync) {
+    this.linhas.set(copia.contentorId, { ...copia });
+    return Promise.resolve();
+  }
+  atualizar(id: string, dados: Partial<CopiaContentorSync>) {
+    Object.assign(this.linhas.get(id)!, dados);
+    return Promise.resolve();
+  }
+  libertarSensor(sensorId: string, excetoContentorId: string) {
+    for (const l of this.linhas.values()) {
+      if (l.sensorId === sensorId && l.contentorId !== excetoContentorId) {
+        l.sensorId = null;
+        l.sensorAssociadoEm = null;
+      }
+    }
+    return Promise.resolve();
+  }
+}
+
+const TOPICO = 'eventos/contentor/atualizado';
+const contentor = (extra: Record<string, unknown> = {}) => ({
+  id: 'CNT-1',
+  zona: 'Centro',
+  localizacao: [37.8, -25.7],
+  capacidade_l: 800,
+  limiar_aviso: 80,
+  limiar_critico: 95,
+  ultima_recolha: '2026-06-01T10:00:00Z',
+  sensor_id: null,
+  ...extra,
+});
+const evento = (extra: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    op: 'CRIADO',
+    contentor_id: 'CNT-1',
+    contentor: contentor(),
+    sensor_id: null,
+    ...extra,
+  });
+
+describe('SincronizacaoContentores', () => {
+  let repo: RepositorioMemoria;
+  let sync: SincronizacaoContentores;
+  let aviso: jest.SpyInstance;
+
+  beforeEach(() => {
+    repo = new RepositorioMemoria();
+    sync = new SincronizacaoContentores(repo);
+    aviso = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  const processar = (m: string) => sync.processarContentor(TOPICO, m);
+  const invalido = (motivo: string) =>
+    expect(aviso).toHaveBeenCalledWith(
+      JSON.stringify({
+        evento: 'evento_contentor_invalido',
+        motivo,
+        topico: TOPICO,
+      }),
+    );
+
+  it('CRIADO cria a cópia com localização, limiares e ultima_recolha', async () => {
+    await processar(evento());
+
+    expect(repo.linhas.get('CNT-1')).toEqual({
+      contentorId: 'CNT-1',
+      zona: 'Centro',
+      latitude: 37.8,
+      longitude: -25.7,
+      limiarAviso: 80,
+      limiarCritico: 95,
+      ultimaRecolha: new Date('2026-06-01T10:00:00Z'),
+      sensorId: null,
+      sensorAssociadoEm: null,
+      correcaoPp: 0,
+      removidoEm: null,
+    });
+  });
+
+  it('ALTERADO atualiza campos mas não toca na ultima_recolha da cópia', async () => {
+    await processar(evento());
+    await processar(
+      evento({
+        op: 'ALTERADO',
+        contentor: contentor({
+          limiar_aviso: 70,
+          zona: 'Norte',
+          ultima_recolha: '2020-01-01T00:00:00Z',
+        }),
+      }),
+    );
+
+    const l = repo.linhas.get('CNT-1')!;
+    expect(l.limiarAviso).toBe(70);
+    expect(l.zona).toBe('Norte');
+    expect(l.ultimaRecolha).toEqual(new Date('2026-06-01T10:00:00Z'));
+  });
+
+  it('ALTERADO de contentor desconhecido cria a cópia', async () => {
+    await processar(evento({ op: 'ALTERADO' }));
+    expect(repo.linhas.has('CNT-1')).toBe(true);
+  });
+
+  it('sem op mas com contentor trata como ALTERADO e limpa removido_em', async () => {
+    await processar(evento());
+    repo.linhas.get('CNT-1')!.removidoEm = new Date();
+    await processar(evento({ op: undefined }));
+    expect(repo.linhas.get('CNT-1')!.removidoEm).toBeNull();
+  });
+
+  it('guarda o sensor e o sensor_associado_em do evento', async () => {
+    await processar(
+      evento({
+        sensor_id: 'S1',
+        sensor_associado_em: '2026-06-02T08:00:00Z',
+      }),
+    );
+    const l = repo.linhas.get('CNT-1')!;
+    expect(l.sensorId).toBe('S1');
+    expect(l.sensorAssociadoEm).toEqual(new Date('2026-06-02T08:00:00Z'));
+  });
+
+  it('mover sensor: o evento do destino limpa o contentor de origem', async () => {
+    await processar(evento({ sensor_id: 'S1' }));
+    await processar(
+      evento({
+        contentor_id: 'CNT-2',
+        contentor: contentor({ id: 'CNT-2' }),
+        sensor_id: 'S1',
+      }),
+    );
+    expect(repo.linhas.get('CNT-1')!.sensorId).toBeNull();
+    expect(repo.linhas.get('CNT-1')!.sensorAssociadoEm).toBeNull();
+    expect(repo.linhas.get('CNT-2')!.sensorId).toBe('S1');
+  });
+
+  it('mover sensor: o evento da origem (sensor null) depois do destino não apaga o destino', async () => {
+    await processar(evento({ sensor_id: 'S1' }));
+    await processar(
+      evento({
+        contentor_id: 'CNT-2',
+        contentor: contentor({ id: 'CNT-2' }),
+        sensor_id: 'S1',
+      }),
+    );
+    await processar(evento({ op: 'ALTERADO', sensor_id: null }));
+    expect(repo.linhas.get('CNT-2')!.sensorId).toBe('S1');
+    expect(repo.linhas.get('CNT-1')!.sensorId).toBeNull();
+  });
+
+  it('desassociar (sensor_id null) limpa sensor e associado_em', async () => {
+    await processar(
+      evento({ sensor_id: 'S1', sensor_associado_em: '2026-06-02T08:00:00Z' }),
+    );
+    await processar(
+      evento({ op: 'ALTERADO', sensor_id: null, sensor_associado_em: null }),
+    );
+    const l = repo.linhas.get('CNT-1')!;
+    expect(l.sensorId).toBeNull();
+    expect(l.sensorAssociadoEm).toBeNull();
+  });
+
+  describe('correcao_pp', () => {
+    it('é definida quando o evento a traz', async () => {
+      await processar(evento({ sensor_id: 'S1', correcao_pp: -2.5 }));
+      expect(repo.linhas.get('CNT-1')!.correcaoPp).toBe(-2.5);
+    });
+
+    it('volta a 0 quando o sensor muda e o evento não a traz', async () => {
+      await processar(evento({ sensor_id: 'S1', correcao_pp: -2.5 }));
+      await processar(evento({ op: 'ALTERADO', sensor_id: 'S2' }));
+      expect(repo.linhas.get('CNT-1')!.correcaoPp).toBe(0);
+    });
+
+    it('mantém-se quando o sensor é o mesmo e o evento não a traz', async () => {
+      await processar(evento({ sensor_id: 'S1', correcao_pp: -2.5 }));
+      await processar(evento({ op: 'ALTERADO', sensor_id: 'S1' }));
+      expect(repo.linhas.get('CNT-1')!.correcaoPp).toBe(-2.5);
+    });
+  });
+
+  it('nunca toca em nivel_atual nem ultima_comunicacao', async () => {
+    await processar(evento());
+    Object.assign(repo.linhas.get('CNT-1')!, {
+      nivelAtual: 42,
+      ultimaComunicacao: new Date('2026-06-03T00:00:00Z'),
+    });
+    await processar(evento({ op: 'ALTERADO', sensor_id: 'S1' }));
+    const l = repo.linhas.get('CNT-1') as unknown as Record<string, unknown>;
+    expect(l.nivelAtual).toBe(42);
+    expect(l.ultimaComunicacao).toEqual(new Date('2026-06-03T00:00:00Z'));
+  });
+
+  describe('REMOVIDO', () => {
+    it('marca removido_em e limpa o sensor, mantendo a linha', async () => {
+      await processar(
+        evento({
+          sensor_id: 'S1',
+          sensor_associado_em: '2026-06-02T08:00:00Z',
+        }),
+      );
+      await processar(
+        JSON.stringify({ op: 'REMOVIDO', contentor_id: 'CNT-1' }),
+      );
+      const l = repo.linhas.get('CNT-1')!;
+      expect(l.removidoEm).toBeInstanceOf(Date);
+      expect(l.sensorId).toBeNull();
+      expect(l.sensorAssociadoEm).toBeNull();
+    });
+
+    it('contentor desconhecido: nada a fazer', async () => {
+      await processar(JSON.stringify({ op: 'REMOVIDO', contentor_id: 'X' }));
+      expect(repo.linhas.size).toBe(0);
+    });
+  });
+
+  describe('calibração (sem op nem contentor)', () => {
+    const calib = (extra: Record<string, unknown>) =>
+      JSON.stringify({ contentor_id: 'CNT-1', ...extra });
+
+    it('atualiza só sensor_id e correcao_pp de uma linha existente', async () => {
+      await processar(evento({ sensor_id: 'S1' }));
+      await processar(calib({ sensor_id: 'S1', correcao_pp: 1.5 }));
+      const l = repo.linhas.get('CNT-1')!;
+      expect(l.correcaoPp).toBe(1.5);
+      expect(l.zona).toBe('Centro');
+    });
+
+    it('linha desconhecida: regista e confirma sem criar', async () => {
+      await processar(calib({ sensor_id: 'S1', correcao_pp: 1.5 }));
+      expect(repo.linhas.size).toBe(0);
+      expect(aviso).toHaveBeenCalled();
+    });
+  });
+
+  describe('validação', () => {
+    it.each([
+      ['{', 'Payload não é JSON válido'],
+      ['[]', 'Payload não é um objeto JSON'],
+      [JSON.stringify({ op: 'CRIADO' }), 'contentor_id em falta ou inválido'],
+      [JSON.stringify({ op: 'APAGADO', contentor_id: 'CNT-1' }), 'op inválida'],
+      [
+        evento({ contentor: contentor({ zona: 1 }) }),
+        'contentor.zona em falta ou inválida',
+      ],
+      [
+        evento({ contentor: contentor({ localizacao: [1] }) }),
+        'contentor.localizacao tem de ser [latitude, longitude] numéricos',
+      ],
+      [
+        evento({ contentor: contentor({ limiar_aviso: 'x' }) }),
+        'contentor.limiar_aviso e limiar_critico têm de ser números',
+      ],
+      [evento({ contentor: undefined }), 'contentor em falta para a op CRIADO'],
+    ])('rejeita %s e confirma', async (payload, motivo) => {
+      await expect(processar(payload)).resolves.toBeDefined();
+      invalido(motivo);
+      expect(repo.linhas.size).toBe(0);
+    });
+  });
+
+  it('propaga erros do repositório para o payload não ser confirmado', async () => {
+    repo.falha = true;
+    await expect(processar(evento())).rejects.toThrow('db em baixo');
+  });
+});
