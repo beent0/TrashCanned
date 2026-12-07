@@ -27,6 +27,7 @@ up() {
   fi
 
   kube apply -k "$DIR/overlays/local"
+  kube wait --for=condition=complete job/migrate --timeout=300s
   for w in $(kube get statefulset,deployment -o name); do
     kube rollout status "$w" --timeout=300s
   done
