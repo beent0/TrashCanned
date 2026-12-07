@@ -89,7 +89,7 @@ export class MqttService
   }
 
   async onModuleDestroy(): Promise<void> {
-    // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance (KAN-83).
+    // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance.
     await this.cliente?.endAsync(false, {
       properties: { sessionExpiryInterval: 0 },
     });
