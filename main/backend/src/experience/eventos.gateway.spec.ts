@@ -6,6 +6,7 @@ import { Server } from 'http';
 import { AddressInfo } from 'net';
 import { io, Socket } from 'socket.io-client';
 import { AuthModule } from '../auth/auth.module';
+import { getJwtSecret } from '../auth/auth.types';
 import { EventosGateway } from './eventos.gateway';
 
 interface Ligacao {
@@ -262,6 +263,17 @@ describe('EventosGateway', () => {
       'com token assinado com outro segredo',
       {
         token: new JwtService({ secret: 'outro-segredo' }).sign({
+          sub: 4,
+          email: 'u4@trashcanned.pt',
+          role: Role.SUPERVISOR,
+        }),
+      },
+    ],
+    [
+      // Without exp there is no moment to disconnect at, so the socket would loop on reconnects.
+      'com token sem exp',
+      {
+        token: new JwtService({ secret: getJwtSecret() }).sign({
           sub: 4,
           email: 'u4@trashcanned.pt',
           role: Role.SUPERVISOR,

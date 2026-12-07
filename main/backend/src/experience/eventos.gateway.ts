@@ -21,7 +21,7 @@ import {
 
 const TOKEN_INVALIDO = 'Token em falta, expirado ou inválido.';
 
-// Tokens from core always carry exp (expiresIn: 3600). One without it gives a NaN delay, so its socket is dropped at once.
+// Tokens from core always carry exp (expiresIn: 3600); one without it is refused, as there is no moment to disconnect at.
 type TokenVerificado = JwtUserPayload & { exp: number };
 
 // Levels and alerts: the roles that act on them (ADMIN gets no live events).
@@ -133,6 +133,7 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
     const utilizador = await this.jwt.verifyAsync<TokenVerificado>(auth.token, {
       secret: getJwtSecret(),
     });
+    if (typeof utilizador.exp !== 'number') throw new Error(TOKEN_INVALIDO);
     socket.data = { utilizador };
   }
 }
