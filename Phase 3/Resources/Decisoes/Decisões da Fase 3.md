@@ -23,6 +23,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 15. [[15 Consumidor de leituras da Monitorização|Consumidor de leituras da Monitorização]] — *KAN-27 · 2026-12-05*
 16. [[16 Autenticacao JWT e controlo de acesso RBAC|Autenticação JWT e controlo de acesso RBAC]] — *KAN-26 · 2026-12-06*
 17. [[16 Alertas de enchimento|Alertas de enchimento]] — *KAN-45 · 2026-12-06*
+19. [[19 Testes de carga e verificacao de NFR|Testes de carga e verificação de NFR]] — *KAN-62 · 2026-12-07*
 
 ## Temas
 
