@@ -9,6 +9,7 @@ import { lerDataIso } from './data-iso';
 import { lerObjetoJson } from './objeto-json';
 import { Publicador } from './publicador';
 import {
+  TOPICO_ALERTA_ATUALIZADO,
   TOPICO_ALERTA_CRIADO,
   TOPICO_ERROS_LEITURAS,
   TOPICO_LEITURA,
@@ -33,7 +34,12 @@ export interface NovaLeitura {
 
 export type ResultadoGuardar =
   | { duplicada: true }
-  | { duplicada: false; nivelMudou: boolean; alertasCriados: Alerta[] };
+  | {
+      duplicada: false;
+      nivelMudou: boolean;
+      alertasCriados: Alerta[];
+      alertasFechados: Alerta[];
+    };
 
 export type ResultadoLeitura =
   | { tipo: 'guardada'; nivelMudou: boolean }
@@ -45,7 +51,7 @@ export abstract class LeiturasRepository {
   abstract encontrarCopiaPorSensor(
     sensorId: string,
   ): Promise<CopiaSensor | null>;
-  // Saves the reading and, in the same transaction, creates the alerts `decidir` returns.
+  // Saves the reading and, in the same transaction, creates and closes the alerts `decidir` returns.
   abstract guardarLeitura(
     leitura: NovaLeitura,
     decidir: DecidirAlertas,
@@ -92,6 +98,12 @@ export class IngestaoLeituras {
     );
     if (guardada.duplicada) return { tipo: 'duplicada' };
 
+    for (const alerta of guardada.alertasFechados) {
+      await this.publicador.publicar(
+        TOPICO_ALERTA_ATUALIZADO,
+        alertaParaEvento(alerta),
+      );
+    }
     for (const alerta of guardada.alertasCriados) {
       await this.publicador.publicar(
         TOPICO_ALERTA_CRIADO,

@@ -24,7 +24,7 @@ export interface EstadoContentor {
   limiarAviso: number;
   limiarCritico: number;
   ultimaRecolha: Date | null;
-  tiposAbertos: AlertaTipo[];
+  abertos: Pick<Alerta, 'id' | 'tipo'>[];
 }
 
 export interface NovoAlerta {
@@ -32,7 +32,12 @@ export interface NovoAlerta {
   descricao: string;
 }
 
-export type DecidirAlertas = (estado: EstadoContentor) => NovoAlerta[];
+export interface DecisaoLeitura {
+  criar: NovoAlerta[];
+  fechar: number[];
+}
+
+export type DecidirAlertas = (estado: EstadoContentor) => DecisaoLeitura;
 
 export interface LeituraAvaliada {
   contentorId: string;
@@ -58,19 +63,31 @@ const TIPOS_ENCHIMENTO = REGRAS_ENCHIMENTO.map((r) => r.tipo);
 export function avaliarAlertas(
   leitura: LeituraAvaliada,
   estado: EstadoContentor,
-): NovoAlerta[] {
-  // Late readings (out of order, or from before the last collection) must not open alerts for a bin that was emptied.
-  if (!estado.maisNova) return [];
+): DecisaoLeitura {
+  // A late reading says nothing about the sensor now: it neither closes nor opens anything.
+  if (!estado.maisNova) return { criar: [], fechar: [] };
+
+  // The newest reading proves the sensor is talking again.
+  const fechar = estado.abertos
+    .filter((a) => a.tipo === 'SENSOR_SEM_COMUNICACAO')
+    .map((a) => a.id);
+
+  // Readings from before the last collection must not open alerts for a bin that was emptied.
   if (estado.ultimaRecolha && leitura.dataHora <= estado.ultimaRecolha)
-    return [];
+    return { criar: [], fechar };
 
   const nivel = leitura.nivelEnchimento;
-  return REGRAS_ENCHIMENTO.map((r) => ({ ...r, limiar: estado[r.campo] }))
-    .filter((r) => nivel >= r.limiar && !estado.tiposAbertos.includes(r.tipo))
+  const tiposAbertos = estado.abertos.map((a) => a.tipo);
+  const criar = REGRAS_ENCHIMENTO.map((r) => ({
+    ...r,
+    limiar: estado[r.campo],
+  }))
+    .filter((r) => nivel >= r.limiar && !tiposAbertos.includes(r.tipo))
     .map((r) => ({
       tipo: r.tipo,
       descricao: `${leitura.contentorId} atingiu ${nivel.toFixed(1)}% (${r.nome} ${r.limiar}%).`,
     }));
+  return { criar, fechar };
 }
 
 export interface EstadoRecolha {

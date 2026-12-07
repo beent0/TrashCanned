@@ -86,17 +86,21 @@ export class LeiturasPrismaRepository extends LeiturasRepository {
             contentorId: leitura.contentorId,
             estado: { in: ESTADOS_ABERTOS },
           },
-          select: { tipo: true },
+          select: { id: true, tipo: true },
         });
-        const novos = decidir({
+        const decisao = decidir({
           maisNova: count > 0 || atualizadasSemMudanca > 0,
           limiarAviso: copia.limiarAviso.toNumber(),
           limiarCritico: copia.limiarCritico.toNumber(),
           ultimaRecolha: copia.ultimaRecolha,
-          tiposAbertos: abertos.map((a) => a.tipo),
+          abertos,
+        });
+        const alertasFechados = await tx.alerta.updateManyAndReturn({
+          where: { id: { in: decisao.fechar } },
+          data: { estado: 'RESOLVIDO', resolvidoPorId: null },
         });
         const alertasCriados: Alerta[] = [];
-        for (const novo of novos) {
+        for (const novo of decisao.criar) {
           alertasCriados.push(
             await tx.alerta.create({
               data: {
@@ -107,7 +111,12 @@ export class LeiturasPrismaRepository extends LeiturasRepository {
             }),
           );
         }
-        return { duplicada: false, nivelMudou: count > 0, alertasCriados };
+        return {
+          duplicada: false,
+          nivelMudou: count > 0,
+          alertasCriados,
+          alertasFechados,
+        };
       });
     } catch (e) {
       if (

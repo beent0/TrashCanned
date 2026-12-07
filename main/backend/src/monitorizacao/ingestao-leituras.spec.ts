@@ -63,20 +63,24 @@ class RepositorioMemoria extends LeiturasRepository {
       copia.ultimaComunicacao = l.dataHora;
       this.nivelAtual = l.nivelEnchimento;
     }
-    const novos = decidir({
+    const decisao = decidir({
       maisNova,
       limiarAviso: this.limiarAviso,
       limiarCritico: this.limiarCritico,
       ultimaRecolha: this.ultimaRecolha,
-      tiposAbertos: this.alertas
-        .filter(
-          (a) =>
-            a.contentorId === l.contentorId &&
-            ESTADOS_ABERTOS.includes(a.estado),
-        )
-        .map((a) => a.tipo),
+      abertos: this.alertas.filter(
+        (a) =>
+          a.contentorId === l.contentorId && ESTADOS_ABERTOS.includes(a.estado),
+      ),
     });
-    const alertasCriados = novos.map((n) => {
+    const alertasFechados = this.alertas.filter((a) =>
+      decisao.fechar.includes(a.id),
+    );
+    alertasFechados.forEach((a) => {
+      a.estado = 'RESOLVIDO';
+      a.resolvidoPorId = null;
+    });
+    const alertasCriados = decisao.criar.map((n) => {
       const alerta: Alerta = {
         id: this.alertas.length + 1,
         tipo: n.tipo,
@@ -91,7 +95,12 @@ class RepositorioMemoria extends LeiturasRepository {
       this.alertas.push(alerta);
       return alerta;
     });
-    return Promise.resolve({ duplicada: false, nivelMudou, alertasCriados });
+    return Promise.resolve({
+      duplicada: false,
+      nivelMudou,
+      alertasCriados,
+      alertasFechados,
+    });
   }
 }
 
@@ -424,6 +433,104 @@ describe('IngestaoLeituras.processarLeitura', () => {
       repo.ultimaRecolha = new Date('2026-06-01T10:00:00Z');
       await leituraA(97, '2026-06-01T10:00:01Z');
       expect(alertasCriados()).toHaveLength(2);
+    });
+  });
+
+  describe('sensor volta a comunicar', () => {
+    const leituraA = (dataHora: string, nivel = 50) =>
+      ingestao.processarLeitura(
+        TOPICO,
+        msg({ nivel_enchimento: nivel, data_hora: dataHora }),
+      );
+    const atualizados = () =>
+      pub.publicados.filter((p) => p.topico === 'eventos/alerta/atualizado');
+    const semComunicacao = (
+      estado: AlertaEstado = 'ATIVO',
+      contentorId = 'Dumpster_01',
+    ): Alerta => ({
+      id: repo.alertas.length + 1,
+      tipo: 'SENSOR_SEM_COMUNICACAO',
+      estado,
+      data: new Date('2026-06-01T09:30:00Z'),
+      descricao: 'Sensor SNS-SIM-001 (Dumpster_01) sem leituras',
+      contentorId,
+      sensorId: 'SNS-SIM-001',
+      reconhecidoPorId: estado === 'RECONHECIDO' ? 7 : null,
+      resolvidoPorId: null,
+    });
+
+    beforeEach(() => {
+      repo.copia!.ultimaComunicacao = new Date('2026-06-01T09:00:00Z');
+    });
+
+    it('a leitura mais recente fecha o SENSOR_SEM_COMUNICACAO aberto e publica-o', async () => {
+      repo.alertas = [semComunicacao()];
+      await leituraA('2026-06-01T10:00:00Z');
+      expect(repo.alertas[0].estado).toBe('RESOLVIDO');
+      expect(atualizados()).toEqual([
+        {
+          topico: 'eventos/alerta/atualizado',
+          objeto: {
+            id: 1,
+            tipo: 'SENSOR_SEM_COMUNICACAO',
+            estado: 'RESOLVIDO',
+            data: '2026-06-01T09:30:00.000Z',
+            descricao: 'Sensor SNS-SIM-001 (Dumpster_01) sem leituras',
+            contentor_id: 'Dumpster_01',
+            sensor_id: 'SNS-SIM-001',
+            reconhecido_por_id: null,
+            resolvido_por_id: null,
+          },
+        },
+      ]);
+    });
+
+    it('também fecha um alerta já reconhecido', async () => {
+      repo.alertas = [semComunicacao('RECONHECIDO')];
+      await leituraA('2026-06-01T10:00:00Z');
+      expect(repo.alertas[0].estado).toBe('RESOLVIDO');
+      expect(atualizados()).toHaveLength(1);
+    });
+
+    it('uma leitura atrasada não fecha nada', async () => {
+      repo.alertas = [semComunicacao()];
+      await leituraA('2026-06-01T08:00:00Z');
+      expect(repo.alertas[0].estado).toBe('ATIVO');
+      expect(atualizados()).toEqual([]);
+    });
+
+    it('fecha mesmo com leitura anterior à última recolha, sem abrir alertas de enchimento', async () => {
+      repo.ultimaRecolha = new Date('2026-06-01T11:00:00Z');
+      repo.alertas = [semComunicacao()];
+      await leituraA('2026-06-01T10:00:00Z', 97);
+      expect(repo.alertas.map((a) => [a.tipo, a.estado])).toEqual([
+        ['SENSOR_SEM_COMUNICACAO', 'RESOLVIDO'],
+      ]);
+    });
+
+    it('deixa os alertas de enchimento abertos e continua a abri-los', async () => {
+      repo.alertas = [
+        { ...semComunicacao(), tipo: 'CONTENTOR_QUASE_CHEIO', sensorId: null },
+      ];
+      repo.alertas.push(semComunicacao());
+      await leituraA('2026-06-01T10:00:00Z', 96);
+      expect(repo.alertas.map((a) => [a.tipo, a.estado])).toEqual([
+        ['CONTENTOR_QUASE_CHEIO', 'ATIVO'],
+        ['SENSOR_SEM_COMUNICACAO', 'RESOLVIDO'],
+        ['CONTENTOR_CHEIO', 'ATIVO'],
+      ]);
+      expect(pub.publicados.map((p) => p.topico)).toEqual([
+        'eventos/alerta/atualizado',
+        'eventos/alerta/criado',
+        'eventos/nivel/atualizado',
+      ]);
+    });
+
+    it('não toca no alerta de outro contentor', async () => {
+      repo.alertas = [semComunicacao('ATIVO', 'Dumpster_02')];
+      await leituraA('2026-06-01T10:00:00Z');
+      expect(repo.alertas[0].estado).toBe('ATIVO');
+      expect(atualizados()).toEqual([]);
     });
   });
 });
