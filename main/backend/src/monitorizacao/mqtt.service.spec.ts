@@ -1,6 +1,7 @@
 import { ModuleRef } from '@nestjs/core';
 import { connect } from 'mqtt';
 import { MqttService } from './mqtt.service';
+import { SincronizacaoContentores } from './sincronizacao-contentores';
 
 jest.mock('mqtt', () => ({ connect: jest.fn() }));
 
@@ -45,6 +46,39 @@ describe('MqttService', () => {
     expect(cliente.endAsync).toHaveBeenCalledWith(false, {
       properties: { sessionExpiryInterval: 0 },
     });
+  });
+
+  it('subscreve os eventos de contentor e encaminha-os para a sincronização, confirmando só depois', async () => {
+    const processarContentor = jest.fn().mockResolvedValue(undefined);
+    const modulo = {
+      get: jest.fn((tipo: unknown) =>
+        tipo === SincronizacaoContentores ? { processarContentor } : {},
+      ),
+    };
+    new MqttService(modulo as unknown as ModuleRef).onModuleInit();
+
+    const chamadas = cliente.on.mock.calls as [string, () => void][];
+    const aoLigar = chamadas.find(([e]) => e === 'connect')![1];
+    aoLigar();
+    expect(cliente.subscribe).toHaveBeenCalledWith(
+      expect.arrayContaining(['$share/monitorizacao/eventos/contentor/#']),
+      { qos: 1 },
+      expect.any(Function),
+    );
+
+    const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
+      customHandleAcks: (...a: unknown[]) => void;
+    };
+    const done = jest.fn();
+    const mensagem = Buffer.from('{}');
+    customHandleAcks('eventos/contentor/atualizado', mensagem, {}, done);
+
+    expect(processarContentor).toHaveBeenCalledWith(
+      'eventos/contentor/atualizado',
+      mensagem,
+    );
+    await Promise.resolve();
+    expect(done).toHaveBeenCalledWith(0);
   });
 
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {

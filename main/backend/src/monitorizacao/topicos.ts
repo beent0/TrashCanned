@@ -8,3 +8,6 @@ export const TOPICO_ROTA_GERADA = 'eventos/rota/gerada';
 export const TOPICO_ROTA_ATUALIZADA = 'eventos/rota/atualizada';
 export const SUBSCRICAO_RECOLHAS = `$share/monitorizacao/${TOPICO_RECOLHA_REGISTADA}`;
 export const TOPICO_LEITURA = /^sensores\/([^/]+)\/leitura$/;
+export const TOPICO_CONTENTOR_ATUALIZADO = 'eventos/contentor/atualizado';
+export const SUBSCRICAO_CONTENTORES =
+  '$share/monitorizacao/eventos/contentor/#';
