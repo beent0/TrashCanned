@@ -20,7 +20,7 @@ tickets:
 - **Valor de `estado` inválido dá 400** nos dois endpoints.
 - **Monitorização indisponível dá 502,** como já acontecia com o core. Porquê: igual ao que existe e mais simples do que devolver a lista sem níveis.
 - **O dashboard volta a pedir a lista a cada 5 segundos:** comentário `shortcut:` no `App.tsx`; sai quando a KAN-46 enviar o `nivel.atualizado` pelo Socket.IO.
-- **Testes:** o cálculo do estado e a junção são funções puras com testes unitários; os controladores são testados com `fetch` e Prisma falsos, como o das leituras. A ligação real foi verificada no docker-compose com o simulador.
+- **Testes pelos dois controladores:** o da Monitorização com um Prisma falso, como o das leituras, e o da Experience com um `fetch` falso para o core e a Monitorização. O cálculo do estado e a junção são testados através deles, sem testes próprios. Porquê: menos pontos de teste, e os testes não dependem de como o código está dividido por dentro. A ligação real foi verificada no docker-compose com o simulador.
 
 ---
 
