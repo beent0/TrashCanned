@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { MonitorizacaoContentoresController } from './monitorizacao-contentores.controller';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthModule } from '../auth/auth.module';
 import { ServiceAuthGuard } from '../auth/service-auth.guard';
@@ -29,7 +28,6 @@ import { RecolhasPrismaRepository } from './recolhas.prisma-repository';
     { provide: LeiturasRepository, useClass: LeiturasPrismaRepository },
     ProcessamentoRecolhas,
     { provide: RecolhasRepository, useClass: RecolhasPrismaRepository },
-    { provide: APP_GUARD, useClass: ServiceAuthGuard },
   ],
 })
 export class MonitorizacaoModule {}

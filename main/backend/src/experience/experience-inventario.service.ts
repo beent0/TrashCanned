@@ -90,62 +90,113 @@ export class ExperienceInventarioService {
     }
     const qs = params.toString();
 
-    try {
-      const lista = await this.callService<MonitorizacaoContentorItem[]>(
-        this.getMonitorizacaoUrl(),
-        `/process/monitorizacao/contentores${qs ? `?${qs}` : ''}`,
-        'monitorizacao',
-      );
-      return new Map(lista.map((item) => [item.id, item]));
-    } catch {
-      return new Map();
-    }
+    const lista = await this.callService<MonitorizacaoContentorItem[]>(
+      this.getMonitorizacaoUrl(),
+      `/process/monitorizacao/contentores${qs ? `?${qs}` : ''}`,
+      'monitorizacao',
+    );
+    return new Map(lista.map((item) => [item.id, item]));
   }
 
   private enriquecerContentor(
     contentor: ContentorDto,
     estadoMon?: MonitorizacaoContentorItem,
   ): ContentorDto {
-    const nivelAtual = estadoMon ? estadoMon.nivel_atual : 0;
-    const nivelEstado: NivelEstado = estadoMon
-      ? estadoMon.nivel_estado
-      : nivelAtual >= contentor.limiar_critico
-        ? 'CRITICO'
-        : nivelAtual >= contentor.limiar_aviso
-          ? 'AVISO'
-          : 'NORMAL';
+    if (!estadoMon) {
+      return { ...contentor };
+    }
 
     return {
       ...contentor,
-      nivel_atual: nivelAtual,
-      nivel_estado: nivelEstado,
+      nivel_atual: estadoMon.nivel_atual,
+      nivel_estado: estadoMon.nivel_estado,
     };
   }
 
-  // =========================================================================
-  // CONTENTORES
-  // =========================================================================
+  private validarQueryString(
+    valor: unknown,
+    campo: string,
+  ): string | undefined {
+    if (valor === undefined) {
+      return undefined;
+    }
+    if (typeof valor !== 'string') {
+      throw new BadRequestException(`Parâmetro ${campo} inválido.`);
+    }
+    return valor;
+  }
 
-  async listarContentores(filtros: {
-    zona?: string;
-    estado?: string;
-    page?: string;
-    limit?: string;
-  }): Promise<PaginaDto<ContentorDto>> {
-    const estadoFiltro =
-      filtros.estado !== undefined && filtros.estado.trim() !== ''
-        ? (filtros.estado.trim().toUpperCase() as NivelEstado)
-        : undefined;
+  private parsePaginacao(
+    rawPage: unknown,
+    rawLimit: unknown,
+  ): { page?: number; limit?: number } {
+    const pageStr = this.validarQueryString(rawPage, 'page');
+    const limitStr = this.validarQueryString(rawLimit, 'limit');
 
-    if (estadoFiltro && !ESTADOS_NIVEL.has(estadoFiltro)) {
-      throw new BadRequestException('Parâmetro estado inválido.');
+    let page: number | undefined;
+    if (pageStr !== undefined) {
+      if (!/^\d+$/.test(pageStr)) {
+        throw new BadRequestException('Parâmetro page inválido.');
+      }
+      page = Number(pageStr);
+      if (!Number.isInteger(page) || page < 1) {
+        throw new BadRequestException('Parâmetro page inválido.');
+      }
     }
 
-    if (!estadoFiltro) {
+    let limit: number | undefined;
+    if (limitStr !== undefined) {
+      if (!/^\d+$/.test(limitStr)) {
+        throw new BadRequestException('Parâmetro limit inválido (1..100).');
+      }
+      limit = Number(limitStr);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw new BadRequestException('Parâmetro limit inválido (1..100).');
+      }
+    }
+
+    return { page, limit };
+  }
+
+  private parseEstadosFiltro(rawEstado: unknown): Set<NivelEstado> | undefined {
+    const estadoStr = this.validarQueryString(rawEstado, 'estado');
+    if (estadoStr === undefined || estadoStr.trim() === '') {
+      return undefined;
+    }
+
+    const partes = estadoStr
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+
+    if (partes.length === 0) {
+      return undefined;
+    }
+
+    for (const parte of partes) {
+      if (!ESTADOS_NIVEL.has(parte as NivelEstado)) {
+        throw new BadRequestException(`Parâmetro estado inválido: ${parte}.`);
+      }
+    }
+
+    return new Set(partes as NivelEstado[]);
+  }
+
+  async listarContentores(filtros: {
+    zona?: unknown;
+    estado?: unknown;
+    page?: unknown;
+    limit?: unknown;
+  }): Promise<PaginaDto<ContentorDto>> {
+    const zona = this.validarQueryString(filtros.zona, 'zona');
+    const estadosFiltro = this.parseEstadosFiltro(filtros.estado);
+    const { page, limit } = this.parsePaginacao(filtros.page, filtros.limit);
+
+    if (!estadosFiltro) {
       const params = new URLSearchParams();
-      if (filtros.zona !== undefined) params.set('zona', filtros.zona);
-      if (filtros.page !== undefined) params.set('page', filtros.page);
-      if (filtros.limit !== undefined) params.set('limit', filtros.limit);
+      if (zona !== undefined) params.set('zona', zona);
+      if (page !== undefined) params.set('page', String(page));
+      if (limit !== undefined) params.set('limit', String(limit));
       const qs = params.toString();
 
       const [pagina, mapaMon] = await Promise.all([
@@ -154,7 +205,7 @@ export class ExperienceInventarioService {
           `/process/contentores${qs ? `?${qs}` : ''}`,
           'core',
         ),
-        this.obterMapaMonitorizacao(filtros.zona),
+        this.obterMapaMonitorizacao(zona),
       ]);
 
       return {
@@ -165,29 +216,26 @@ export class ExperienceInventarioService {
       };
     }
 
-    const page = filtros.page === undefined ? 1 : Number(filtros.page);
-    const limit = filtros.limit === undefined ? 20 : Number(filtros.limit);
-    if (!Number.isInteger(page) || page < 1) {
-      throw new BadRequestException('Parâmetro page inválido.');
-    }
-    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-      throw new BadRequestException('Parâmetro limit inválido (1..100).');
-    }
+    const pageAtual = page ?? 1;
+    const limitAtual = limit ?? 20;
 
     const [todosCore, mapaMon] = await Promise.all([
-      this.carregarTodosContentoresCore(filtros.zona),
-      this.obterMapaMonitorizacao(filtros.zona),
+      this.carregarTodosContentoresCore(zona),
+      this.obterMapaMonitorizacao(zona),
     ]);
 
     const filtrados = todosCore
       .map((c) => this.enriquecerContentor(c, mapaMon.get(c.id)))
-      .filter((c) => c.nivel_estado === estadoFiltro);
+      .filter(
+        (c) =>
+          c.nivel_estado !== undefined && estadosFiltro.has(c.nivel_estado),
+      );
 
-    const start = (page - 1) * limit;
+    const start = (pageAtual - 1) * limitAtual;
     return {
-      items: filtrados.slice(start, start + limit),
-      page,
-      limit,
+      items: filtrados.slice(start, start + limitAtual),
+      page: pageAtual,
+      limit: limitAtual,
       total: filtrados.length,
     };
   }
@@ -304,10 +352,6 @@ export class ExperienceInventarioService {
       'monitorizacao',
     );
   }
-
-  // =========================================================================
-  // SENSORES
-  // =========================================================================
 
   listarSensores(filtros: {
     estado?: string;
