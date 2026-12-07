@@ -48,7 +48,7 @@ export class MqttService
       clean: false,
       // Covers reconnects of the same client id: network blips and crash restarts in the same pod (a graceful stop deletes the session).
       properties: { sessionExpiryInterval: 300 },
-      // shortcut: a new pod or container gets a new HOSTNAME, so its session is deleted on graceful shutdown; a hard kill (node loss, SIGKILL) leaves an orphan session that takes part of the $share messages until it expires (300 s). Use stable client IDs (StatefulSet) if that loss matters.
+      // shortcut: a new pod or container gets a new HOSTNAME, so its session is deleted on graceful shutdown; a hard kill (node loss, SIGKILL) leaves an orphan session that takes part of the $share messages until the session expiry above; readings still being processed at shutdown are never acked and are dropped with the session. Use stable client IDs (StatefulSet) and drain in-flight handlers before ending if that loss matters.
       clientId: `svc-monitorizacao-${process.env.HOSTNAME ?? 'local'}`,
       // Acks are sent only after the message is processed: a crash or DB error leaves it un-acked for redelivery.
       customHandleAcks: (topico, mensagem, _pacote, done) => {
