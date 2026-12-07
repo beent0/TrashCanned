@@ -24,7 +24,7 @@ info:
     | rota.gerada | eventos/rota/gerada | Rotas | WebSocket gateway |
     | rota.atualizada | eventos/rota/atualizada | Rotas | WebSocket gateway |
 
-    O WebSocket gateway (Socket.IO, wss + JWT) subscreve eventos/nivel/atualizado, eventos/alerta/#, eventos/rota/# e eventos/recolha/registada sem $share, para que cada réplica receba todos os eventos e os entregue aos seus clientes, filtrados por perfil. Mensagens inválidas são confirmadas (PUBACK), registadas e publicadas em erros/leituras (substitui a DLQ). A integração com a Câmara Municipal (tag Parceiro) está PINNED.
+    O WebSocket gateway (Socket.IO em /ws, só transporte websocket, JWT em auth.token no handshake) subscreve eventos/nivel/atualizado, eventos/alerta/#, eventos/rota/# e eventos/recolha/registada sem $share e com sessão limpa, para que cada réplica receba todos os eventos e os entregue aos seus clientes. Reenvia cada evento ao browser com o mesmo nome (ex.: alerta.criado) e o mesmo payload: nivel.atualizado e alerta.* para SUPERVISOR, OPERADOR e TECNICO; rota.* e recolha.registada para SUPERVISOR e só para o OPERADOR indicado em operador_id. ADMIN não recebe eventos em tempo real. Mensagens inválidas são confirmadas (PUBACK), registadas e publicadas em erros/leituras (substitui a DLQ). A integração com a Câmara Municipal (tag Parceiro) está PINNED.
   contact:
     name: Equipa Projeto Engenharia de Software - Universidade dos Açores
 servers:
@@ -4157,6 +4157,10 @@ components:
         paragem_id:
           type: integer
           example: 51
+        operador_id:
+          type: integer
+          example: 12
+          description: Operador que registou a recolha; o WebSocket gateway entrega o evento só a esse operador (e aos supervisores).
         contentor_id:
           type: string
           example: CNT-MIR-004
@@ -4173,6 +4177,7 @@ components:
       - recolha_id
       - rota_id
       - paragem_id
+      - operador_id
       - contentor_id
       - sensor_id
       - data_hora
@@ -4181,6 +4186,35 @@ components:
         com a mesma forma do REST, para cada evento valer por si.
       allOf:
       - $ref: '#/components/schemas/Alerta'
+    RotaEvento:
+      description: Payload MQTT de rota.gerada e rota.atualizada (tópicos eventos/rota/gerada e eventos/rota/atualizada). A rota completa, com a
+        mesma forma do REST, para cada evento valer por si. O WebSocket gateway entrega-o aos supervisores e ao operador indicado em operador_id.
+      allOf:
+      - $ref: '#/components/schemas/Rota'
+    NivelAtualizadoEvento:
+      type: object
+      description: Payload MQTT de nivel.atualizado (tópico eventos/nivel/atualizado), publicado pela Monitorização quando o nível atual de um
+        contentor muda.
+      properties:
+        contentor_id:
+          type: string
+          example: CNT-MIR-004
+        sensor_id:
+          type: string
+          example: SNS-SIM-001
+        nivel_enchimento:
+          type: number
+          example: 82.5
+          description: Nível em percentagem, já com a correção de calibração
+        data_hora:
+          type: string
+          format: date-time
+          example: '2026-11-19T14:25:00Z'
+      required:
+      - contentor_id
+      - sensor_id
+      - nivel_enchimento
+      - data_hora
     ContentorAtualizadoEvento:
       type: object
       description: Payload MQTT de contentor.atualizado (tópico eventos/contentor/atualizado). sensor_id e correcao_pp são enviados quando se regista uma calibração.
