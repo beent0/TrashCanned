@@ -22,9 +22,8 @@ export function VistaRotas({
   const rotasVisiveis =
     perfil === 'OPERADOR' ? rotas.filter((r) => r.estado !== 'GERADA') : rotas;
 
-  const [selecionadaId, setSelecionadaId] = useState<string>(
-    rotasVisiveis[0]?.id ?? ''
-  );
+  const [selecionadaId, setSelecionadaId] = useState<string>(rotasVisiveis[0]?.id ?? '');
+  const [modoAjustar, setModoAjustar] = useState(false);
 
   const rotaAtiva =
     rotasVisiveis.find((r) => r.id === selecionadaId) ?? rotasVisiveis[0] ?? null;
@@ -33,8 +32,15 @@ export function VistaRotas({
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
 
-  // Inicializa o mapa Leaflet uma vez
   useEffect(() => {
+    if (modoAjustar) {
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      return;
+    }
+
     if (!mapContainerRef.current || mapRef.current) return;
 
     const map = L.map(mapContainerRef.current).setView([37.76, -25.63], 11);
@@ -49,15 +55,12 @@ export function VistaRotas({
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [modoAjustar]);
 
-  // Desenha a linha e marcadores sempre que a rota selecionada ou o estado mudar
   useEffect(() => {
     const group = layerGroupRef.current;
-    if (!group) return;
+    if (!group || !rotaAtiva || modoAjustar) return;
     group.clearLayers();
-
-    if (!rotaAtiva) return;
 
     const pontos: L.LatLngExpression[] = [
       [rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude],
@@ -65,32 +68,31 @@ export function VistaRotas({
       [rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude],
     ];
 
-    L.polyline(pontos, { color: '#2563eb', weight: 4 }).addTo(group);
+    // Linha laranja fiel ao mockup do Figma
+    L.polyline(pontos, { color: '#f97316', weight: 4 }).addTo(group);
 
-    // Marcador do Depósito
     L.circleMarker([rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude], {
-      radius: 8,
-      fillColor: '#0f172a',
+      radius: 7,
+      fillColor: '#f97316',
       color: '#ffffff',
       weight: 2,
       fillOpacity: 1,
     })
-      .bindTooltip('Depósito Municipal (Início / Fim)')
+      .bindTooltip('Depósito (Início / Fim)')
       .addTo(group);
 
-    // Marcadores das Paragens
     rotaAtiva.paragens.forEach((p) => {
       L.circleMarker([p.latitude, p.longitude], {
-        radius: 10,
-        fillColor: p.recolhido ? '#16a34a' : '#dc2626',
+        radius: 9,
+        fillColor: p.recolhido ? '#9cd35e' : '#f97316',
         color: '#ffffff',
         weight: 2,
-        fillOpacity: 0.9,
+        fillOpacity: 1,
       })
-        .bindTooltip(`#${p.ordem} — ${p.contentor_id} (${p.recolhido ? 'Recolhido' : 'Pendente'})`)
+        .bindTooltip(`#${p.ordem} · ${p.contentor_id} (${p.recolhido ? 'Recolhido' : 'Pendente'})`)
         .addTo(group);
     });
-  }, [rotaAtiva]);
+  }, [rotaAtiva, modoAjustar]);
 
   function moverParagem(index: number, direcao: -1 | 1) {
     if (!rotaAtiva) return;
@@ -112,113 +114,195 @@ export function VistaRotas({
     onAjustarParagens(rotaAtiva.id, filtradas);
   }
 
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '16px', height: '100%' }}>
-      {/* Coluna Esquerda: Lista e Detalhe */}
-      <div style={{ background: '#fff', padding: '16px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', overflowY: 'auto' }}>
-        <h3 style={{ margin: '0 0 12px 0', fontSize: '16px' }}>Rotas de Recolha</h3>
+  if (!rotaAtiva) {
+    return (
+      <div className="tc-card">
+        <p style={{ margin: 0, color: 'var(--text-secondary)' }}>Sem rotas atribuídas neste momento.</p>
+      </div>
+    );
+  }
 
-        {rotasVisiveis.map((r) => (
-          <div
-            key={r.id}
-            onClick={() => setSelecionadaId(r.id)}
-            style={{
-              padding: '10px',
-              marginBottom: '8px',
-              borderRadius: '6px',
-              border: r.id === rotaAtiva?.id ? '2px solid #2563eb' : '1px solid #e2e8f0',
-              background: r.id === rotaAtiva?.id ? '#eff6ff' : '#fff',
-              cursor: 'pointer',
-              fontSize: '13px',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-              <span>{r.id} ({r.data})</span>
-              <span style={{ color: '#2563eb' }}>{r.estado}</span>
+  // ECRÃ: Ajustar rota (Portátil · 18 · Ajustar rota.png)
+  if (modoAjustar && perfil === 'SUPERVISOR') {
+    return (
+      <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div>
+          <h2 style={{ margin: '0 0 6px 0', color: 'var(--accent-lime)', fontSize: '20px' }}>
+            {rotaAtiva.id} · Em edição
+          </h2>
+          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '14px' }}>
+            Defina a ordem antes de voltar à aprovação.
+          </p>
+        </div>
+
+        {rotaAtiva.paragens.map((p, idx) => (
+          <div key={p.contentor_id} className="tc-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <strong style={{ fontSize: '15px' }}>{p.ordem} · {p.contentor_id}</strong>
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              {p.nivel_na_geracao.toFixed(1).replace('.', ',')}% · {p.nivel_na_geracao >= 95 ? 'Crítico' : 'Aviso'} · {p.zona}
+            </span>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                className="tc-btn-dark"
+                disabled={idx === 0}
+                style={{ opacity: idx === 0 ? 0.45 : 1 }}
+                onClick={() => moverParagem(idx, -1)}
+              >
+                Subir
+              </button>
+              <button
+                className="tc-btn-dark"
+                disabled={idx === rotaAtiva.paragens.length - 1}
+                style={{ opacity: idx === rotaAtiva.paragens.length - 1 ? 0.45 : 1 }}
+                onClick={() => moverParagem(idx, 1)}
+              >
+                Descer
+              </button>
+              <button className="tc-btn-dark" onClick={() => removerParagem(p.contentor_id)}>
+                Remover
+              </button>
             </div>
-            <div style={{ color: '#64748b', marginTop: '4px' }}>
-              {r.distancia_estimada_km} km • {r.otimizada ? 'Otimizada (ORS)' : 'Fallback Distância'}
-            </div>
-            <div style={{ color: '#64748b' }}>Operador: {r.operador_nome}</div>
           </div>
         ))}
 
-        {rotaAtiva && (
-          <div style={{ marginTop: '16px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <strong style={{ fontSize: '14px' }}>Paragens ({rotaAtiva.paragens.length})</strong>
+        <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
+          Inclui todos os contentores &ge;80%. Início/fim no depósito; ordem ORS. Se ORS falhar, fallback por vizinho mais próximo e rota não otimizada.
+        </p>
 
-              {perfil === 'SUPERVISOR' && rotaAtiva.estado === 'GERADA' && (
-                <button
-                  onClick={() => onAprovarRota(rotaAtiva.id)}
-                  style={{ background: '#16a34a', color: '#fff', border: 'none', padding: '6px 10px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}
-                >
-                  Aprovar Rota
-                </button>
-              )}
+        <div>
+          <button className="tc-btn-primary" onClick={() => setModoAjustar(false)}>
+            Guardar e voltar à aprovação
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-              {perfil === 'OPERADOR' && rotaAtiva.estado === 'APROVADA' && (
-                <button
-                  onClick={() => onIniciarRota(rotaAtiva.id)}
-                  style={{ background: '#2563eb', color: '#fff', border: 'none', padding: '6px 10px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}
-                >
-                  Iniciar Rota
-                </button>
-              )}
+  const recolhasFeitas = rotaAtiva.paragens.filter((p) => p.recolhido).length;
+  const proximaParagem = rotaAtiva.paragens.find((p) => !p.recolhido);
+
+  // ECRÃS: Rever rota / A minha rota / Recolha em curso
+  return (
+    <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* Seletor rápido caso exista mais do que uma rota */}
+      {rotasVisiveis.length > 1 && (
+        <div style={{ display: 'flex', gap: '8px' }}>
+          {rotasVisiveis.map((r) => (
+            <button
+              key={r.id}
+              onClick={() => setSelecionadaId(r.id)}
+              className={r.id === rotaAtiva.id ? 'tc-btn-primary' : 'tc-btn-secondary'}
+              style={{ padding: '8px 14px', fontSize: '13px' }}
+            >
+              {r.id} · {r.estado}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Cartão de Cabeçalho da Rota */}
+      <div className="tc-card">
+        <div style={{ color: 'var(--accent-lime)', fontWeight: 700, fontSize: '18px', marginBottom: '4px' }}>
+          {rotaAtiva.id} · {rotaAtiva.estado}
+        </div>
+        <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+          {rotaAtiva.estado === 'EM_CURSO'
+            ? `${recolhasFeitas} de ${rotaAtiva.paragens.length} recolhas · Estado: APROVADA → EM_CURSO → CONCLUIDA`
+            : `Operador: ${rotaAtiva.operador_nome} · ${rotaAtiva.otimizada ? 'Otimizada (ORS)' : 'Fallback vizinho mais próximo'}`}
+        </div>
+      </div>
+
+      {/* Mapa Centrado (igual ao mockup) */}
+      <div style={{ maxWidth: '640px', width: '100%', margin: '0 auto' }}>
+        <div
+          ref={mapContainerRef}
+          style={{ width: '100%', height: '270px', borderRadius: '14px', overflow: 'hidden' }}
+        />
+        <div style={{ textAlign: 'center', marginTop: '10px', fontSize: '14px', fontWeight: 600 }}>
+          {rotaAtiva.distancia_estimada_km.toString().replace('.', ',')} km · {rotaAtiva.paragens.length} paragens
+        </div>
+      </div>
+
+      {/* Lista de Paragens (ou Cartão de Recolha Ativa quando EM_CURSO) */}
+      {perfil === 'OPERADOR' && rotaAtiva.estado === 'EM_CURSO' && proximaParagem ? (
+        <>
+          <div className="tc-card">
+            <strong style={{ fontSize: '15px', display: 'block', marginBottom: '6px' }}>
+              {proximaParagem.ordem} · {proximaParagem.contentor_id} · {proximaParagem.nivel_na_geracao >= 95 ? 'Crítico' : 'Aviso'}
+            </strong>
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              {proximaParagem.zona} · {proximaParagem.nivel_na_geracao.toFixed(1).replace('.', ',')}%
             </div>
+          </div>
 
-            {rotaAtiva.paragens.map((p, idx) => (
-              <div
-                key={p.contentor_id}
-                style={{
-                  padding: '8px',
-                  marginBottom: '8px',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '6px',
-                  background: p.recolhido ? '#f0fdf4' : '#f8fafc',
-                  fontSize: '13px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                  <span>{p.ordem}. {p.contentor_id}</span>
-                  <span>{p.nivel_na_geracao.toFixed(0)}%</span>
-                </div>
-                <div style={{ color: '#475569', margin: '2px 0' }}>{p.zona}</div>
+          <div className="tc-card">
+            <strong style={{ fontSize: '15px', display: 'block', marginBottom: '4px' }}>
+              Registar recolha de {proximaParagem.contentor_id}?
+            </strong>
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              Ao confirmar, a recolha resolve os alertas do contentor e atualiza a última recolha. A última paragem conclui a rota.
+            </span>
+          </div>
 
-                {perfil === 'SUPERVISOR' && rotaAtiva.estado === 'GERADA' && (
-                  <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
-                    <button onClick={() => moverParagem(idx, -1)} disabled={idx === 0}>↑</button>
-                    <button onClick={() => moverParagem(idx, 1)} disabled={idx === rotaAtiva.paragens.length - 1}>↓</button>
-                    <button onClick={() => removerParagem(p.contentor_id)} style={{ color: '#dc2626', marginLeft: 'auto' }}>
-                      Remover
-                    </button>
-                  </div>
-                )}
-
-                {perfil === 'OPERADOR' && rotaAtiva.estado === 'EM_CURSO' && (
-                  <div style={{ marginTop: '6px' }}>
-                    {p.recolhido ? (
-                      <span style={{ color: '#16a34a', fontWeight: 'bold' }}>✓ Recolha registada</span>
-                    ) : (
-                      <button
-                        onClick={() => onRegistarRecolha(rotaAtiva.id, p.contentor_id)}
-                        style={{ background: '#0284c7', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}
-                      >
-                        Registar Recolha
-                      </button>
-                    )}
-                  </div>
-                )}
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <button
+              className="tc-btn-primary"
+              style={{ minWidth: '260px' }}
+              onClick={() => onRegistarRecolha(rotaAtiva.id, proximaParagem.contentor_id)}
+            >
+              Confirmar recolha
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="tc-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {rotaAtiva.paragens.map((p) => (
+              <div key={p.contentor_id} style={{ fontSize: '14px' }}>
+                <strong>{p.ordem} · {p.contentor_id}</strong> · {p.nivel_na_geracao.toFixed(1).replace('.', ',')}% ·{' '}
+                <span style={{ color: p.recolhido ? 'var(--accent-lime)' : 'var(--text-secondary)' }}>
+                  {p.recolhido ? 'Recolhido ✓' : p.nivel_na_geracao >= 95 ? 'Crítico' : 'Aviso'}
+                </span>
               </div>
             ))}
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+              Inclui contentores &ge; limiar de aviso (80%). Início e fim no depósito; ordem ORS ou fallback por vizinho mais próximo.
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* Coluna Direita: Mapa da Rota */}
-      <div style={{ background: '#fff', padding: '12px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
-        <div ref={mapContainerRef} style={{ width: '100%', height: '100%', minHeight: '400px', borderRadius: '6px' }} />
-      </div>
+          {/* Botões de Ação Centrados (exatamente como nos mockups 14 e 17) */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+            {perfil === 'SUPERVISOR' && rotaAtiva.estado === 'GERADA' && (
+              <>
+                <button
+                  className="tc-btn-secondary"
+                  style={{ minWidth: '280px' }}
+                  onClick={() => setModoAjustar(true)}
+                >
+                  Ajustar ordem
+                </button>
+                <button
+                  className="tc-btn-primary"
+                  style={{ minWidth: '280px' }}
+                  onClick={() => onAprovarRota(rotaAtiva.id)}
+                >
+                  Aprovar e atribuir
+                </button>
+              </>
+            )}
+
+            {perfil === 'OPERADOR' && rotaAtiva.estado === 'APROVADA' && (
+              <button
+                className="tc-btn-primary"
+                style={{ minWidth: '280px' }}
+                onClick={() => onIniciarRota(rotaAtiva.id)}
+              >
+                Iniciar rota
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

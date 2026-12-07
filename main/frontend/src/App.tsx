@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import type { Alerta, Contentor, ParagemRota, PerfilUtilizador, Rota } from './types/trashcanned';
 import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
-import { MapaContentores } from './components/MapaContentores';
+import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
 import { VistaRotas } from './components/VistaRotas';
 
 const TOKEN_KEY = 'trashcanned_access_token';
@@ -15,7 +15,6 @@ interface Utilizador {
   empresa: { id: number; nome: string } | null;
 }
 
-// Formato devolvido por GET /api/v1/exp/contentores (KAN-84)
 interface ContentorApi {
   id: string;
   zona: string;
@@ -28,13 +27,28 @@ interface ContentorApi {
   sensor_id: string | null;
 }
 
-// shortcut: volta a pedir a lista a cada 5 s; sai quando a KAN-46 enviar o nivel.atualizado por Socket.IO.
 const INTERVALO_CONTENTORES_MS = 5000;
 
-export function App() {
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(TOKEN_KEY),
+type SecaoAtiva = 'MAPA' | 'DETALHE_CONTENTOR' | 'ALERTAS' | 'ROTAS' | 'ADMIN' | 'TECNICO' | 'RELATORIOS';
+
+function LogoFolha({ tamanho = 28 }: { tamanho?: number }) {
+  return (
+    <svg width={tamanho} height={tamanho} viewBox="0 0 36 44" fill="none">
+      <path
+        d="M18 2C9.163 2 2 9.163 2 18c0 11.5 16 24 16 24s16-12.5 16-24c0-8.837-7.163-16-16-16z"
+        fill="#3e7c24"
+      />
+      <path
+        d="M19.5 10C14 11.5 11.5 16.5 13 22c3.5 1 8.5-1.5 9.5-7 .3-1.8-.8-3.8-3-5z"
+        fill="#ffffff"
+      />
+      <path d="M13.5 22.5L18.5 15" stroke="#3e7c24" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
   );
+}
+
+export function App() {
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [email, setEmail] = useState('admin@trashcanned.pt');
   const [password, setPassword] = useState('trashcanned');
   const [erro, setErro] = useState<string | null>(null);
@@ -42,21 +56,21 @@ export function App() {
 
   const [utilizador, setUtilizador] = useState<Utilizador | null>(null);
   const [perfilSimulado, setPerfilSimulado] = useState<PerfilUtilizador>('SUPERVISOR');
-  const [abaAtiva, setAbaAtiva] = useState<'MAPA' | 'ROTAS' | 'ADMIN' | 'TECNICO' | 'RELATORIOS'>('MAPA');
+  const [secao, setSecao] = useState<SecaoAtiva>('MAPA');
+  const [menuAberto, setMenuAberto] = useState(false);
 
   const [contentores, setContentores] = useState<Contentor[]>(CONTENTORES_MOCK);
-  const [selecionado, setSelecionado] = useState<Contentor | null>(CONTENTORES_MOCK[2] ?? null);
+  const [filtroZona, setFiltroZona] = useState<string>('TODOS');
+  const [selecionado, setSelecionado] = useState<Contentor | null>(null);
   const [alertas, setAlertas] = useState<Alerta[]>(ALERTAS_MOCK);
+  const [filtroTipoAlerta, setFiltroTipoAlerta] = useState<string>('TODOS');
   const [rotas, setRotas] = useState<Rota[]>(ROTAS_MOCK);
 
-  // Perfil efetivo: usa o do utilizador autenticado pela API, ou o simulado em modo offline
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
 
   useEffect(() => {
     if (!token || token === 'modo-offline') {
-      if (!token) {
-        setUtilizador(null);
-      }
+      if (!token) setUtilizador(null);
       return;
     }
 
@@ -80,7 +94,6 @@ export function App() {
           if (!res.ok) return setErro('Erro ao carregar os contentores.');
           const pagina = (await res.json()) as { items: ContentorApi[] };
 
-          // Adapta o formato da API (KAN-84) para o tipo Contentor usado no mapa
           const mapeados: Contentor[] = pagina.items.map((item, idx) => ({
             id: item.id,
             zona: item.zona,
@@ -93,18 +106,13 @@ export function App() {
             sensor_id: item.sensor_id,
           }));
 
-          if (mapeados.length > 0) {
-            setContentores(mapeados);
-          }
+          if (mapeados.length > 0) setContentores(mapeados);
           setErro(null);
         })
         .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
 
     void carregarContentores();
-    const intervalo = setInterval(
-      () => void carregarContentores(),
-      INTERVALO_CONTENTORES_MS,
-    );
+    const intervalo = setInterval(() => void carregarContentores(), INTERVALO_CONTENTORES_MS);
     return () => clearInterval(intervalo);
   }, [token]);
 
@@ -120,15 +128,10 @@ export function App() {
         body: JSON.stringify({ email, password }),
       });
 
-      const dados = (await res.json()) as {
-        access_token?: string;
-        message?: string | string[];
-      };
+      const dados = (await res.json()) as { access_token?: string; message?: string | string[] };
 
       if (!res.ok || !dados.access_token) {
-        const msg = Array.isArray(dados.message)
-          ? dados.message.join(', ')
-          : dados.message;
+        const msg = Array.isArray(dados.message) ? dados.message.join(', ') : dados.message;
         setErro(msg ?? 'Credenciais inválidas.');
         return;
       }
@@ -136,7 +139,7 @@ export function App() {
       localStorage.setItem(TOKEN_KEY, dados.access_token);
       setToken(dados.access_token);
     } catch {
-      setErro('Não foi possível contactar o servidor. Podes entrar em Modo Offline para testar a UI.');
+      setErro('Servidor indisponível. Podes entrar em modo de simulação abaixo.');
     } finally {
       setACarregar(false);
     }
@@ -154,30 +157,24 @@ export function App() {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUtilizador(null);
+    setMenuAberto(false);
     setErro(null);
   }
 
   function atualizarEstadoAlerta(id: string, novoEstado: 'RECONHECIDO' | 'RESOLVIDO') {
-    setAlertas((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a))
-    );
+    setAlertas((prev) => prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a)));
   }
+
   function aprovarRota(rotaId: string) {
-    setRotas((prev) =>
-      prev.map((r) => (r.id === rotaId ? { ...r, estado: 'APROVADA' } : r))
-    );
+    setRotas((prev) => prev.map((r) => (r.id === rotaId ? { ...r, estado: 'APROVADA' } : r)));
   }
 
   function ajustarParagensRota(rotaId: string, novasParagens: ParagemRota[]) {
-    setRotas((prev) =>
-      prev.map((r) => (r.id === rotaId ? { ...r, paragens: novasParagens } : r))
-    );
+    setRotas((prev) => prev.map((r) => (r.id === rotaId ? { ...r, paragens: novasParagens } : r)));
   }
 
   function iniciarRota(rotaId: string) {
-    setRotas((prev) =>
-      prev.map((r) => (r.id === rotaId ? { ...r, estado: 'EM_CURSO' } : r))
-    );
+    setRotas((prev) => prev.map((r) => (r.id === rotaId ? { ...r, estado: 'EM_CURSO' } : r)));
   }
 
   function registarRecolha(rotaId: string, contentorId: string) {
@@ -187,193 +184,447 @@ export function App() {
         const atualizadas = r.paragens.map((p) =>
           p.contentor_id === contentorId ? { ...p, recolhido: true } : p
         );
-        const todasFeitas = atualizadas.every((p) => p.recolhido);
         return {
           ...r,
           paragens: atualizadas,
-          estado: todasFeitas ? 'CONCLUIDA' : r.estado,
+          estado: atualizadas.every((p) => p.recolhido) ? 'CONCLUIDA' : r.estado,
         };
       })
     );
 
     setContentores((prev) =>
-      prev.map((c) =>
-        c.id === contentorId
-          ? { ...c, nivel_enchimento: 0, estado: 'NORMAL' }
-          : c
-      )
+      prev.map((c) => (c.id === contentorId ? { ...c, nivel_enchimento: 0, estado: 'NORMAL' } : c))
     );
 
     setAlertas((prev) =>
       prev.map((a) =>
-        a.contentor_id === contentorId && a.estado !== 'RESOLVIDO'
-          ? { ...a, estado: 'RESOLVIDO' }
-          : a
+        a.contentor_id === contentorId && a.estado !== 'RESOLVIDO' ? { ...a, estado: 'RESOLVIDO' } : a
       )
     );
   }
 
+  // --- ECRÃ 01: ENTRAR (Portátil · 01 · Entrar.png) ---
   if (!token) {
     return (
-      <main style={{ fontFamily: 'system-ui, sans-serif', padding: '2rem', maxWidth: '400px', margin: '4rem auto', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-        <h1 style={{ marginTop: 0 }}>TrashCanned — Entrar</h1>
-        <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          <label>
-            E-mail
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              style={{ display: 'block', width: '100%', padding: '0.5rem', marginTop: '0.25rem', boxSizing: 'border-box' }}
-            />
-          </label>
-          <label>
-            Palavra-passe
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              style={{ display: 'block', width: '100%', padding: '0.5rem', marginTop: '0.25rem', boxSizing: 'border-box' }}
-            />
-          </label>
-          {erro && <p style={{ color: 'crimson', margin: 0, fontSize: '14px' }}>{erro}</p>}
-          <button type="submit" disabled={aCarregar} style={{ padding: '0.6rem', background: '#1e293b', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-            {aCarregar ? 'A entrar...' : 'Entrar'}
-          </button>
-          <button type="button" onClick={entrarModoOffline} style={{ padding: '0.5rem', background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '6px', cursor: 'pointer' }}>
-            Entrar sem servidor (Dados Mock)
-          </button>
-        </form>
-      </main>
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-main)' }}>
+        <header style={{ background: 'var(--bg-dark)', padding: '24px 64px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <LogoFolha tamanho={32} />
+            <strong style={{ fontSize: '24px' }}>TrashCanned</strong>
+          </div>
+          <div className="tc-subtitle-caps" style={{ marginTop: '10px', marginLeft: '44px' }}>
+            ACESSO SEGURO
+          </div>
+        </header>
+
+        <main style={{ flex: 1, padding: '40px 64px', maxWidth: '1280px', width: '100%' }}>
+          <h1 style={{ fontSize: '28px', margin: '0 0 8px 0' }}>Monitorização urbana</h1>
+          <p style={{ color: 'var(--text-secondary)', margin: '0 0 28px 0', fontSize: '15px' }}>
+            Aceda à sua área de trabalho com a conta atribuída pelo administrador.
+          </p>
+
+          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '1120px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '8px' }}>
+                Email profissional
+              </label>
+              <input
+                className="tc-input"
+                type="email"
+                placeholder="nome@municipio.pt"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '8px' }}>
+                Palavra-passe
+              </label>
+              <input
+                className="tc-input"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
+
+            {erro && <p style={{ color: '#fca5a5', margin: 0, fontSize: '14px' }}>{erro}</p>}
+
+            <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '4px' }}>
+              <button type="submit" disabled={aCarregar} className="tc-btn-primary" style={{ minWidth: '280px' }}>
+                {aCarregar ? 'A entrar...' : 'Entrar'}
+              </button>
+              <button type="button" onClick={entrarModoOffline} className="tc-btn-secondary">
+                Entrar com Dados Simulados
+              </button>
+            </div>
+
+            <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
+              O seu perfil e as permissões são definidos pela entidade. Não é permitido o registo público.
+            </p>
+          </form>
+        </main>
+
+        <footer style={{ background: 'var(--bg-dark)', padding: '20px 64px', fontSize: '12px', color: 'var(--text-muted)' }}>
+          Plataforma de gestão de resíduos · ES
+        </footer>
+      </div>
     );
   }
 
+  // Títulos dinâmicos iguais aos mockups do Figma
+  const tituloCabecalho =
+    secao === 'DETALHE_CONTENTOR' && selecionado
+      ? selecionado.id
+      : secao === 'ALERTAS'
+      ? 'Alertas'
+      : secao === 'ROTAS'
+      ? perfil === 'OPERADOR'
+        ? 'A minha rota'
+        : 'Rever rota'
+      : secao === 'RELATORIOS'
+      ? 'Relatórios'
+      : secao === 'TECNICO'
+      ? 'Manutenção'
+      : secao === 'ADMIN'
+      ? 'Administração'
+      : 'Mapa em tempo real';
+
+  const subtituloCabecalho =
+    secao === 'DETALHE_CONTENTOR'
+      ? `${perfil} · CONTENTOR`
+      : `${perfil} · ${utilizador ? utilizador.nome.toUpperCase() : 'DADOS SIMULADOS'}`;
+
   const alertasAbertos = alertas.filter((a) => a.estado !== 'RESOLVIDO');
+  const alertasFiltrados =
+    filtroTipoAlerta === 'TODOS'
+      ? alertasAbertos
+      : alertasAbertos.filter((a) => a.tipo === filtroTipoAlerta);
+
+  const zonasDisponiveis = Array.from(new Set(contentores.map((c) => c.zona)));
+  const contentoresFiltrados =
+    filtroZona === 'TODOS' ? contentores : contentores.filter((c) => c.zona === filtroZona);
+
+  // Itens do SideMenu por perfil (SideMenu - Operador / Supervisor / Tecnico / Admin)
+  const itensMenu: { label: string; destino: SecaoAtiva }[] =
+    perfil === 'OPERADOR'
+      ? [
+          { label: 'Mapa', destino: 'MAPA' },
+          { label: 'A minha rota', destino: 'ROTAS' },
+          { label: `Alertas (${alertasAbertos.length})`, destino: 'ALERTAS' },
+        ]
+      : perfil === 'SUPERVISOR'
+      ? [
+          { label: 'Mapa em tempo real', destino: 'MAPA' },
+          { label: 'Rotas', destino: 'ROTAS' },
+          { label: `Alertas (${alertasAbertos.length})`, destino: 'ALERTAS' },
+          { label: 'Relatórios', destino: 'RELATORIOS' },
+        ]
+      : perfil === 'TECNICO'
+      ? [
+          { label: 'Mapa em tempo real', destino: 'MAPA' },
+          { label: 'Dispositivos', destino: 'TECNICO' },
+          { label: `Alertas (${alertasAbertos.length})`, destino: 'ALERTAS' },
+        ]
+      : [
+          { label: 'Visão Geral (Mapa)', destino: 'MAPA' },
+          { label: 'Administração', destino: 'ADMIN' },
+          { label: `Alertas (${alertasAbertos.length})`, destino: 'ALERTAS' },
+          { label: 'Relatórios', destino: 'RELATORIOS' },
+        ];
 
   return (
-    <div style={{ fontFamily: 'system-ui, sans-serif', display: 'flex', flexDirection: 'column', height: '100vh', margin: 0 }}>
-      {/* Barra Superior */}
-      <header style={{ background: '#1e293b', color: '#fff', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-          <strong style={{ fontSize: '18px' }}>TrashCanned</strong>
-          <nav style={{ display: 'flex', gap: '10px' }}>
-            <button onClick={() => setAbaAtiva('MAPA')} style={estiloBotaoNav(abaAtiva === 'MAPA')}>Mapa & Alertas</button>
-            {(perfil === 'SUPERVISOR' || perfil === 'OPERADOR') && (
-              <button onClick={() => setAbaAtiva('ROTAS')} style={estiloBotaoNav(abaAtiva === 'ROTAS')}>Rotas</button>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-main)' }}>
+      {/* Gaveta Lateral (SideMenu do Figma) */}
+      {menuAberto && (
+        <div
+          onClick={() => setMenuAberto(false)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 2000 }}
+        >
+          <aside
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '290px',
+              height: '100%',
+              background: 'var(--bg-main)',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              boxShadow: '4px 0 24px rgba(0,0,0,0.45)',
+            }}
+          >
+            <div>
+              <div style={{ background: 'var(--bg-dark)', padding: '28px 24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <LogoFolha tamanho={30} />
+                <strong style={{ fontSize: '22px' }}>TrashCanned</strong>
+              </div>
+
+              <nav style={{ padding: '20px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {itensMenu.map((item) => (
+                  <button
+                    key={item.destino}
+                    onClick={() => {
+                      setSecao(item.destino);
+                      setMenuAberto(false);
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px 16px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: secao === item.destino ? 'var(--accent-lime)' : 'var(--bg-card)',
+                      color: secao === item.destino ? 'var(--accent-lime-text)' : '#fff',
+                      fontWeight: 600,
+                      fontSize: '14px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </nav>
+            </div>
+
+            <div style={{ background: 'var(--bg-dark)', padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 600, fontSize: '14px' }}>
+                {utilizador?.nome ?? perfil}
+              </span>
+              <button
+                onClick={handleLogout}
+                style={{ background: 'transparent', border: 'none', color: '#fff', fontWeight: 600, cursor: 'pointer', fontSize: '13px' }}
+              >
+                Sair
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Barra Superior (Portátil) */}
+      <header style={{ background: 'var(--bg-dark)', padding: '20px 48px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            {secao === 'DETALHE_CONTENTOR' ? (
+              <button
+                onClick={() => setSecao('MAPA')}
+                title="Voltar ao mapa"
+                style={{ background: 'transparent', border: 'none', color: '#4d922b', fontSize: '28px', cursor: 'pointer', padding: 0, lineHeight: 1 }}
+              >
+                &larr;
+              </button>
+            ) : (
+              <button
+                onClick={() => setMenuAberto(true)}
+                title="Abrir menu"
+                style={{ background: 'transparent', border: 'none', color: '#4d922b', fontSize: '26px', cursor: 'pointer', padding: 0, lineHeight: 1 }}
+              >
+                &#9776;
+              </button>
             )}
-            {perfil === 'TECNICO' && (
-              <button onClick={() => setAbaAtiva('TECNICO')} style={estiloBotaoNav(abaAtiva === 'TECNICO')}>Dispositivos & Calibração</button>
-            )}
-            {perfil === 'ADMIN' && (
-              <button onClick={() => setAbaAtiva('ADMIN')} style={estiloBotaoNav(abaAtiva === 'ADMIN')}>Administração</button>
-            )}
-            {(perfil === 'ADMIN' || perfil === 'SUPERVISOR') && (
-              <button onClick={() => setAbaAtiva('RELATORIOS')} style={estiloBotaoNav(abaAtiva === 'RELATORIOS')}>Relatórios</button>
-            )}
-          </nav>
+            <LogoFolha tamanho={28} />
+            <h1 style={{ margin: 0, fontSize: '22px' }}>{tituloCabecalho}</h1>
+          </div>
+          <div className="tc-subtitle-caps" style={{ marginTop: '8px', marginLeft: '44px' }}>
+            {subtituloCabecalho}
+          </div>
         </div>
 
-        {/* Utilizador autenticado ou Seletor de Perfil em Modo Offline */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px' }}>
-          {utilizador ? (
-            <span>{utilizador.nome} (<strong>{utilizador.role}</strong>)</span>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span>Perfil (Mock):</span>
-              <select
-                value={perfilSimulado}
-                onChange={(e) => {
-                  setPerfilSimulado(e.target.value as PerfilUtilizador);
-                  setAbaAtiva('MAPA');
-                }}
-                style={{ padding: '4px 8px', borderRadius: '4px' }}
-              >
-                <option value="SUPERVISOR">Supervisor</option>
-                <option value="OPERADOR">Operador</option>
-                <option value="TECNICO">Técnico</option>
-                <option value="ADMIN">Administrador</option>
-              </select>
-            </div>
-          )}
-          <button type="button" onClick={handleLogout} style={{ padding: '4px 10px', borderRadius: '4px', border: '1px solid #64748b', background: 'transparent', color: '#fff', cursor: 'pointer' }}>
-            Sair
-          </button>
-        </div>
+        {/* Seletor rápido de perfil quando em modo de simulação */}
+        {!utilizador && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+            <span>Simular perfil:</span>
+            <select
+              value={perfilSimulado}
+              onChange={(e) => {
+                setPerfilSimulado(e.target.value as PerfilUtilizador);
+                setSecao('MAPA');
+              }}
+              style={{ background: 'var(--bg-card)', color: '#fff', border: '1px solid var(--border-subtle)', padding: '6px 10px', borderRadius: '8px' }}
+            >
+              <option value="SUPERVISOR">Supervisor</option>
+              <option value="OPERADOR">Operador</option>
+              <option value="TECNICO">Técnico</option>
+              <option value="ADMIN">Administrador</option>
+            </select>
+          </div>
+        )}
       </header>
 
       {/* Conteúdo Principal */}
-      <main style={{ flex: 1, padding: '16px', background: '#f1f5f9', overflow: 'auto' }}>
-        {abaAtiva === 'MAPA' && (
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '16px', height: '100%' }}>
-            {/* Coluna Esquerda: Mapa Leaflet */}
-            <div style={{ background: '#fff', padding: '12px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '13px' }}>
-                <strong>Monitorização em Tempo Real (Açores)</strong>
-                <span>🟢 &lt;80% | 🟡 80-94% | 🔴 &ge;95%</span>
-              </div>
-              <div style={{ flex: 1 }}>
-                <MapaContentores
-                  contentores={contentores}
-                  selecionadoId={selecionado?.id ?? null}
-                  onSelecionar={setSelecionado}
-                />
-              </div>
+      <main style={{ flex: 1, padding: '24px 48px', maxWidth: '1400px', width: '100%', margin: '0 auto' }}>
+        {/* ECRÃ 09: MAPA EM TEMPO REAL */}
+        {secao === 'MAPA' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Barra de filtro de zona (igual ao mockup 09) */}
+            <div className="tc-card" style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <select
+                value={filtroZona}
+                onChange={(e) => setFiltroZona(e.target.value)}
+                style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '14px', fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+              >
+                <option value="TODOS" style={{ background: 'var(--bg-dark)' }}>Todos · Zona ▾</option>
+                {zonasDisponiveis.map((z) => (
+                  <option key={z} value={z} style={{ background: 'var(--bg-dark)' }}>{z}</option>
+                ))}
+              </select>
+
+              <button
+                onClick={() => setSecao('ALERTAS')}
+                className="tc-btn-dark"
+              >
+                Alertas ativos ({alertasAbertos.length})
+              </button>
             </div>
 
-            {/* Coluna Direita: Detalhe do Contentor + Painel de Alertas */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {/* Detalhe do Contentor (UC07) */}
-              <section style={{ background: '#fff', padding: '16px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
-                <h3 style={{ margin: '0 0 10px 0', fontSize: '16px' }}>Detalhe do Contentor</h3>
-                {selecionado ? (
-                  <div style={{ fontSize: '14px', lineHeight: '1.6' }}>
-                    <div><strong>ID:</strong> {selecionado.id} ({selecionado.estado})</div>
-                    <div><strong>Zona:</strong> {selecionado.zona}</div>
-                    <div><strong>Enchimento:</strong> {selecionado.nivel_enchimento.toFixed(1)}% (Aviso: {selecionado.limiar_aviso}% | Crítico: {selecionado.limiar_critico}%)</div>
-                    <div><strong>Sensor:</strong> {selecionado.sensor_id ?? 'Sem sensor'}</div>
-                    <div><strong>Coordenadas:</strong> {selecionado.latitude}, {selecionado.longitude}</div>
-                  </div>
-                ) : (
-                  <p style={{ color: '#64748b', fontSize: '14px' }}>Clica num marcador no mapa para ver detalhes.</p>
-                )}
-              </section>
+            <div style={{ height: '540px' }}>
+              <MapaContentores
+                contentores={contentoresFiltrados}
+                selecionadoId={selecionado?.id ?? null}
+                onSelecionar={(c) => {
+                  setSelecionado(c);
+                  setSecao('DETALHE_CONTENTOR');
+                }}
+              />
+            </div>
 
-              {/* Painel de Alertas (UC09) */}
-              <section style={{ background: '#fff', padding: '16px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', flex: 1, overflow: 'auto' }}>
-                <h3 style={{ margin: '0 0 10px 0', fontSize: '16px' }}>Alertas Ativos ({alertasAbertos.length})</h3>
-                {alertasAbertos.length === 0 ? (
-                  <p style={{ color: '#64748b', fontSize: '14px' }}>Sem alertas pendentes.</p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {alertasAbertos.map((alerta) => (
-                      <div key={alerta.id} style={{ border: '1px solid #e2e8f0', borderLeft: `4px solid ${alerta.tipo === 'CONTENTOR_CHEIO' ? '#dc2626' : '#f59e0b'}`, padding: '10px', borderRadius: '6px', fontSize: '13px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                          <span>{alerta.tipo}</span>
-                          <span style={{ color: '#64748b' }}>{alerta.estado}</span>
-                        </div>
-                        <p style={{ margin: '6px 0' }}>{alerta.descricao}</p>
-                        <div style={{ display: 'flex', gap: '8px' }}>
-                          {alerta.estado === 'ATIVO' && (
-                            <button onClick={() => atualizarEstadoAlerta(alerta.id, 'RECONHECIDO')} style={{ padding: '4px 8px', cursor: 'pointer' }}>
-                              Reconhecer
-                            </button>
-                          )}
-                          <button onClick={() => atualizarEstadoAlerta(alerta.id, 'RESOLVIDO')} style={{ padding: '4px 8px', cursor: 'pointer' }}>
-                            Resolver
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+              <div>Atualizado agora · {utilizador ? 'tempo real' : 'simulação'}</div>
+              <div>Normal &lt;80% · Aviso &ge;80% · Crítico &ge;95%</div>
             </div>
           </div>
         )}
 
-        {abaAtiva === 'ROTAS' && (
+        {/* ECRÃS 10, 11 e 12: DETALHE DO CONTENTOR (UC07) */}
+        {secao === 'DETALHE_CONTENTOR' && selecionado && (
+          <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '18px' }}>
+            <IconeContentorSvg cor={corDoContentor(selecionado)} tamanho={130} />
+
+            {/* Cartão central de estado */}
+            <div className="tc-card" style={{ textAlign: 'center', minWidth: '240px', padding: '18px 28px' }}>
+              <div
+                style={{
+                  fontSize: '20px',
+                  fontWeight: 700,
+                  color: corDoContentor(selecionado),
+                  marginBottom: '6px',
+                }}
+              >
+                {selecionado.nivel_enchimento >= selecionado.limiar_critico
+                  ? 'Crítico'
+                  : selecionado.nivel_enchimento >= selecionado.limiar_aviso
+                  ? 'Aviso'
+                  : 'Normal'}{' '}
+                · {selecionado.nivel_enchimento.toFixed(1).replace('.', ',')}%
+              </div>
+              <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                {Math.round(selecionado.nivel_enchimento * 10)} L / 1000 L
+              </div>
+            </div>
+
+            {/* Cartão Capacidade & Sensor */}
+            <div className="tc-card" style={{ width: '100%', textAlign: 'center' }}>
+              <strong style={{ display: 'block', marginBottom: '6px' }}>Capacidade total · 1000 L</strong>
+              <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Limiares · Aviso {selecionado.limiar_aviso}% / Crítico {selecionado.limiar_critico}%
+              </div>
+              <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                Sensor associado · {selecionado.sensor_id ?? 'Sem sensor'}
+              </div>
+            </div>
+
+            {/* Cartão Localização e Zona */}
+            <div className="tc-card" style={{ width: '100%', display: 'flex', justifyContent: 'space-around', textAlign: 'center' }}>
+              <div>
+                <strong style={{ display: 'block', marginBottom: '4px' }}>Localização no mapa</strong>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                  {selecionado.latitude.toFixed(4)}; {selecionado.longitude.toFixed(4)}
+                </span>
+              </div>
+              <div>
+                <strong style={{ display: 'block', marginBottom: '4px' }}>Zona</strong>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{selecionado.zona}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ECRÃ 13: ALERTAS (UC09) */}
+        {secao === 'ALERTAS' && (
+          <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div className="tc-card" style={{ padding: '12px 16px' }}>
+              <select
+                value={filtroTipoAlerta}
+                onChange={(e) => setFiltroTipoAlerta(e.target.value)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--accent-lime)', fontSize: '14px', fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+              >
+                <option value="TODOS" style={{ background: 'var(--bg-dark)' }}>Tipo: todos ▾</option>
+                <option value="CONTENTOR_CHEIO" style={{ background: 'var(--bg-dark)' }}>Tipo: CONTENTOR_CHEIO</option>
+                <option value="AVISO_ENCHIMENTO" style={{ background: 'var(--bg-dark)' }}>Tipo: AVISO_ENCHIMENTO</option>
+              </select>
+            </div>
+
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              {alertasFiltrados.length} alerta(s) ativo(s) · prioridade e data
+            </div>
+
+            {alertasFiltrados.length === 0 ? (
+              <div className="tc-card">
+                <p style={{ margin: 0, color: 'var(--text-secondary)' }}>Sem alertas pendentes.</p>
+              </div>
+            ) : (
+              alertasFiltrados.map((alerta) => (
+                <div key={alerta.id} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div className="tc-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <strong style={{ fontSize: '15px' }}>
+                      {alerta.tipo === 'CONTENTOR_CHEIO' ? 'CRÍTICO' : 'AVISO'} · {alerta.tipo}
+                    </strong>
+                    <div style={{ fontSize: '14px' }}>{alerta.descricao}</div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                      Estado: {alerta.estado} · reconhecer ou resolver ao registar recolha
+                    </div>
+                    <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                      <button
+                        className="tc-btn-dark"
+                        onClick={() => {
+                          const c = contentores.find((item) => item.id === alerta.contentor_id);
+                          if (c) {
+                            setSelecionado(c);
+                            setSecao('DETALHE_CONTENTOR');
+                          }
+                        }}
+                      >
+                        Ver contentor
+                      </button>
+                      <button
+                        className="tc-btn-dark"
+                        onClick={() => atualizarEstadoAlerta(alerta.id, 'RESOLVIDO')}
+                      >
+                        Resolver
+                      </button>
+                    </div>
+                  </div>
+
+                  {alerta.estado === 'ATIVO' && (
+                    <div>
+                      <button
+                        className="tc-btn-primary"
+                        onClick={() => atualizarEstadoAlerta(alerta.id, 'RECONHECIDO')}
+                      >
+                        Reconhecer alerta
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* ECRÃS 14, 15, 17 e 18: ROTAS */}
+        {secao === 'ROTAS' && (
           <VistaRotas
             rotas={rotas}
             perfil={perfil}
@@ -384,26 +635,23 @@ export function App() {
           />
         )}
 
-        {abaAtiva !== 'MAPA' && abaAtiva !== 'ROTAS' && (
-          <div style={{ background: '#fff', padding: '24px', borderRadius: '8px' }}>
-            <h2>Secção: {abaAtiva}</h2>
-            <p>Placeholder pronto para implementar o ecrã correspondente ao perfil <strong>{perfil}</strong>.</p>
+        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-60, KAN-61) */}
+        {(secao === 'ADMIN' || secao === 'TECNICO' || secao === 'RELATORIOS') && (
+          <div className="tc-card">
+            <h2 style={{ marginTop: 0 }}>Secção: {secao}</h2>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: 0 }}>
+              Ecrã reservado para a próxima fase (Sprint 3) do perfil <strong>{perfil}</strong>.
+            </p>
           </div>
-        )}  
+        )}
       </main>
+
+      {/* Rodapé escuro fiel ao mockup */}
+      <footer style={{ background: 'var(--bg-dark)', padding: '18px 48px', fontSize: '12px', color: 'var(--text-muted)' }}>
+        Plataforma de gestão de resíduos · ES
+      </footer>
     </div>
   );
-}
-
-function estiloBotaoNav(ativo: boolean): React.CSSProperties {
-  return {
-    background: ativo ? '#3b82f6' : 'transparent',
-    color: '#fff',
-    border: '1px solid #475569',
-    padding: '6px 12px',
-    borderRadius: '6px',
-    cursor: 'pointer',
-  };
 }
 
 export default App;
