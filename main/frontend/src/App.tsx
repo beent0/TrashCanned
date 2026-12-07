@@ -1,7 +1,8 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import type { Alerta, Contentor, PerfilUtilizador } from './types/trashcanned';
-import { ALERTAS_MOCK, CONTENTORES_MOCK } from './mocks/dadosMock';
+import type { Alerta, Contentor, ParagemRota, PerfilUtilizador, Rota } from './types/trashcanned';
+import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { MapaContentores } from './components/MapaContentores';
+import { VistaRotas } from './components/VistaRotas';
 
 const TOKEN_KEY = 'trashcanned_access_token';
 
@@ -46,6 +47,7 @@ export function App() {
   const [contentores, setContentores] = useState<Contentor[]>(CONTENTORES_MOCK);
   const [selecionado, setSelecionado] = useState<Contentor | null>(CONTENTORES_MOCK[2] ?? null);
   const [alertas, setAlertas] = useState<Alerta[]>(ALERTAS_MOCK);
+  const [rotas, setRotas] = useState<Rota[]>(ROTAS_MOCK);
 
   // Perfil efetivo: usa o do utilizador autenticado pela API, ou o simulado em modo offline
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
@@ -158,6 +160,56 @@ export function App() {
   function atualizarEstadoAlerta(id: string, novoEstado: 'RECONHECIDO' | 'RESOLVIDO') {
     setAlertas((prev) =>
       prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a))
+    );
+  }
+  function aprovarRota(rotaId: string) {
+    setRotas((prev) =>
+      prev.map((r) => (r.id === rotaId ? { ...r, estado: 'APROVADA' } : r))
+    );
+  }
+
+  function ajustarParagensRota(rotaId: string, novasParagens: ParagemRota[]) {
+    setRotas((prev) =>
+      prev.map((r) => (r.id === rotaId ? { ...r, paragens: novasParagens } : r))
+    );
+  }
+
+  function iniciarRota(rotaId: string) {
+    setRotas((prev) =>
+      prev.map((r) => (r.id === rotaId ? { ...r, estado: 'EM_CURSO' } : r))
+    );
+  }
+
+  function registarRecolha(rotaId: string, contentorId: string) {
+    setRotas((prev) =>
+      prev.map((r) => {
+        if (r.id !== rotaId) return r;
+        const atualizadas = r.paragens.map((p) =>
+          p.contentor_id === contentorId ? { ...p, recolhido: true } : p
+        );
+        const todasFeitas = atualizadas.every((p) => p.recolhido);
+        return {
+          ...r,
+          paragens: atualizadas,
+          estado: todasFeitas ? 'CONCLUIDA' : r.estado,
+        };
+      })
+    );
+
+    setContentores((prev) =>
+      prev.map((c) =>
+        c.id === contentorId
+          ? { ...c, nivel_enchimento: 0, estado: 'NORMAL' }
+          : c
+      )
+    );
+
+    setAlertas((prev) =>
+      prev.map((a) =>
+        a.contentor_id === contentorId && a.estado !== 'RESOLVIDO'
+          ? { ...a, estado: 'RESOLVIDO' }
+          : a
+      )
     );
   }
 
@@ -321,12 +373,23 @@ export function App() {
           </div>
         )}
 
-        {abaAtiva !== 'MAPA' && (
+        {abaAtiva === 'ROTAS' && (
+          <VistaRotas
+            rotas={rotas}
+            perfil={perfil}
+            onAprovarRota={aprovarRota}
+            onAjustarParagens={ajustarParagensRota}
+            onIniciarRota={iniciarRota}
+            onRegistarRecolha={registarRecolha}
+          />
+        )}
+
+        {abaAtiva !== 'MAPA' && abaAtiva !== 'ROTAS' && (
           <div style={{ background: '#fff', padding: '24px', borderRadius: '8px' }}>
             <h2>Secção: {abaAtiva}</h2>
             <p>Placeholder pronto para implementar o ecrã correspondente ao perfil <strong>{perfil}</strong>.</p>
           </div>
-        )}
+        )}  
       </main>
     </div>
   );

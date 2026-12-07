@@ -23,3 +23,27 @@ export interface Alerta {
   contentor_id: string;
   sensor_id: string | null;
 }
+
+export type EstadoRota = 'GERADA' | 'APROVADA' | 'EM_CURSO' | 'CONCLUIDA';
+
+export interface ParagemRota {
+  ordem: number;
+  contentor_id: string;
+  zona: string;
+  latitude: number;
+  longitude: number;
+  nivel_na_geracao: number;
+  recolhido: boolean;
+}
+
+export interface Rota {
+  id: string;
+  data: string;
+  estado: EstadoRota;
+  otimizada: boolean; // true = ORS/VROOM, false = fallback por distância (KAN-28)
+  distancia_estimada_km: number;
+  operador_id: string;
+  operador_nome: string;
+  deposito: { latitude: number; longitude: number };
+  paragens: ParagemRota[];
+}

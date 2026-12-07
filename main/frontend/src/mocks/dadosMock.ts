@@ -1,4 +1,4 @@
-import type { Alerta, Contentor } from '../types/trashcanned';
+import type { Alerta, Contentor, Rota } from '../types/trashcanned';
 
 export const CONTENTORES_MOCK: Contentor[] = [
   {
@@ -82,5 +82,59 @@ export const ALERTAS_MOCK: Alerta[] = [
     descricao: 'Sensor SNS-SIM-004 sem leituras há mais de 60 minutos.',
     contentor_id: 'CNT-RES-004',
     sensor_id: 'SNS-SIM-004',
+  },
+];
+
+export const ROTAS_MOCK: Rota[] = [
+  {
+    id: 'Rota_01',
+    data: '2026-12-07',
+    estado: 'GERADA',
+    otimizada: true,
+    distancia_estimada_km: 14.2,
+    operador_id: 'OP-01',
+    operador_nome: 'Carlos Silva',
+    deposito: { latitude: 37.7510, longitude: -25.6550 },
+    paragens: [
+      {
+        ordem: 1,
+        contentor_id: CONTENTORES_MOCK[0].id,
+        zona: CONTENTORES_MOCK[0].zona,
+        latitude: CONTENTORES_MOCK[0].latitude,
+        longitude: CONTENTORES_MOCK[0].longitude,
+        nivel_na_geracao: CONTENTORES_MOCK[0].nivel_enchimento,
+        recolhido: false,
+      },
+      {
+        ordem: 2,
+        contentor_id: CONTENTORES_MOCK[1].id,
+        zona: CONTENTORES_MOCK[1].zona,
+        latitude: CONTENTORES_MOCK[1].latitude,
+        longitude: CONTENTORES_MOCK[1].longitude,
+        nivel_na_geracao: CONTENTORES_MOCK[1].nivel_enchimento,
+        recolhido: false,
+      },
+    ],
+  },
+  {
+    id: 'Rota_02',
+    data: '2026-12-07',
+    estado: 'APROVADA',
+    otimizada: false,
+    distancia_estimada_km: 22.8,
+    operador_id: 'OP-01',
+    operador_nome: 'Carlos Silva',
+    deposito: { latitude: 37.7510, longitude: -25.6550 },
+    paragens: [
+      {
+        ordem: 1,
+        contentor_id: CONTENTORES_MOCK[2].id,
+        zona: CONTENTORES_MOCK[2].zona,
+        latitude: CONTENTORES_MOCK[2].latitude,
+        longitude: CONTENTORES_MOCK[2].longitude,
+        nivel_na_geracao: CONTENTORES_MOCK[2].nivel_enchimento,
+        recolhido: false,
+      },
+    ],
   },
 ];
