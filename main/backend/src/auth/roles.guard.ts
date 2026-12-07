@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Role } from '@prisma/client';
-import { AuthenticatedRequest } from './auth.types';
+import { AuthenticatedRequest, TOKEN_INVALIDO } from './auth.types';
 import { ROLES_KEY } from './decorators';
 
 @Injectable()
@@ -25,7 +25,7 @@ export class RolesGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     if (!request.user) {
-      throw new UnauthorizedException('Token em falta, expirado ou inválido.');
+      throw new UnauthorizedException(TOKEN_INVALIDO);
     }
 
     if (!requiredRoles.includes(request.user.role)) {

@@ -49,6 +49,7 @@ export interface Ouvintes {
   sessaoExpirada?: () => void;
 }
 
+// Must equal TOKEN_INVALIDO in the backend's auth.types.ts: the handshake refusal is matched on this text.
 const TOKEN_INVALIDO = 'Token em falta, expirado ou inválido.';
 
 // One socket per token, shared by every caller of the hook (App today, KAN-22's map and panels later).

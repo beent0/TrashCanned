@@ -8,7 +8,11 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { getJwtSecret, JwtUserPayload } from '../auth/auth.types';
+import {
+  getJwtSecret,
+  JwtUserPayload,
+  TOKEN_INVALIDO,
+} from '../auth/auth.types';
 import { lerObjetoJson } from '../monitorizacao/objeto-json';
 import {
   TOPICO_ALERTA_ATUALIZADO,
@@ -18,8 +22,6 @@ import {
   TOPICO_ROTA_ATUALIZADA,
   TOPICO_ROTA_GERADA,
 } from '../monitorizacao/topicos';
-
-const TOKEN_INVALIDO = 'Token em falta, expirado ou inválido.';
 
 // Tokens from core always carry exp (expiresIn: 3600); one without it is refused, as there is no moment to disconnect at.
 type TokenVerificado = JwtUserPayload & { exp: number };
