@@ -18,10 +18,12 @@ const falhar = (msg) => {
 const headers = { Host: HOST, 'Content-Type': 'application/json' };
 
 // Publishes from inside the broker pod: port 1883 is not exposed outside the cluster.
-function publicar(utilizador, password, topico, payload) {
+// Sensors must connect with client id = username (NFR-34); services keep a random id so they don't take over a live session.
+function publicar(utilizador, password, topico, payload, { clientId } = {}) {
   execFileSync('kubectl', [
     '--context', CONTEXTO, '-n', 'trashcanned', 'exec', 'statefulset/mosquitto', '--',
     'mosquitto_pub', '-h', 'localhost', '-p', '1883', '-V', 'mqttv5', '-q', '1',
+    ...(clientId ? ['-i', clientId] : []),
     '-u', utilizador, '-P', password, '-t', topico, '-m', JSON.stringify(payload),
   ]);
 }
@@ -99,7 +101,7 @@ publicar(SENSOR, process.env.MQTT_SENSOR_PASSWORD, `sensores/${SENSOR}/leitura`,
   sensor_id: SENSOR,
   nivel_enchimento: nivel,
   data_hora: dataHora,
-});
+}, { clientId: SENSOR });
 
 const tempos = await Promise.all(esperas).catch((e) => falhar(e.message));
 const pior = Math.max(...tempos.flat());

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Socket.IO gateway smoke test on local k3d (KAN-46): sh deploy/ws-smoke.sh
 # Needs the cluster from `sh deploy/local.sh up` and `npm ci` in backend/ (for socket.io-client).
+# URL_BASE overrides the Ingress address (default http://127.0.0.1:8081, the port local.sh maps).
 # Scales experience to 2 replicas, checks that a reading and its alert reach every socket in < 5 s,
 # and that both pods served sockets; experience goes back to its previous replica count at the end.
 set -eu
@@ -33,7 +34,7 @@ secret() {
   kube get secret trashcanned-mqtt -o "jsonpath={.data.$1}" | base64 -d
 }
 
-URL_BASE=http://127.0.0.1:8081 HOST=trashcanned.localhost CONTEXTO=$CONTEXTO \
+URL_BASE=${URL_BASE:-http://127.0.0.1:8081} HOST=trashcanned.localhost CONTEXTO=$CONTEXTO \
   MQTT_SVC_CORE_PASSWORD=$(secret svc-core) MQTT_SENSOR_PASSWORD=$(secret sensor) \
   node "$DIR/ws-smoke.mjs"
 
