@@ -7,13 +7,13 @@ resources:
 
 images:
   - name: ghcr.io/beent0/trashcanned-migrate
-    newTag: sha-16d87a5
+    newTag: sha-a38da4d
   - name: ghcr.io/beent0/trashcanned-core
-    newTag: sha-16d87a5
+    newTag: sha-a38da4d
   - name: ghcr.io/beent0/trashcanned-monitorizacao
-    newTag: sha-16d87a5
+    newTag: sha-a38da4d
   - name: ghcr.io/beent0/trashcanned-experience
-    newTag: sha-16d87a5
+    newTag: sha-a38da4d
 
 secretGenerator:
   # shortcut: only the DB secret is replaced; once KAN-56 lands, also replace its TLS and trashcanned-mqtt secrets and turn DYNSEC_DEV_SEED off.
