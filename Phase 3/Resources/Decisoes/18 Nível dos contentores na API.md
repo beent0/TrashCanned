@@ -19,9 +19,13 @@ tickets:
 - **Filtros e paginação na Experience, em memória, depois da junção:** `zona` e `estado` filtram a lista já junta; um filtro `estado` exclui os contentores sem nível. Fica um comentário `shortcut:`: com milhares de contentores, os filtros passam para os serviços.
 - **Valor de `estado` inválido dá 400** nos dois endpoints.
 - **Monitorização indisponível dá 502,** como já acontecia com o core. Porquê: igual ao que existe e mais simples do que devolver a lista sem níveis.
+- **`estado` repetido na query dá 400:** `?estado=AVISO&estado=CRITICO` chega como array; a lista vem numa só vez, separada por vírgulas.
+- **Validação da query partilhada:** `inteiro`, `lerEstados` e o tipo `NivelEstado` ficam num só módulo do backend, usado pelas leituras e pelos dois endpoints de contentores.
+- **`ServiceAuthGuard` registado na Monitorização:** a decisão [[16 Autenticacao JWT e controlo de acesso RBAC|16]] previa-o, mas o `MonitorizacaoModule` não o registava, e os `/process/monitorizacao/*` respondiam sem token. Corrigido na revisão desta tarefa.
+- **O dashboard só lê a primeira página (100 contentores):** comentário `shortcut:` no `App.tsx`; a paginação fica para a KAN-22. Um erro ao carregar aparece por cima da lista e desaparece no pedido seguinte que corra bem.
 - **O dashboard volta a pedir a lista a cada 5 segundos:** comentário `shortcut:` no `App.tsx`; sai quando a KAN-46 enviar o `nivel.atualizado` pelo Socket.IO.
 - **Testes pelos dois controladores:** o da Monitorização com um Prisma falso, como o das leituras, e o da Experience com um `fetch` falso para o core e a Monitorização. O cálculo do estado e a junção são testados através deles, sem testes próprios. Porquê: menos pontos de teste, e os testes não dependem de como o código está dividido por dentro. A ligação real foi verificada no docker-compose com o simulador.
 
 ---
 
-Temas: [[Monitorização]] · [[Backend]] · [[Decisões da Fase 3]]
+Temas: [[Monitorização]] · [[Backend]] · [[Segurança]] · [[Decisões da Fase 3]]
