@@ -6,6 +6,8 @@ resources:
   - ../../base
 
 images:
+  - name: ghcr.io/beent0/trashcanned-migrate
+    newTag: sha-16d87a5
   - name: ghcr.io/beent0/trashcanned-core
     newTag: sha-16d87a5
   - name: ghcr.io/beent0/trashcanned-monitorizacao
@@ -22,6 +24,10 @@ secretGenerator:
       - .env
 
 patches:
+  # No dev seed data on the homelab.
+  - target: { kind: Job, name: migrate }
+    patch: |-
+      - { op: replace, path: /spec/template/spec/containers/0/env/1/value, value: "false" }
   - target: { kind: StatefulSet }
     patch: |-
       - { op: add, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-path }
