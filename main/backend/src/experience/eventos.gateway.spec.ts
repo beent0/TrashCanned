@@ -281,4 +281,18 @@ describe('EventosGateway', () => {
       'Token em falta, expirado ou inválido.',
     );
   });
+
+  it('desliga o socket quando o token expira', async () => {
+    const socket = abrir({ token: token(4, Role.SUPERVISOR, 2) });
+    await new Promise<void>((resolve) => socket.once('connect', resolve));
+    const ligadoEm = Date.now();
+
+    const motivo = await new Promise<string>((resolve) =>
+      socket.once('disconnect', resolve),
+    );
+
+    expect(motivo).toBe('io server disconnect');
+    // exp has 1 s resolution, so a 2 s token lasts between 1 and 2 s.
+    expect(Date.now() - ligadoEm).toBeGreaterThanOrEqual(900);
+  });
 });

@@ -21,6 +21,9 @@ import {
 
 const TOKEN_INVALIDO = 'Token em falta, expirado ou inválido.';
 
+// Tokens from core always carry exp (expiresIn: 3600). One without it gives a NaN delay, so its socket is dropped at once.
+type TokenVerificado = JwtUserPayload & { exp: number };
+
 // Levels and alerts: the roles that act on them (ADMIN gets no live events).
 const PARA_PERFIS = new Set([
   TOPICO_NIVEL_ATUALIZADO,
@@ -61,11 +64,25 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
   }
 
   handleConnection(socket: Socket): void {
-    const { utilizador } = socket.data as { utilizador: JwtUserPayload };
+    const { utilizador } = socket.data as { utilizador: TokenVerificado };
     void socket.join(`role:${utilizador.role}`);
     if (utilizador.role === Role.OPERADOR) {
       void socket.join(`operador:${utilizador.sub}`);
     }
+    // The pod name lets the smoke test check that both replicas serve sockets.
+    this.logger.log(
+      JSON.stringify({
+        evento: 'socket_ligado',
+        pod: process.env.HOSTNAME ?? 'local',
+        role: utilizador.role,
+      }),
+    );
+    // No refresh token (decision 16): live data stops with the 1-hour session, as REST does.
+    const expira = setTimeout(
+      () => socket.disconnect(true),
+      utilizador.exp * 1000 - Date.now(),
+    );
+    socket.once('disconnect', () => clearTimeout(expira));
   }
 
   // Entry point for the MQTT client: one call per message received. Invalid messages are logged and dropped.
@@ -113,7 +130,7 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
     if (typeof auth.token !== 'string' || !auth.token) {
       throw new Error(TOKEN_INVALIDO);
     }
-    const utilizador = await this.jwt.verifyAsync<JwtUserPayload>(auth.token, {
+    const utilizador = await this.jwt.verifyAsync<TokenVerificado>(auth.token, {
       secret: getJwtSecret(),
     });
     socket.data = { utilizador };
