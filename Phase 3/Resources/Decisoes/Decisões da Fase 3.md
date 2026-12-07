@@ -24,6 +24,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 16. [[16 Autenticacao JWT e controlo de acesso RBAC|Autenticação JWT e controlo de acesso RBAC]] — *KAN-26 · 2026-12-06*
 17. [[16 Alertas de enchimento|Alertas de enchimento]] — *KAN-45 · 2026-12-06*
 18. [[18 Nível dos contentores na API|Nível dos contentores na API]] — *KAN-84 · 2026-12-07*
+19. [[19 WebSocket gateway e eventos em tempo real no dashboard|WebSocket gateway e eventos em tempo real no dashboard]] — *KAN-46 · 2026-12-07*
 
 ## Temas
 
