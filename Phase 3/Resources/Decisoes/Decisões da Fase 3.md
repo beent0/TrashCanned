@@ -25,7 +25,8 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 17. [[16 Alertas de enchimento|Alertas de enchimento]] — *KAN-45 · 2026-12-06*
 19. [[19 Testes de carga e verificacao de NFR|Testes de carga e verificação de NFR]] — *KAN-62 · 2026-12-07*
 18. [[18 Nível dos contentores na API|Nível dos contentores na API]] — *KAN-84 · 2026-12-07*
-20. [[20 WebSocket gateway e eventos em tempo real no dashboard|WebSocket gateway e eventos em tempo real no dashboard]] — *KAN-46 · 2026-12-07*
+20. [[20 Sessão MQTT da Monitorização apagada no encerramento|Sessão MQTT da Monitorização apagada no encerramento]] — *KAN-83 · 2026-12-07*
+21. [[20 WebSocket gateway e eventos em tempo real no dashboard|WebSocket gateway e eventos em tempo real no dashboard]] — *KAN-46 · 2026-12-07*
 
 ## Temas
 
