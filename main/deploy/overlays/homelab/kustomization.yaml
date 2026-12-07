@@ -27,7 +27,16 @@ patches:
   # No dev seed data on the homelab.
   - target: { kind: Job, name: migrate }
     patch: |-
-      - { op: replace, path: /spec/template/spec/containers/0/env/1/value, value: "false" }
+      apiVersion: batch/v1
+      kind: Job
+      metadata: { name: migrate }
+      spec:
+        template:
+          spec:
+            containers:
+              - name: migrate
+                env:
+                  - { name: DB_DEV_SEED, value: "false" }
   - target: { kind: StatefulSet }
     patch: |-
       - { op: add, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-path }
