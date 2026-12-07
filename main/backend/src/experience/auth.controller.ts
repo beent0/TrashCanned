@@ -10,10 +10,9 @@ import {
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import type { Request } from 'express';
-import { JwtUserPayload, LoginDto } from '../auth/auth.types';
+import { JwtUserPayload, LoginDto, TOKEN_INVALIDO } from '../auth/auth.types';
 import { CurrentUser, Public, Roles } from '../auth/decorators';
 import { ExperienceAuthService } from './auth.service';
-
 
 @Controller('exp')
 export class ExperienceAuthController {
@@ -31,7 +30,7 @@ export class ExperienceAuthController {
   @Get('me')
   me(@CurrentUser() user: JwtUserPayload | undefined) {
     if (!user) {
-      throw new UnauthorizedException('Token em falta, expirado ou inválido.');
+      throw new UnauthorizedException(TOKEN_INVALIDO);
     }
     return this.authService.obterPerfil(user.sub);
   }

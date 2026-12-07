@@ -1,8 +1,13 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import type { Alerta, Contentor, ParagemRota, PerfilUtilizador, Rota } from './types/trashcanned';
 import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
 import { VistaRotas } from './components/VistaRotas';
+import {
+  type AlertaEvento,
+  type NivelAtualizadoEvento,
+  useEventosTempoReal,
+} from './useEventosTempoReal';
 
 const TOKEN_KEY = 'trashcanned_access_token';
 
@@ -27,7 +32,23 @@ interface ContentorApi {
   sensor_id: string | null;
 }
 
-const INTERVALO_CONTENTORES_MS = 5000;
+function comNivel(c: Contentor, e: NivelAtualizadoEvento): Contentor {
+  const nivel = e.nivel_enchimento;
+  const estado =
+    nivel >= c.limiar_critico ? 'CRITICO' : nivel >= c.limiar_aviso ? 'AVISO' : 'NORMAL';
+  return { ...c, nivel_enchimento: nivel, estado };
+}
+
+function mapearAlertaEvento(a: AlertaEvento): Alerta {
+  return {
+    id: a.id,
+    contentor_id: a.contentor_id ?? '',
+    tipo: (a.tipo as Alerta['tipo']) ?? 'CONTENTOR_CHEIO',
+    descricao: a.descricao,
+    estado: a.estado,
+    criado_em: a.criado_em ?? new Date().toISOString(),
+  };
+}
 
 type SecaoAtiva = 'MAPA' | 'DETALHE_CONTENTOR' | 'ALERTAS' | 'ROTAS' | 'ADMIN' | 'TECNICO' | 'RELATORIOS';
 
@@ -100,53 +121,76 @@ export function App() {
 
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
 
+  const sessaoExpirada = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+  }, []);
+
+  const carregarContentores = useCallback(() => {
+    if (!token || token === 'modo-offline') return;
+    fetch('/api/v1/exp/contentores?limit=100', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (res) => {
+        if (res.status === 401) return sessaoExpirada();
+        if (!res.ok) return setErro('Erro ao carregar os contentores.');
+        const pagina = (await res.json()) as { items: ContentorApi[] };
+
+        const mapeados: Contentor[] = pagina.items.map((item, idx) => ({
+          id: item.id,
+          zona: item.zona,
+          latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
+          longitude: item.localizacao?.[1] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].longitude,
+          nivel_enchimento: item.nivel_atual ?? 0,
+          limiar_aviso: item.limiar_aviso ?? 80,
+          limiar_critico: item.limiar_critico ?? 95,
+          estado: item.nivel_estado ?? 'NORMAL',
+          sensor_id: item.sensor_id,
+        }));
+
+        if (mapeados.length > 0) setContentores(mapeados);
+        setErro(null);
+      })
+      .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
+  }, [token, sessaoExpirada]);
+
   useEffect(() => {
     if (!token || token === 'modo-offline') {
       if (!token) setUtilizador(null);
       return;
     }
 
-    const headers = { Authorization: `Bearer ${token}` };
-    const sessaoExpirada = () => {
-      localStorage.removeItem(TOKEN_KEY);
-      setToken(null);
-    };
-
-    fetch('/api/v1/exp/me', { headers })
+    fetch('/api/v1/exp/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
       .then(async (res) => {
         if (res.status === 401) return sessaoExpirada();
         if (res.ok) setUtilizador((await res.json()) as Utilizador);
       })
       .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
 
-    const carregarContentores = () =>
-      fetch('/api/v1/exp/contentores?limit=100', { headers })
-        .then(async (res) => {
-          if (res.status === 401) return sessaoExpirada();
-          if (!res.ok) return setErro('Erro ao carregar os contentores.');
-          const pagina = (await res.json()) as { items: ContentorApi[] };
+    carregarContentores();
+  }, [token, sessaoExpirada, carregarContentores]);
 
-          const mapeados: Contentor[] = pagina.items.map((item, idx) => ({
-            id: item.id,
-            zona: item.zona,
-            latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
-            longitude: item.localizacao?.[1] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].longitude,
-            nivel_enchimento: item.nivel_atual ?? 0,
-            limiar_aviso: item.limiar_aviso ?? 80,
-            limiar_critico: item.limiar_critico ?? 95,
-            estado: item.nivel_estado ?? 'NORMAL',
-            sensor_id: item.sensor_id,
-          }));
-
-          if (mapeados.length > 0) setContentores(mapeados);
-          setErro(null);
-        })
-        .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
-
-    void carregarContentores();
-    const intervalo = setInterval(() => void carregarContentores(), INTERVALO_CONTENTORES_MS);
-    return () => clearInterval(intervalo);
-  }, [token]);
+  // Subscrição em tempo real via Socket.IO (KAN-46) quando autenticado com servidor
+  const tokenSocket = token && token !== 'modo-offline' ? token : null;
+  useEventosTempoReal(tokenSocket, {
+    nivelAtualizado: (e) => {
+      setContentores((atuais) =>
+        atuais.map((c) => (c.id === e.contentor_id ? comNivel(c, e) : c)),
+      );
+      setSelecionado((atual) =>
+        atual && atual.id === e.contentor_id ? comNivel(atual, e) : atual,
+      );
+    },
+    alerta: (a) =>
+      setAlertas((atuais) => [
+        mapearAlertaEvento(a),
+        ...atuais.filter((x) => x.id !== a.id),
+      ]),
+    religado: carregarContentores,
+    sessaoExpirada,
+  });
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -182,6 +226,7 @@ export function App() {
     setToken('modo-offline');
     setUtilizador(null);
     setContentores(CONTENTORES_MOCK);
+    setAlertas(ALERTAS_MOCK);
     setErro(null);
   }
 
@@ -190,6 +235,8 @@ export function App() {
     setToken(null);
     setUtilizador(null);
     setMenuAberto(false);
+    setContentores(CONTENTORES_MOCK);
+    setAlertas(ALERTAS_MOCK);
     setErro(null);
   }
 
@@ -537,7 +584,7 @@ export function App() {
             </div>
 
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-              <div>Atualizado agora · {utilizador ? 'tempo real' : 'simulação'}</div>
+              <div>Atualizado agora · {utilizador ? 'tempo real (Socket.IO)' : 'simulação'}</div>
               <div>Normal &lt;80% · Aviso &ge;80% · Crítico &ge;95%</div>
             </div>
           </div>
