@@ -33,15 +33,15 @@ const login = await fetch(`${URL_BASE}/api/v1/exp/auth/login`, {
   headers,
   body: JSON.stringify({ email: 'supervisor@trashcanned.pt', password: 'trashcanned' }),
 });
-if (!login.ok) falhar(`login devolveu ${login.status}`);
+if (!login.ok) falhar(`login returned ${login.status}`);
 const { access_token: token } = await login.json();
 
 const lista = await fetch(`${URL_BASE}/api/v1/exp/contentores?limit=100`, {
   headers: { ...headers, Authorization: `Bearer ${token}` },
 });
-if (!lista.ok) falhar(`/exp/contentores devolveu ${lista.status}`);
+if (!lista.ok) falhar(`/exp/contentores returned ${lista.status}`);
 const contentor = (await lista.json()).items.find((c) => c.sensor_id === SENSOR);
-if (!contentor) falhar(`nenhum contentor com o sensor ${SENSOR}`);
+if (!contentor) falhar(`no container has sensor ${SENSOR}`);
 
 const sockets = await Promise.all(
   Array.from({ length: Number(SOCKETS) }, () => {
@@ -55,11 +55,11 @@ const sockets = await Promise.all(
     });
     return new Promise((resolve, reject) => {
       socket.once('connect', () => resolve(socket));
-      socket.once('connect_error', (e) => reject(new Error(`ligação recusada: ${e.message}`)));
+      socket.once('connect_error', (e) => reject(new Error(`connection refused: ${e.message}`)));
     });
   }),
 ).catch((e) => falhar(e.message));
-console.log(`${sockets.length} sockets ligados`);
+console.log(`${sockets.length} sockets connected`);
 
 // A pickup first closes any open fill-level alert left by an earlier run, so the reading opens a new one.
 const recolhaEm = new Date();
@@ -82,7 +82,7 @@ const esperas = sockets.map((socket, i) => {
   const chegou = (evento, aceitar) =>
     new Promise((resolve, reject) => {
       const limite = setTimeout(
-        () => reject(new Error(`socket ${i}: ${evento} não chegou em ${LIMITE_MS} ms`)),
+        () => reject(new Error(`socket ${i}: ${evento} did not arrive within ${LIMITE_MS} ms`)),
         LIMITE_MS,
       );
       socket.on(evento, (payload) => {
@@ -106,5 +106,5 @@ publicar(SENSOR, process.env.MQTT_SENSOR_PASSWORD, `sensores/${SENSOR}/leitura`,
 const tempos = await Promise.all(esperas).catch((e) => falhar(e.message));
 const pior = Math.max(...tempos.flat());
 sockets.forEach((s) => s.disconnect());
-console.log(`OK: ${contentor.id} a ${nivel}% chegou aos ${sockets.length} sockets (pior caso ${pior} ms)`);
+console.log(`OK: ${contentor.id} at ${nivel}% reached all ${sockets.length} sockets (worst case ${pior} ms)`);
 process.exit(0);
