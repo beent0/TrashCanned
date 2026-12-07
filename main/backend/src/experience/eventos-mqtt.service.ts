@@ -1,0 +1,66 @@
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { connect, MqttClient } from 'mqtt';
+import {
+  TOPICO_NIVEL_ATUALIZADO,
+  TOPICO_RECOLHA_REGISTADA,
+} from '../monitorizacao/topicos';
+import { EventosGateway } from './eventos.gateway';
+
+// No $share: every replica needs every event for its own browsers (KAN-46).
+const SUBSCRICOES = [
+  TOPICO_NIVEL_ATUALIZADO,
+  'eventos/alerta/#',
+  'eventos/rota/#',
+  TOPICO_RECOLHA_REGISTADA,
+];
+
+@Injectable()
+export class EventosMqttService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(EventosMqttService.name);
+  private cliente?: MqttClient;
+
+  constructor(private readonly gateway: EventosGateway) {}
+
+  onModuleInit(): void {
+    if (!process.env.MQTT_URL) {
+      this.logger.warn(
+        'MQTT_URL não definido: eventos em tempo real desligados',
+      );
+      return;
+    }
+    const cliente = connect(process.env.MQTT_URL, {
+      username: process.env.MQTT_USERNAME,
+      password: process.env.MQTT_PASSWORD,
+      protocolVersion: 5,
+      // Clean session: missed events go to browsers that were disconnected too, and they reload over REST.
+      clean: true,
+      clientId: `svc-experience-${process.env.HOSTNAME ?? 'local'}`,
+    });
+    cliente.on('message', (topico, mensagem) =>
+      this.gateway.entregar(topico, mensagem),
+    );
+    cliente.on('error', (erro) =>
+      this.logger.error(
+        JSON.stringify({ evento: 'erro_mqtt', erro: erro.message }),
+      ),
+    );
+    cliente.on('connect', () => {
+      cliente.subscribe(SUBSCRICOES, { qos: 1 }, (erro) => {
+        if (erro)
+          this.logger.error(
+            JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
+          );
+      });
+    });
+    this.cliente = cliente;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.cliente?.endAsync();
+  }
+}
