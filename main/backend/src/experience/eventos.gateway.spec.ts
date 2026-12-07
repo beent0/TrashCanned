@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { Role } from '@prisma/client';
@@ -139,6 +139,110 @@ describe('EventosGateway', () => {
       expect(await Promise.all(recebidos)).toEqual([payload, payload, payload]);
       await margem();
       expect(admin.recebidos).toEqual([]);
+    },
+  );
+
+  const rota = {
+    id: 18,
+    data: '2026-12-07',
+    estado: 'APROVADA',
+    deposito_id: 1,
+    supervisor_id: 4,
+    operador_id: 12,
+    otimizada: true,
+    distancia_estimada_km: 24.6,
+    duracao_estimada_min: 48,
+    hora_inicio: null,
+    hora_fim: null,
+    paragens: [],
+  };
+  const recolha = {
+    recolha_id: 88,
+    rota_id: 18,
+    paragem_id: 51,
+    operador_id: 12,
+    contentor_id: 'CNT-MIR-004',
+    sensor_id: 'SNS-SIM-001',
+    data_hora: '2026-12-07T10:00:00.000Z',
+  };
+
+  it.each([
+    ['eventos/rota/gerada', 'rota.gerada', rota],
+    [
+      'eventos/rota/atualizada',
+      'rota.atualizada',
+      { ...rota, estado: 'EM_CURSO' },
+    ],
+    ['eventos/recolha/registada', 'recolha.registada', recolha],
+  ])(
+    'entrega %s ao SUPERVISOR e só ao OPERADOR indicado em operador_id',
+    async (topico, evento, payload) => {
+      const supervisor = await ligar(4, Role.SUPERVISOR);
+      const operadorDaRota = await ligar(12, Role.OPERADOR);
+      const outroOperador = await ligar(13, Role.OPERADOR);
+      const tecnico = await ligar(20, Role.TECNICO);
+      const admin = await ligar(1, Role.ADMIN);
+
+      const recebidos = [supervisor, operadorDaRota].map((l) =>
+        proximo(l, evento),
+      );
+      entregar(topico, payload);
+
+      expect(await Promise.all(recebidos)).toEqual([payload, payload]);
+      await margem();
+      expect(outroOperador.recebidos).toEqual([]);
+      expect(tecnico.recebidos).toEqual([]);
+      expect(admin.recebidos).toEqual([]);
+    },
+  );
+
+  it.each([
+    [
+      'eventos/nivel/atualizado',
+      'isto não é json',
+      'Payload não é JSON válido',
+    ],
+    ['eventos/alerta/criado', '[1, 2]', 'Payload não é um objeto JSON'],
+    [
+      'eventos/rota/gerada',
+      JSON.stringify({ ...rota, operador_id: undefined }),
+      'operador_id em falta ou inválido',
+    ],
+    [
+      'eventos/rota/atualizada',
+      JSON.stringify({ ...rota, operador_id: null }),
+      'operador_id em falta ou inválido',
+    ],
+    [
+      'eventos/recolha/registada',
+      JSON.stringify({ ...recolha, operador_id: '12' }),
+      'operador_id em falta ou inválido',
+    ],
+    ['eventos/rota/apagada', JSON.stringify(rota), 'Tópico desconhecido'],
+  ])(
+    'descarta e regista uma mensagem inválida em %s, e continua a entregar as válidas',
+    async (topico, texto, erro) => {
+      const avisos = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const supervisor = await ligar(4, Role.SUPERVISOR);
+      const operador = await ligar(12, Role.OPERADOR);
+
+      gateway.entregar(topico, Buffer.from(texto));
+      const seguinte = proximo(supervisor, 'nivel.atualizado');
+      entregar('eventos/nivel/atualizado', nivel);
+
+      expect(await seguinte).toEqual(nivel);
+      await margem();
+      expect(supervisor.recebidos).toEqual([
+        { evento: 'nivel.atualizado', payload: nivel },
+      ]);
+      expect(operador.recebidos).toEqual([
+        { evento: 'nivel.atualizado', payload: nivel },
+      ]);
+      expect(avisos).toHaveBeenCalledWith(
+        JSON.stringify({ evento: 'mensagem_invalida', topico, erro }),
+      );
     },
   );
 
