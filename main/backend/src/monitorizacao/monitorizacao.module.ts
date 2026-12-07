@@ -21,6 +21,7 @@ import { RecolhasPrismaRepository } from './recolhas.prisma-repository';
   imports: [PrismaModule, AuthModule],
   controllers: [HealthController, LeiturasController, ContentoresController],
   providers: [
+    { provide: APP_GUARD, useClass: ServiceAuthGuard },
     IngestaoLeituras,
     MqttService,
     { provide: Publicador, useExisting: MqttService },
