@@ -46,7 +46,7 @@ export class MqttService
       password: process.env.MQTT_PASSWORD,
       protocolVersion: 5,
       clean: false,
-      // Covers reconnects of the same client id: network blips and container restarts in the same pod.
+      // Covers reconnects of the same client id: network blips and crash restarts in the same pod (a graceful stop deletes the session).
       properties: { sessionExpiryInterval: 300 },
       // shortcut: a new pod or container gets a new HOSTNAME, so its session is deleted on graceful shutdown; a hard kill (node loss, SIGKILL) leaves an orphan session that takes part of the $share messages until it expires (300 s). Use stable client IDs (StatefulSet) if that loss matters.
       clientId: `svc-monitorizacao-${process.env.HOSTNAME ?? 'local'}`,
