@@ -98,6 +98,12 @@ describe('ContentoresController (Monitorização)', () => {
     expect(lista.map((c) => c.id)).toEqual(['B', 'C']);
   });
 
+  it('recusa um estado repetido na query com 400', async () => {
+    await expect(
+      controller.listar({ estado: ['AVISO', 'CRITICO'] as unknown as string }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('recusa um estado inválido com 400', async () => {
     await expect(controller.listar({ estado: 'CHEIO' })).rejects.toThrow(
       BadRequestException,

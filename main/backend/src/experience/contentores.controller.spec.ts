@@ -144,6 +144,7 @@ describe('ContentoresController (Experience)', () => {
     [{ page: '0' }],
     [{ limit: '101' }],
     [{ limit: 'abc' }],
+    [{ estado: ['AVISO', 'CRITICO'] as unknown as string }],
   ])('recusa %p com 400', async (query) => {
     await expect(controller.listar(query)).rejects.toThrow(BadRequestException);
   });

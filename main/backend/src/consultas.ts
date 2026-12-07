@@ -23,6 +23,12 @@ export function inteiro(
 
 export function lerEstados(valor: string | undefined) {
   if (valor === undefined) return undefined;
+  // `?estado=A&estado=B` chega como array; a lista é separada por vírgulas.
+  if (typeof valor !== 'string') {
+    throw new BadRequestException(
+      'estado deve vir uma só vez, como lista separada por vírgulas',
+    );
+  }
   const estados = valor.split(',').map((e) => e.trim());
   const invalido = estados.find(
     (e) => !NIVEIS_ESTADO.includes(e as NivelEstado),
