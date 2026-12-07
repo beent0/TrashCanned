@@ -32,7 +32,7 @@ stringData:
   svc-experience: trashcanned-dev-experience
   sim-observador: trashcanned-dev-observador
   sensor: trashcanned-dev-sensor
-  
+---
 # shortcut: dev-only auth secrets, same defaults as docker-compose; the homelab overlay (KAN-75) must replace this Secret.
 apiVersion: v1
 kind: Secret
