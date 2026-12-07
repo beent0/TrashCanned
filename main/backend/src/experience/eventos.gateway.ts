@@ -26,20 +26,24 @@ import {
 // Tokens from core always carry exp (expiresIn: 3600); one without it is refused, as there is no moment to disconnect at.
 type TokenVerificado = JwtUserPayload & { exp: number };
 
+// Room names: one per role, plus one per operator for their own routes and pickups.
+const salaPerfil = (role: Role) => `role:${role}`;
+const salaOperador = (operadorId: number) => `operador:${operadorId}`;
+
 // Levels and alerts: the roles that act on them (ADMIN gets no live events).
-const PARA_PERFIS = new Set([
+const TOPICOS_PARA_PERFIS = new Set([
   TOPICO_NIVEL_ATUALIZADO,
   TOPICO_ALERTA_CRIADO,
   TOPICO_ALERTA_ATUALIZADO,
 ]);
-const PERFIS_OPERACIONAIS = [
-  `role:${Role.SUPERVISOR}`,
-  `role:${Role.OPERADOR}`,
-  `role:${Role.TECNICO}`,
-];
+const SALAS_PERFIS_OPERACIONAIS = [
+  Role.SUPERVISOR,
+  Role.OPERADOR,
+  Role.TECNICO,
+].map(salaPerfil);
 
 // Route and pickup events: supervisors, plus only the operator named in the payload.
-const DO_OPERADOR = new Set([
+const TOPICOS_DO_OPERADOR = new Set([
   TOPICO_ROTA_GERADA,
   TOPICO_ROTA_ATUALIZADA,
   TOPICO_RECOLHA_REGISTADA,
@@ -67,9 +71,9 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
 
   handleConnection(socket: Socket): void {
     const { utilizador } = socket.data as { utilizador: TokenVerificado };
-    void socket.join(`role:${utilizador.role}`);
+    void socket.join(salaPerfil(utilizador.role));
     if (utilizador.role === Role.OPERADOR) {
-      void socket.join(`operador:${utilizador.sub}`);
+      void socket.join(salaOperador(utilizador.sub));
     }
     // The pod name lets the smoke test check that both replicas serve sockets.
     this.logger.log(
@@ -89,7 +93,7 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
 
   // Entry point for the MQTT client: one call per message received. Invalid messages are logged and dropped.
   entregar(topico: string, mensagem: Buffer): void {
-    const destino = this.destino(topico, mensagem.toString());
+    const destino = this.validarDestino(topico, mensagem.toString());
     if ('erro' in destino) {
       this.logger.warn(
         JSON.stringify({
@@ -104,25 +108,25 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
     this.server.to(destino.salas).emit(nome, destino.corpo);
   }
 
-  private destino(
+  // Checks the topic and payload, and returns the rooms the event goes to.
+  private validarDestino(
     topico: string,
     texto: string,
   ): { erro: string } | { salas: string[]; corpo: Record<string, unknown> } {
-    if (!PARA_PERFIS.has(topico) && !DO_OPERADOR.has(topico)) {
+    const paraPerfis = TOPICOS_PARA_PERFIS.has(topico);
+    if (!paraPerfis && !TOPICOS_DO_OPERADOR.has(topico)) {
       return { erro: 'Tópico desconhecido' };
     }
     const lido = lerObjetoJson(texto);
     if ('motivo' in lido) return { erro: lido.motivo };
     const { corpo } = lido;
-    if (PARA_PERFIS.has(topico)) return { salas: PERFIS_OPERACIONAIS, corpo };
-    if (!Number.isInteger(corpo.operador_id)) {
+    if (paraPerfis) return { salas: SALAS_PERFIS_OPERACIONAIS, corpo };
+    const operadorId = corpo.operador_id;
+    if (typeof operadorId !== 'number' || !Number.isInteger(operadorId)) {
       return { erro: 'operador_id em falta ou inválido' };
     }
     return {
-      salas: [
-        `role:${Role.SUPERVISOR}`,
-        `operador:${String(corpo.operador_id)}`,
-      ],
+      salas: [salaPerfil(Role.SUPERVISOR), salaOperador(operadorId)],
       corpo,
     };
   }
