@@ -1,6 +1,5 @@
 import {
   BadGatewayException,
-  BadRequestException,
   Controller,
   Get,
   HttpException,
@@ -9,8 +8,7 @@ import {
 import { Role } from '@prisma/client';
 import { getInternalServiceToken } from '../auth/auth.types';
 import { Roles } from '../auth/decorators';
-
-const ESTADOS = ['NORMAL', 'AVISO', 'CRITICO'];
+import { inteiro, lerEstados, NivelEstado } from '../consultas';
 
 interface ListarQuery {
   zona?: string;
@@ -35,35 +33,7 @@ interface ContentorCore {
 interface NivelMonitorizacao {
   id: string;
   nivel_atual: number | null;
-  nivel_estado: string | null;
-}
-
-function inteiro(
-  nome: string,
-  valor: string | undefined,
-  porOmissao: number,
-  max: number,
-) {
-  if (valor === undefined) return porOmissao;
-  const n = Number(valor);
-  if (!Number.isInteger(n) || n < 1 || n > max) {
-    throw new BadRequestException(
-      `${nome} tem de ser um inteiro entre 1 e ${max}`,
-    );
-  }
-  return n;
-}
-
-function lerEstados(valor: string | undefined) {
-  if (valor === undefined) return undefined;
-  const estados = valor.split(',').map((e) => e.trim());
-  const invalido = estados.find((e) => !ESTADOS.includes(e));
-  if (invalido !== undefined) {
-    throw new BadRequestException(
-      `estado "${invalido}" inválido; use ${ESTADOS.join(', ')}`,
-    );
-  }
-  return estados;
+  nivel_estado: NivelEstado | null;
 }
 
 async function pedir<T>(url: string, indisponivel: string): Promise<T> {

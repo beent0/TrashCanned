@@ -1,28 +1,18 @@
-import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
+import { lerEstados, NivelEstado } from '../consultas';
 import { PrismaService } from '../prisma/prisma.service';
-
-const ESTADOS = ['NORMAL', 'AVISO', 'CRITICO'] as const;
-type NivelEstado = (typeof ESTADOS)[number];
 
 interface ListarQuery {
   estado?: string;
   zona?: string;
 }
 
-function lerEstados(valor: string | undefined) {
-  if (valor === undefined) return undefined;
-  const estados = valor.split(',').map((e) => e.trim());
-  const invalido = estados.find((e) => !ESTADOS.includes(e as NivelEstado));
-  if (invalido !== undefined) {
-    throw new BadRequestException(
-      `estado "${invalido}" inválido; use ${ESTADOS.join(', ')}`,
-    );
-  }
-  return estados;
-}
-
 // Mesma regra (>=) que os alertas de enchimento (decisão 17).
-function nivelEstado(nivel: number, aviso: number, critico: number) {
+function nivelEstado(
+  nivel: number,
+  aviso: number,
+  critico: number,
+): NivelEstado {
   if (nivel >= critico) return 'CRITICO';
   if (nivel >= aviso) return 'AVISO';
   return 'NORMAL';
