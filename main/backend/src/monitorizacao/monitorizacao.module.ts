@@ -1,3 +1,4 @@
+import { AlertasController } from './alertas.controller';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthModule } from '../auth/auth.module';
@@ -24,7 +25,12 @@ import {
 // Monitorização e Alertas: leituras MQTT, limiares, alertas, sensores sem comunicação.
 @Module({
   imports: [PrismaModule, AuthModule],
-  controllers: [HealthController, LeiturasController, ContentoresController],
+  controllers: [
+    HealthController,
+    LeiturasController,
+    ContentoresController,
+    AlertasController,
+  ],
   providers: [
     { provide: APP_GUARD, useClass: ServiceAuthGuard },
     IngestaoLeituras,
