@@ -123,12 +123,17 @@ kubectl create secret generic trashcanned-ors -n trashcanned --dry-run=client -o
 
 Depois acrescentar `secrets/trashcanned-ors.sops.yaml` a `resources` em `deploy/overlays/homelab/kustomization.yaml`. Nunca pôr `namespace:` nem labels nesse kustomization: alteram o conteúdo e quebram o MAC do SOPS.
 
-**Rotação do TLS.** Gerar para uma pasta fora do repo, recifrar os dois Secrets, copiar o novo `ca.crt` e distribuí-lo aos clientes (simulador, `MQTT_CA`; browsers):
+**Rotação do TLS.** Gerar para uma pasta fora do repo, recifrar os dois Segredos, copiar o novo `ca.crt` e distribuí-lo aos clientes (simulador, `MQTT_CA`; browsers):
 
 ```sh
-CA_CN="TrashCanned homelab CA" sh deploy/overlays/local/tls/gerar-certs.sh /tmp/homelab-tls
-# recriar mosquitto-tls (ca.crt, server.crt, server.key) e trashcanned-ingress-tls (kubectl create secret tls) como acima
-cp /tmp/homelab-tls/ca.crt deploy/overlays/homelab/ca.crt && rm -rf /tmp/homelab-tls
+T=$(mktemp -d)
+CA_CN="TrashCanned homelab CA" sh deploy/overlays/local/tls/gerar-certs.sh $T
+kubectl create secret generic mosquitto-tls -n trashcanned --dry-run=client -o yaml --from-file=$T/ca.crt --from-file=$T/server.crt --from-file=$T/server.key \
+  | sops encrypt --filename-override deploy/overlays/homelab/secrets/mosquitto-tls.sops.yaml --input-type yaml --output-type yaml /dev/stdin > deploy/overlays/homelab/secrets/mosquitto-tls.sops.yaml
+kubectl create secret tls trashcanned-ingress-tls -n trashcanned --dry-run=client -o yaml --cert=$T/ingress.crt --key=$T/ingress.key \
+  | sops encrypt --filename-override deploy/overlays/homelab/secrets/trashcanned-ingress-tls.sops.yaml --input-type yaml --output-type yaml /dev/stdin > deploy/overlays/homelab/secrets/trashcanned-ingress-tls.sops.yaml
+cp $T/ca.crt deploy/overlays/homelab/ca.crt
+rm -rf $T   # apagar sempre: contém as chaves privadas em claro
 ```
 
 Atalho: a chave da CA é descartada, por isso cada rotação cria uma CA nova; o caminho de evolução é o cert-manager.
