@@ -1,0 +1,101 @@
+:root {
+  --bg-dark: #293b27;
+  --bg-main: #324631;
+  --bg-card: #40563b;
+  --bg-card-darker: #2a3c28;
+  --accent-lime: #b8e17a;
+  --accent-lime-text: #1e2e1d;
+  --text-primary: #ffffff;
+  --text-secondary: #cbd5c9;
+  --text-muted: #9eb09c;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --status-normal: #9cd35e;
+  --status-aviso: #facc15;
+  --status-critico: #ef4444;
+  --route-orange: #f97316;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tc-card {
+  background-color: var(--bg-card);
+  border-radius: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--border-subtle);
+}
+
+.tc-btn-primary {
+  background-color: var(--accent-lime);
+  color: var(--accent-lime-text);
+  border: none;
+  border-radius: 10px;
+  padding: 12px 24px;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.tc-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.tc-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tc-btn-secondary {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px 24px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tc-btn-dark {
+  background-color: var(--bg-dark);
+  color: var(--accent-lime);
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tc-input {
+  width: 100%;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: var(--text-primary);
+  font-size: 14px;
+  outline: none;
+}
+
+.tc-input::placeholder {
+  color: var(--text-muted);
+}
+
+.tc-subtitle-caps {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  font-weight: 600;
+}

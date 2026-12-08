@@ -26,7 +26,10 @@ up() {
     k3d cluster create "$CLUSTER" --port "127.0.0.1:$PORT:80@loadbalancer" --kubeconfig-switch-context=false
   fi
 
+  # A finished Job could be removed by its TTL between apply and wait; delete it so apply always runs a new one.
+  kube delete job migrate --ignore-not-found
   kube apply -k "$DIR/overlays/local"
+  kube wait --for=condition=complete job/migrate --timeout=300s
   for w in $(kube get statefulset,deployment -o name); do
     kube rollout status "$w" --timeout=300s
   done
