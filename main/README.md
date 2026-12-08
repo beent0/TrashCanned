@@ -73,41 +73,41 @@ sh deploy/local.sh down   # apaga o cluster e os dados
 
 ## Kubernetes no homelab
 
-O deploy é feito pelo Flux (KAN-78), que decifra os Secrets com a chave `sops-age` (ver [Segredos](#segredos-sops--age)). O host (`trashcanned.home.arpa`, provisório) e as tags das imagens mudam-se em `deploy/overlays/homelab/kustomization.yaml`. Deploy manual sem Flux: ver "Deploy manual" abaixo.
+O deploy é feito pelo Flux (KAN-78), que decifra os Segredos com a chave `sops-age` (ver [Segredos](#segredos-sops--age)). O host (`trashcanned.home.arpa`, provisório) e as tags das imagens mudam-se em `deploy/overlays/homelab/kustomization.yaml`. Deploy manual sem Flux: ver "Deploy manual" abaixo.
 
 ## Segredos (SOPS + age)
 
 | Onde | O quê |
 |---|---|
 | `deploy/overlays/local/secrets.yaml`, `local/tls/` | Segredos e TLS de desenvolvimento, em claro (só valem no k3d). |
-| `deploy/overlays/homelab/secrets/*.sops.yaml` | Secrets do homelab, cifrados com SOPS (só `data`/`stringData`). |
-| `/.sops.yaml` (raiz do repo) | Destinatários age: a chave do cluster homelab e uma por maintainer. |
+| `deploy/overlays/homelab/secrets/*.sops.yaml` | Segredos do homelab (Secrets do Kubernetes), cifrados com SOPS (só `data`/`stringData`). |
+| `/.sops.yaml` (raiz do repo) | Destinatários age: a chave do cluster homelab e uma por responsável pelo deploy. |
 | `deploy/overlays/homelab/ca.crt` | CA pública do homelab (a chave privada da CA foi descartada). |
 
-As credenciais de cada sensor não estão no git: são geradas pelo `svc-core` (decisão 18).
+As credenciais de cada sensor não estão no git: são geradas pelo `svc-core` (decisões §18).
 
-**Preparar um membro da equipa.** Instalar `sops` e `age`, gerar uma chave clássica (o Flux pode não suportar chaves age pós-quânticas) e enviar a chave **pública** (`age1...`) a um maintainer:
+**Preparar um membro da equipa.** Instalar `sops` e `age`, gerar uma chave clássica (o Flux pode não suportar chaves age pós-quânticas) e enviar a chave **pública** (`age1...`) a um responsável pelo deploy:
 
 ```sh
 mkdir -p ~/.config/sops/age
 age-keygen -pq=false -o ~/.config/sops/age/keys.txt
 ```
 
-**Instalar a chave do homelab no cluster** (uma vez; guardar também o ficheiro no gestor de passwords):
+**Instalar a chave do homelab no cluster** (uma vez; guardar também o ficheiro no gestor de palavras-passe):
 
 ```sh
 kubectl create namespace flux-system --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n flux-system create secret generic sops-age --from-file=age.agekey=$HOME/.config/sops/age/trashcanned-homelab.agekey
 ```
 
-**Rodar um valor.** `sops edit deploy/overlays/homelab/secrets/<ficheiro>.sops.yaml`, novo valor com `openssl rand -hex 24`, commit, e depois reiniciar os pods que o usam: `kubectl -n trashcanned rollout restart deploy,statefulset`. Casos especiais:
+**Rotação de um valor.** `sops edit deploy/overlays/homelab/secrets/<ficheiro>.sops.yaml`, novo valor com `openssl rand -hex 24`, commit, e depois reiniciar os pods que o usam: `kubectl -n trashcanned rollout restart deploy,statefulset`. Casos especiais:
 
 - `POSTGRES_PASSWORD`: o Postgres só a lê no primeiro arranque, por isso correr antes `ALTER USER trashcanned PASSWORD '...'` na base de dados. `CORE_DB_PASSWORD` e `MONITORIZACAO_DB_PASSWORD` são aplicadas pelo Job `migrate` (`npm run db:roles`, `ALTER ROLE`) em cada deploy.
-- `trashcanned-mqtt` `admin`: só é lido quando o ficheiro dynsec é criado. Alterar primeiro no broker: `kubectl -n trashcanned exec sts/mosquitto -- mosquitto_ctrl -u admin -P <antiga> dynsec setClientPassword admin <nova>`, e só depois no Secret.
+- `trashcanned-mqtt` `admin`: só é lido quando o ficheiro dynsec é criado. Alterar primeiro no broker: `kubectl -n trashcanned exec sts/mosquitto -- mosquitto_ctrl -u admin -P <antiga> dynsec setClientPassword admin <nova>`, e só depois no Segredo.
 - `svc-core`, `svc-monitorizacao`, `svc-experience`: o Job `mosquitto-init` repõe-nas no broker em cada deploy (`setClientPassword`); basta reiniciar os deployments.
 - `JWT_SECRET`: invalida as sessões, todos têm de voltar a entrar.
 
-**Adicionar um Secret** (exemplo `trashcanned-ors`, chave `api-key`). Se o código o exigir, juntar um valor de desenvolvimento a `deploy/overlays/local/secrets.yaml`.
+**Adicionar um Segredo** (exemplo `trashcanned-ors`, chave `api-key`). Se o código o exigir, juntar um valor de desenvolvimento a `deploy/overlays/local/secrets.yaml`.
 
 ```sh
 cd main/deploy/overlays/homelab/secrets
@@ -117,7 +117,7 @@ kubectl create secret generic trashcanned-ors -n trashcanned --dry-run=client -o
 
 Depois acrescentar `secrets/trashcanned-ors.sops.yaml` a `resources` em `deploy/overlays/homelab/kustomization.yaml`. Nunca pôr `namespace:` nem labels nesse kustomization: alteram o conteúdo e quebram o MAC do SOPS.
 
-**Rodar o TLS.** Gerar para uma pasta fora do repo, recifrar os dois Secrets, copiar o novo `ca.crt` e distribuí-lo aos clientes (simulador, `MQTT_CA`; browsers):
+**Rotação do TLS.** Gerar para uma pasta fora do repo, recifrar os dois Secrets, copiar o novo `ca.crt` e distribuí-lo aos clientes (simulador, `MQTT_CA`; browsers):
 
 ```sh
 CA_CN="TrashCanned homelab CA" sh deploy/overlays/local/tls/gerar-certs.sh /tmp/homelab-tls
@@ -127,15 +127,15 @@ cp /tmp/homelab-tls/ca.crt deploy/overlays/homelab/ca.crt && rm -rf /tmp/homelab
 
 Atalho: a chave da CA é descartada, por isso cada rotação cria uma CA nova; o caminho de evolução é o cert-manager.
 
-**Adicionar ou remover um maintainer.** Editar `age:` em `/.sops.yaml` e recifrar:
+**Adicionar ou remover um responsável pelo deploy.** Editar `age:` em `/.sops.yaml` e recifrar:
 
 ```sh
 for f in deploy/overlays/homelab/secrets/*.sops.yaml; do sops updatekeys -y "$f"; done
 ```
 
-Ao remover alguém, rodar também todos os valores: a chave antiga continua a decifrar o histórico do git.
+Ao remover alguém, renovar também todos os valores: a chave antiga continua a decifrar o histórico do git.
 
-**Deploy manual (sem Flux).** Decifrar e aplicar cada Secret, depois aplicar o resto do overlay:
+**Deploy manual (sem Flux).** Decifrar e aplicar cada Segredo, depois aplicar o resto do overlay:
 
 ```sh
 cd main
