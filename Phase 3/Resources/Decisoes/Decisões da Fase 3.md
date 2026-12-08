@@ -30,6 +30,8 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 23. [[23 Sincronização da cópia dos contentores|Sincronização da cópia dos contentores]] — *KAN-81 · 2026-12-07*
 22. [[22 Migrações da base de dados no Kubernetes|Migrações da base de dados no Kubernetes]] — *KAN-85 · 2026-12-07*
 
+25. [[25 Hardening Kubernetes TLS Ingress 8883 e NetworkPolicy|Hardening Kubernetes: TLS no Ingress, Service 8883 e NetworkPolicy na 1883]] — *KAN-79 · 2026-12-08*
+
 ## Temas
 
 - [[MQTT]]

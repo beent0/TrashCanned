@@ -25,9 +25,15 @@ configMapGenerator:
       - mosquitto-init.sh
 
 secretGenerator:
-  # shortcut: dev-only TLS material committed in tls/; the homelab overlay (KAN-75) replaces this Secret.
+  # shortcut: dev-only TLS material committed in tls/; the homelab overlay replaces this Secret.
   - name: mosquitto-tls
     files:
       - tls/ca.crt
       - tls/server.crt
       - tls/server.key
+  # shortcut: dev-only Ingress TLS certificate committed in tls/; the homelab overlay replaces this Secret (or uses cert-manager).
+  - name: trashcanned-ingress-tls
+    type: kubernetes.io/tls
+    files:
+      - tls.crt=tls/ingress.crt
+      - tls.key=tls/ingress.key
