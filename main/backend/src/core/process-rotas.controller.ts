@@ -14,7 +14,8 @@ interface GerarRotaBody {
 }
 
 const MENSAGENS: Record<MotivoSemRota, string> = {
-  sem_contentores: 'Nenhum contentor atingiu o limiar de aviso.',
+  sem_contentores:
+    'Nenhum contentor elegível: nenhum atingiu o limiar de aviso ou já estão numa rota ativa.',
   sem_deposito: 'Depósito inexistente.',
   rota_existente: 'Já existe uma rota para este dia.',
 };

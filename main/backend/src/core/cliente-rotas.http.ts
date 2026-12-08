@@ -4,6 +4,7 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
+import { RotaEstado } from '@prisma/client';
 import { getInternalServiceToken } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClienteRotas, ContentorElegivel } from './geracao-rotas';
@@ -60,16 +61,19 @@ export class ClienteRotasHttp implements ClienteRotas {
     return this.chamar<DepositoDto[]>(urlSystem(), '/system/depositos');
   }
 
-  // Core owns the rotas table; until KAN-87 adds the read endpoints, the job
+  // Core owns the rotas table; until KAN-87 adds the read endpoints, Process
   // asks the database directly.
-  async existeRota(data: string, depositoId: number): Promise<boolean> {
+  async estadoRota(
+    data: string,
+    depositoId: number,
+  ): Promise<RotaEstado | null> {
     const rota = await this.prisma.rota.findUnique({
       where: {
         data_depositoId: { data: new Date(`${data}T00:00:00Z`), depositoId },
       },
-      select: { id: true },
+      select: { estado: true },
     });
-    return rota !== null;
+    return rota?.estado ?? null;
   }
 
   async otimizar(pedido: PedidoOtimizacao): Promise<RespostaOtimizacao | null> {

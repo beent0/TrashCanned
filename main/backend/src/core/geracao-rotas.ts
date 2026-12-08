@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import { RotaEstado } from '@prisma/client';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { Coordenadas, dataAcores, distanciaKm } from './rotas-util';
 import { DepositoDto } from './system-depositos.controller';
@@ -15,7 +16,11 @@ export abstract class ClienteRotas {
   abstract contentoresElegiveis(): Promise<ContentorElegivel[]>;
   abstract contentoresPendentes(): Promise<string[]>;
   abstract depositos(): Promise<DepositoDto[]>;
-  abstract existeRota(data: string, depositoId: number): Promise<boolean>;
+  // State of the route already saved for this date and depot, or null.
+  abstract estadoRota(
+    data: string,
+    depositoId: number,
+  ): Promise<RotaEstado | null>;
   // null when the optimiser is unavailable (503).
   abstract otimizar(
     pedido: PedidoOtimizacao,
@@ -103,13 +108,17 @@ export class GeracaoRotas {
     const deposito = await this.escolherDeposito(pedido.depositoId);
     if (!deposito) return this.semRota('sem_deposito', pedido, data);
 
-    // The job never touches a day that already has a route; a manual request
-    // goes on and the save replaces a GERADA route or answers 409.
-    if (
-      pedido.origem === 'temporizador' &&
-      (await this.cliente.existeRota(data, deposito.id))
-    ) {
+    // The job never touches a day that already has a route. A manual request
+    // replaces a GERADA route and gets 409 once it is approved or further,
+    // checked before the bins (an approved route's bins are pending).
+    const estado = await this.cliente.estadoRota(data, deposito.id);
+    if (estado && pedido.origem === 'temporizador') {
       return this.semRota('rota_existente', pedido, data);
+    }
+    if (estado && estado !== RotaEstado.GERADA) {
+      throw new ConflictException(
+        `A rota de ${data} já está ${estado} e não pode ser substituída.`,
+      );
     }
 
     const [elegiveis, pendentes] = await Promise.all([

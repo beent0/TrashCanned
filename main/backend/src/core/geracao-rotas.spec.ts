@@ -31,7 +31,8 @@ class ClienteEmMemoria implements ClienteRotas {
   elegiveis: ContentorElegivel[] = [];
   pendentes: string[] = [];
   depositosGuardados: DepositoDto[] = [DEPOSITO_PD];
-  rotasExistentes: { data: string; deposito_id: number }[] = [];
+  rotasExistentes: { data: string; deposito_id: number; estado: RotaEstado }[] =
+    [];
   respostaOrs: RespostaOtimizacao | null = null;
   pedidosOrs: PedidoOtimizacao[] = [];
   gravadas: RotaCreateDto[] = [];
@@ -46,11 +47,11 @@ class ClienteEmMemoria implements ClienteRotas {
   depositos() {
     return Promise.resolve(this.depositosGuardados);
   }
-  existeRota(data: string, depositoId: number) {
+  estadoRota(data: string, depositoId: number) {
     return Promise.resolve(
-      this.rotasExistentes.some(
+      this.rotasExistentes.find(
         (r) => r.data === data && r.deposito_id === depositoId,
-      ),
+      )?.estado ?? null,
     );
   }
   otimizar(pedido: PedidoOtimizacao) {
@@ -334,7 +335,9 @@ describe('GeracaoRotas', () => {
   describe('scheduled run', () => {
     beforeEach(() => {
       cliente.elegiveis = [contentor('Dumpster_01', [37.739612, -25.668739])];
-      cliente.rotasExistentes = [{ data: '2026-12-08', deposito_id: 1 }];
+      cliente.rotasExistentes = [
+        { data: '2026-12-08', deposito_id: 1, estado: RotaEstado.GERADA },
+      ];
     });
 
     it('skips a day that already has a route, without calling ORS', async () => {
@@ -346,11 +349,27 @@ describe('GeracaoRotas', () => {
       expect(cliente.gravadas).toEqual([]);
     });
 
-    it('a manual request still goes ahead (the save decides replace or 409)', async () => {
+    it('a manual request still replaces a GERADA route', async () => {
       await geracao.gerar({ origem: 'manual' });
 
       expect(cliente.gravadas).toHaveLength(1);
     });
+
+    it.each([RotaEstado.APROVADA, RotaEstado.EM_CURSO, RotaEstado.CONCLUIDA])(
+      'a manual request gets 409 when the day route is %s, even if its bins are now pending',
+      async (estado) => {
+        cliente.rotasExistentes = [
+          { data: '2026-12-08', deposito_id: 1, estado },
+        ];
+        cliente.pendentes = ['Dumpster_01'];
+
+        await expect(
+          geracao.gerar({ origem: 'manual' }),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(cliente.pedidosOrs).toEqual([]);
+        expect(publicador.eventos).toEqual([]);
+      },
+    );
   });
 
   it('passes a 409 from the save through and announces nothing', async () => {
