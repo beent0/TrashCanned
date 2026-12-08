@@ -4061,6 +4061,10 @@ components:
         deposito_id:
           type: integer
           example: 1
+        substituir:
+          type: boolean
+          default: true
+          description: false = só criar (409 se o dia já tiver rota); usado pelo temporizador das 06:00
         otimizada:
           type: boolean
           example: true
