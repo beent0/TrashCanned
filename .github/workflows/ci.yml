@@ -275,10 +275,10 @@ jobs:
           push: false
           tags: ghcr.io/beent0/trashcanned-migrate:ci-smoke
           cache-from: type=gha,scope=migrate
-      - name: Pull infrastructure images
-        run: |
-          docker pull postgres:16-alpine
-          docker pull eclipse-mosquitto:2
+      # The runner's AppArmor ships a `mosquitto` profile bound to /usr/sbin/mosquitto that only reads /etc/mosquitto.
+      # kind pods run without a profile of their own, so the broker picks it up and cannot open /mosquitto/config.
+      - name: Unload the host AppArmor profile for mosquitto
+        run: sudo apparmor_parser -R /etc/apparmor.d/mosquitto
       - uses: helm/kind-action@v1
         with:
           cluster_name: trashcanned
@@ -289,8 +289,6 @@ jobs:
             ghcr.io/beent0/trashcanned-monitorizacao:ci-smoke \
             ghcr.io/beent0/trashcanned-experience:ci-smoke \
             ghcr.io/beent0/trashcanned-migrate:ci-smoke \
-            postgres:16-alpine \
-            eclipse-mosquitto:2 \
             --name trashcanned
       - name: Deploy and smoke-test stack
         run: sh main/deploy/kind-smoke.sh
