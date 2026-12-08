@@ -1,7 +1,6 @@
-# In-cluster only: 1883 for services, 8883 (TLS) for sensors.
-# shortcut: no NetworkPolicy on 1883 yet (decisions §1 requires one); KAN-79 adds it and exposes 8883 with its own
-# Service (NodePort locally, LoadBalancer on the homelab).
-# From a laptop: kubectl -n trashcanned port-forward svc/mosquitto 1883 8883
+# In-cluster headless Service: 1883 for backend services, 8883 (TLS) for sensors.
+# mosquitto-mqtts exposes 8883 outside the cluster (LoadBalancer in base/homelab, NodePort 30883 in local k3d).
+# mosquitto-ingress NetworkPolicy restricts 1883 to core, monitorizacao, experience, and mosquitto-init (KAN-79).
 apiVersion: v1
 kind: Service
 metadata:
@@ -15,6 +14,47 @@ spec:
       port: 1883
     - name: mqtts
       port: 8883
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mosquitto-mqtts
+spec:
+  type: LoadBalancer
+  selector:
+    app: mosquitto
+  ports:
+    - name: mqtts
+      port: 8883
+      targetPort: mqtts
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mosquitto-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: mosquitto
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8883
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values:
+                  - core
+                  - monitorizacao
+                  - experience
+                  - mosquitto-init
+      ports:
+        - protocol: TCP
+          port: 1883
 ---
 apiVersion: apps/v1
 kind: StatefulSet
