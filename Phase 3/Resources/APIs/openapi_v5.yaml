@@ -24,7 +24,7 @@ info:
     | rota.gerada | eventos/rota/gerada | Rotas | WebSocket gateway |
     | rota.atualizada | eventos/rota/atualizada | Rotas | WebSocket gateway |
 
-    O WebSocket gateway (Socket.IO em /ws, só transporte websocket, JWT em auth.token no handshake) subscreve eventos/nivel/atualizado, eventos/alerta/#, eventos/rota/# e eventos/recolha/registada sem $share e com sessão limpa, para que cada réplica receba todos os eventos e os entregue aos seus clientes. Reenvia cada evento ao browser com o mesmo nome (ex.: alerta.criado) e o mesmo payload: nivel.atualizado e alerta.* para SUPERVISOR, OPERADOR e TECNICO; rota.* e recolha.registada para SUPERVISOR e só para o OPERADOR indicado em operador_id. ADMIN não recebe eventos em tempo real. Mensagens inválidas que o gateway recebe são registadas e descartadas.
+    O WebSocket gateway (Socket.IO em /ws, só transporte websocket, JWT em auth.token no handshake) subscreve eventos/nivel/atualizado, eventos/alerta/#, eventos/rota/# e eventos/recolha/registada sem $share e com sessão limpa, para que cada réplica receba todos os eventos e os entregue aos seus clientes. Reenvia cada evento ao browser com o mesmo nome (ex.: alerta.criado) e o mesmo payload: nivel.atualizado e alerta.* para SUPERVISOR, OPERADOR e TECNICO; rota.* e recolha.registada para SUPERVISOR e só para o OPERADOR indicado em operador_id (operador_id null, rota ainda sem operador: só SUPERVISOR). ADMIN não recebe eventos em tempo real. Mensagens inválidas que o gateway recebe são registadas e descartadas. Payload de rota.gerada: {rota_id, data, deposito_id, otimizada, n_paragens, distancia_estimada_km, operador_id}, publicado depois do COMMIT.
 
     Na Monitorização, as leituras inválidas são confirmadas (PUBACK), registadas e publicadas em erros/leituras (substitui a DLQ). A integração com a Câmara Municipal (tag Parceiro) está PINNED.
   contact:
@@ -762,6 +762,8 @@ paths:
       tags:
       - System - Rotas, paragens e depósitos
       summary: Inserir rota com paragens (estado GERADA, uma transação)
+      description: 'Uma rota por data e depósito: substitui a rota do dia se ainda estiver GERADA, 409 se já estiver APROVADA, EM_CURSO ou CONCLUIDA.
+        Contentores com paragem por recolher numa rota APROVADA ou EM_CURSO são retirados; 422 se não sobrar nenhum.'
       security:
       - serviceAuth: []
       requestBody:
@@ -779,6 +781,31 @@ paths:
                 $ref: '#/components/schemas/Rota'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /system/rotas/contentores-pendentes:
+    get:
+      tags:
+      - System - Rotas, paragens e depósitos
+      summary: Contentores com paragem por recolher numa rota APROVADA ou EM_CURSO
+      description: Usado pela geração de rotas para não enviar dois camiões ao mesmo contentor.
+      security:
+      - serviceAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                example:
+                - Dumpster_01
         '401':
           $ref: '#/components/responses/Unauthorized'
   /system/rotas/{rotaId}:
@@ -1744,8 +1771,10 @@ paths:
       tags:
       - Process - Rotas
       summary: Gerar rota (cron 06:00 ou pedido do supervisor)
-      description: 'Contentores elegíveis vêm de /process/monitorizacao/contentores. Se o ORS falhar, rota por vizinho mais próximo (otimizada
-        = false). 422 se nenhum contentor for elegível. Publica no Mosquitto (MQTT): rota.gerada.'
+      description: 'Contentores elegíveis vêm de /process/monitorizacao/contentores, sem os que têm paragem por recolher numa rota APROVADA
+        ou EM_CURSO. Sem data: hoje nos Açores; sem deposito_id: o depósito de menor id. Se o ORS falhar, rota por vizinho mais próximo (otimizada
+        = false). Substitui a rota do dia se ainda estiver GERADA; 409 se já estiver aprovada ou em curso. 422 se nenhum contentor for elegível
+        ou o depósito não existir. Publica no Mosquitto (MQTT): rota.gerada.'
       x-eventos-publicados:
       - rota.gerada
       security:
@@ -1767,6 +1796,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /process/rotas:
@@ -2816,6 +2847,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /exp/rotas/{rotaId}:
@@ -4282,6 +4315,13 @@ components:
                 example:
                 - 37.8396
                 - -25.7942
+              prioridade:
+                type: integer
+                minimum: 0
+                maximum: 100
+                default: 0
+                description: Prioridade VROOM (100 para contentores CRITICO, 0 para AVISO)
+                example: 100
             required:
             - contentor_id
             - localizacao

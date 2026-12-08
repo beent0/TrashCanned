@@ -122,6 +122,10 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
     const { corpo } = lido;
     if (paraPerfis) return { salas: SALAS_PERFIS_OPERACIONAIS, corpo };
     const operadorId = corpo.operador_id;
+    // A route not assigned yet (just generated, KAN-28) goes to supervisors only.
+    if (operadorId === null) {
+      return { salas: [salaPerfil(Role.SUPERVISOR)], corpo };
+    }
     if (typeof operadorId !== 'number' || !Number.isInteger(operadorId)) {
       return { erro: 'operador_id em falta ou inválido' };
     }

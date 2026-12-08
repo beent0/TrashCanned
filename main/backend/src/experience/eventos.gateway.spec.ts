@@ -197,6 +197,31 @@ describe('EventosGateway', () => {
     },
   );
 
+  it('entrega uma rota ainda sem operador (operador_id null) só ao SUPERVISOR', async () => {
+    const gerada = {
+      rota_id: 42,
+      data: '2026-12-08',
+      deposito_id: 1,
+      otimizada: false,
+      n_paragens: 3,
+      distancia_estimada_km: 6.67,
+      operador_id: null,
+    };
+    const supervisor = await ligar(4, Role.SUPERVISOR);
+    const operador = await ligar(12, Role.OPERADOR);
+    const tecnico = await ligar(20, Role.TECNICO);
+    const admin = await ligar(1, Role.ADMIN);
+
+    const recebido = proximo(supervisor, 'rota.gerada');
+    entregar('eventos/rota/gerada', gerada);
+
+    expect(await recebido).toEqual(gerada);
+    await margem();
+    expect(operador.recebidos).toEqual([]);
+    expect(tecnico.recebidos).toEqual([]);
+    expect(admin.recebidos).toEqual([]);
+  });
+
   it.each([
     [
       'eventos/nivel/atualizado',
@@ -211,7 +236,7 @@ describe('EventosGateway', () => {
     ],
     [
       'eventos/rota/atualizada',
-      JSON.stringify({ ...rota, operador_id: null }),
+      JSON.stringify({ ...rota, operador_id: 1.5 }),
       'operador_id em falta ou inválido',
     ],
     [
