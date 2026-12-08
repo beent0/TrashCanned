@@ -27,6 +27,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 18. [[18 Nível dos contentores na API|Nível dos contentores na API]] — *KAN-84 · 2026-12-07*
 20. [[20 Sessão MQTT da Monitorização apagada no encerramento|Sessão MQTT da Monitorização apagada no encerramento]] — *KAN-83 · 2026-12-07*
 21. [[20 WebSocket gateway e eventos em tempo real no dashboard|WebSocket gateway e eventos em tempo real no dashboard]] — *KAN-46 · 2026-12-07*
+23. [[23 Sincronização da cópia dos contentores|Sincronização da cópia dos contentores]] — *KAN-81 · 2026-12-08*
 
 ## Temas
 
