@@ -119,7 +119,8 @@ export class GeracaoRotas {
       return this.semRota('sem_contentores', pedido, data);
     }
 
-    const otimizada = await this.cliente.otimizar({
+    // null when ORS is unavailable: the route falls back to nearest neighbour.
+    const resultadoOrs = await this.cliente.otimizar({
       ponto_partida: deposito.localizacao,
       contentores: contentores.map((c) => ({
         contentor_id: c.id,
@@ -133,12 +134,12 @@ export class GeracaoRotas {
         data,
         deposito_id: deposito.id,
         substituir: pedido.origem === 'manual',
-        ...(otimizada
+        ...(resultadoOrs
           ? {
               otimizada: true,
-              distancia_estimada_km: otimizada.distancia_total_km,
-              duracao_estimada_min: otimizada.duracao_total_min,
-              paragens: otimizada.sequencia_paragens,
+              distancia_estimada_km: resultadoOrs.distancia_total_km,
+              duracao_estimada_min: resultadoOrs.duracao_total_min,
+              paragens: resultadoOrs.sequencia_paragens,
             }
           : vizinhoMaisProximo(deposito.localizacao, contentores)),
       });
