@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { HealthController } from '../health.controller';
+import { AlertasController } from './alertas.controller';
 import { ExperienceAuthController } from './auth.controller';
 import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
@@ -26,6 +27,7 @@ import { EventosMqttService } from './eventos-mqtt.service';
   ],
   controllers: [
     HealthController,
+    AlertasController,
     ContentoresController,
     ExperienceSensoresController,
     ExperienceAuthController,
