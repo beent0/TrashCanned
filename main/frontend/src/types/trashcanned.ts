@@ -32,7 +32,7 @@ export interface ParagemRota {
   zona: string;
   latitude: number;
   longitude: number;
-  nivel_na_geracao: number;
+  nivel_na_geracao: number | null;
   recolhido: boolean;
 }
 
@@ -42,6 +42,7 @@ export interface Rota {
   estado: EstadoRota;
   otimizada: boolean; // true = ORS/VROOM, false = fallback por distância (KAN-28)
   distancia_estimada_km: number;
+  duracao_estimada_min?: number | null;
   operador_id: string;
   operador_nome: string;
   deposito: { latitude: number; longitude: number };
