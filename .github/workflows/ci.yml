@@ -275,6 +275,10 @@ jobs:
           push: false
           tags: ghcr.io/beent0/trashcanned-migrate:ci-smoke
           cache-from: type=gha,scope=migrate
+      # The runner's AppArmor ships a `mosquitto` profile bound to /usr/sbin/mosquitto that only reads /etc/mosquitto.
+      # kind pods run without a profile of their own, so the broker picks it up and cannot open /mosquitto/config.
+      - name: Unload the host AppArmor profile for mosquitto
+        run: sudo apparmor_parser -R /etc/apparmor.d/mosquitto
       - uses: helm/kind-action@v1
         with:
           cluster_name: trashcanned
