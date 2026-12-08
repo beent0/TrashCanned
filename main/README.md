@@ -100,13 +100,14 @@ Testes: `npm test` e `npm run test:e2e` em `backend/`; `npm run lint` em cada pa
 
 ### Testes com Postgres
 
-`npm run test:db` em `backend/` corre os `*.db-spec.ts` contra um Postgres real (locks e SQL dos repositórios). O CI corre-os no job `backend-db`. Os testes apagam as tabelas, por isso só aceitam uma base de dados cujo nome acabe em `_test`; use um contentor descartável, não o Postgres do docker-compose:
+`npm run test:db` em `backend/` corre os `*.db-spec.ts` contra um Postgres real (locks e SQL dos repositórios). O CI corre-os no job `backend-db`. Os testes apagam as tabelas, por isso só aceitam uma base de dados cujo nome acabe em `_test`. Localmente, crie-a no Postgres do docker-compose, ao lado da base de dados de desenvolvimento:
 
 ```bash
-docker run --rm -d --name trashcanned-pg-test -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=trashcanned_test -p 55432:5432 postgres:16-alpine
-export DATABASE_URL=postgresql://test:test@localhost:55432/trashcanned_test
+docker compose up -d postgres
+docker compose exec postgres createdb -U trashcanned trashcanned_test   # só da primeira vez
+cd backend
+export DATABASE_URL=postgresql://trashcanned:trashcanned@localhost:5432/trashcanned_test
 npx prisma migrate deploy && npm run test:db
-docker stop trashcanned-pg-test
 ```
 
 ## Regras de trabalho
