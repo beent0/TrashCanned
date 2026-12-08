@@ -6,6 +6,7 @@
     "dist",
     "prisma",
     "prisma.config.ts",
-    "**/*spec.ts"
+    "**/*spec.ts",
+    "src/prisma/db-test.ts"
   ]
 }
