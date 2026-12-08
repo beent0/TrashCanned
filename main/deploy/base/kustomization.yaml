@@ -9,6 +9,7 @@ resources:
   - postgres.yaml
   - mosquitto.yaml
   - mosquitto-init.yaml
+  - migrate.yaml
   - core.yaml
   - monitorizacao.yaml
   - experience.yaml
