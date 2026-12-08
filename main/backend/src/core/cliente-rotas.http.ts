@@ -18,6 +18,9 @@ interface ContentorMonitorizacao {
   nivel_estado: 'NORMAL' | 'AVISO' | 'CRITICO' | null;
 }
 
+// The ORS call inside the adapter has its own 10 s limit; keep this above it.
+const TIMEOUT_MS = 15_000;
+
 const urlSystem = () =>
   process.env.SYSTEM_URL ??
   process.env.CORE_URL ??
@@ -115,6 +118,8 @@ export class ClienteRotasHttp implements ClienteRotas {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${getInternalServiceToken()}`,
         },
+        // A stuck service must not hang a manual request or hold the job's lock.
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
       throw new BadGatewayException(`Serviço indisponível: ${caminho}`);
