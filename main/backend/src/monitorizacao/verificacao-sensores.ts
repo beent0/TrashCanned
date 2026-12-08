@@ -62,12 +62,20 @@ export function decidirSemComunicacao(
   const limite = agora.getTime() - janelaMin * 60_000;
   const novos: NovoAlertaSensor[] = [];
   for (const s of sensores) {
-    const referencia = s.ultimaComunicacao ?? s.sensorAssociadoEm;
+    // ultima_comunicacao belongs to the container row: after a sensor swap it is the previous sensor's,
+    // so the window counts from whichever is later, the last reading or the current sensor's attach time.
+    const desdeAssociacao =
+      s.sensorAssociadoEm !== null &&
+      (s.ultimaComunicacao === null ||
+        s.sensorAssociadoEm > s.ultimaComunicacao);
+    const referencia = desdeAssociacao
+      ? s.sensorAssociadoEm
+      : s.ultimaComunicacao;
     if (!s.sensorId || !referencia || s.alertaAberto) continue;
     if (referencia.getTime() >= limite) continue;
-    const desde = s.ultimaComunicacao
-      ? horaAcores(referencia)
-      : `que foi associado em ${horaAcores(referencia)}`;
+    const desde = desdeAssociacao
+      ? `que foi associado em ${horaAcores(referencia)}`
+      : horaAcores(referencia);
     novos.push({
       contentorId: s.contentorId,
       sensorId: s.sensorId,

@@ -151,6 +151,32 @@ describe('VerificacaoSensores.verificarSensores', () => {
     });
   });
 
+  describe('sensor trocado depois da última leitura do contentor', () => {
+    it('conta a janela a partir da nova associação, não da leitura do sensor anterior', async () => {
+      repo.copias = [
+        copia({
+          ultimaComunicacao: minutosAntes(300),
+          sensorAssociadoEm: minutosAntes(5),
+        }),
+      ];
+      await verificacao.verificarSensores(AGORA);
+      expect(repo.alertas).toEqual([]);
+    });
+
+    it('calado além da janela, di-lo desde a associação', async () => {
+      repo.copias = [
+        copia({
+          ultimaComunicacao: minutosAntes(300),
+          sensorAssociadoEm: minutosAntes(20),
+        }),
+      ];
+      await verificacao.verificarSensores(AGORA);
+      expect(descricoes()).toEqual([
+        'Sensor SNS-SIM-001 (Dumpster_01) sem leituras desde que foi associado em 07-12-2026 21:10 (Açores) (janela de 15 min).',
+      ]);
+    });
+  });
+
   describe('um só alerta aberto por contentor', () => {
     const existente = (estado: AlertaEstado): Alerta => ({
       id: 1,
@@ -192,7 +218,12 @@ describe('VerificacaoSensores.verificarSensores', () => {
 
   it('no verão a hora dos Açores é UTC+0', async () => {
     const agoraVerao = new Date('2026-07-15T14:30:00Z');
-    repo.copias = [copia({ ultimaComunicacao: minutosAntes(20, agoraVerao) })];
+    repo.copias = [
+      copia({
+        sensorAssociadoEm: new Date('2026-07-01T09:00:00Z'),
+        ultimaComunicacao: minutosAntes(20, agoraVerao),
+      }),
+    ];
     await verificacao.verificarSensores(agoraVerao);
     expect(descricoes()).toEqual([
       'Sensor SNS-SIM-001 (Dumpster_01) sem leituras desde 15-07-2026 14:10 (Açores) (janela de 15 min).',
