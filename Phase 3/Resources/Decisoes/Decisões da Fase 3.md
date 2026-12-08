@@ -36,6 +36,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 
 
 26. [[26 Validacao Kustomize e smoke test kind no CI|Validação de manifestos Kustomize e smoke test em kind no CI]] — *KAN-76 · 2026-12-08*
+28. [[28 Imagens publicas puxadas pelo kind no smoke test|Imagens públicas puxadas pelo próprio kind no smoke test]] — *KAN-89 · 2026-12-08*
 
 25. [[25 Hardening Kubernetes TLS Ingress 8883 e NetworkPolicy|Hardening Kubernetes: TLS no Ingress, Service 8883 e NetworkPolicy na 1883]] — *KAN-79 · 2026-12-08*
 
