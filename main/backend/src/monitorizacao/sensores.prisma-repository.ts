@@ -7,8 +7,10 @@ import {
   SensoresRepository,
 } from './verificacao-sensores';
 
-// Fixed key for the silent-sensor check's advisory lock; other scheduled jobs need their own.
-const CHAVE_LOCK_SENSORES = 5_800_001;
+// Two-key advisory lock (class, id): Postgres keeps two-int keys apart from the single-bigint ones,
+// such as KAN-81's per-sensor hashtext(sensor_id) locks. Each scheduled job takes its own id in this class.
+const CLASSE_LOCK_AGENDADAS = 58;
+const ID_LOCK_SENSORES = 1;
 
 interface LinhaCopia {
   contentor_id: string;
@@ -30,7 +32,7 @@ export class SensoresPrismaRepository extends SensoresRepository {
     return this.prisma.$transaction(async (tx) => {
       // Transaction-scoped: released at COMMIT or ROLLBACK, so a pooled connection can never keep it.
       const [{ obtido }] = await tx.$queryRaw<{ obtido: boolean }[]>`
-        SELECT pg_try_advisory_xact_lock(${CHAVE_LOCK_SENSORES}::bigint) AS obtido`;
+        SELECT pg_try_advisory_xact_lock(${CLASSE_LOCK_AGENDADAS}::int, ${ID_LOCK_SENSORES}::int) AS obtido`;
       if (!obtido) return { bloqueado: true };
 
       // Rows a reading is updating right now are skipped (that sensor is talking); a reading that arrives
