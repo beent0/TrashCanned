@@ -1,5 +1,6 @@
 import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
+import { rotaNaoSubstituivel } from './gravacao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { Coordenadas, dataAcores, distanciaKm } from './rotas-util';
 import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
@@ -106,9 +107,7 @@ export class GeracaoRotas {
       return this.semRota('rota_existente', pedido, data);
     }
     if (estado && estado !== RotaEstado.GERADA) {
-      throw new ConflictException(
-        `A rota de ${data} já está ${estado} e não pode ser substituída.`,
-      );
+      throw rotaNaoSubstituivel(data, estado);
     }
 
     const [elegiveis, pendentes] = await Promise.all([

@@ -9,6 +9,7 @@ import { getInternalServiceToken } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClienteRotas, ContentorElegivel } from './geracao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
+import { diaUtc } from './rotas-util';
 import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
 
 interface ContentorMonitorizacao {
@@ -71,7 +72,7 @@ export class ClienteRotasHttp implements ClienteRotas {
   ): Promise<RotaEstado | null> {
     const rota = await this.prisma.rota.findUnique({
       where: {
-        data_depositoId: { data: new Date(`${data}T00:00:00Z`), depositoId },
+        data_depositoId: { data: diaUtc(data), depositoId },
       },
       select: { estado: true },
     });

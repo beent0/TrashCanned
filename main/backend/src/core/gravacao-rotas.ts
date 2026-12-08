@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 
 export interface SituacaoDia {
@@ -32,4 +33,13 @@ export function decidirGravacao({
   return existente
     ? { acao: 'substituir', rotaId: existente.id, paragens: restantes }
     : { acao: 'criar', paragens: restantes };
+}
+
+export function rotaNaoSubstituivel(
+  data: string,
+  estado: RotaEstado,
+): ConflictException {
+  return new ConflictException(
+    `A rota de ${data} já está ${estado} e não pode ser substituída.`,
+  );
 }

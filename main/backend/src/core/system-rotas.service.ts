@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { Prisma, RotaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { decidirGravacao } from './gravacao-rotas';
-import { eDataValida } from './rotas-util';
+import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
+import { diaUtc, eDataValida } from './rotas-util';
 import { RotaCreateDto, RotaDto } from './rotas.types';
 
 const ESTADOS_ATIVOS = [RotaEstado.APROVADA, RotaEstado.EM_CURSO];
@@ -80,7 +80,7 @@ export class SystemRotasService {
   // Saves a GERADA route with its stops in one transaction (UC19).
   async gravar(body: Partial<RotaCreateDto>): Promise<RotaDto> {
     const pedido = validar(body);
-    const data = new Date(`${pedido.data}T00:00:00Z`);
+    const data = diaUtc(pedido.data);
     const ordenadas = [...pedido.paragens]
       .sort((a, b) => a.ordem - b.ordem)
       .map((p) => p.contentor_id);
@@ -101,9 +101,7 @@ export class SystemRotasService {
         });
 
         if (decisao.acao === 'conflito') {
-          throw new ConflictException(
-            `A rota de ${pedido.data} já está ${decisao.estado} e não pode ser substituída.`,
-          );
+          throw rotaNaoSubstituivel(pedido.data, decisao.estado);
         }
         if (decisao.acao === 'sem_contentores') {
           throw new UnprocessableEntityException(

@@ -34,8 +34,13 @@ export function eDataValida(data: unknown): data is string {
   if (typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data)) {
     return false;
   }
-  const dia = new Date(`${data}T00:00:00Z`);
+  const dia = diaUtc(data);
   return (
     !Number.isNaN(dia.getTime()) && dia.toISOString().slice(0, 10) === data
   );
+}
+
+// The route's day as the Date Prisma stores in a @db.Date column.
+export function diaUtc(data: string): Date {
+  return new Date(`${data}T00:00:00Z`);
 }
