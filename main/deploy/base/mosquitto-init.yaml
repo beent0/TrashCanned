@@ -49,11 +49,13 @@ spec:
                 secretKeyRef:
                   name: trashcanned-mqtt
                   key: sensor
+                  optional: true # only read when DYNSEC_DEV_SEED is on
             - name: MQTT_OBSERVER_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: trashcanned-mqtt
                   key: sim-observador
+                  optional: true # only read when DYNSEC_DEV_SEED is on
           volumeMounts:
             - name: init
               mountPath: /init

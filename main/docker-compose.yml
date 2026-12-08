@@ -29,7 +29,7 @@ services:
       MOSQUITTO_DYNSEC_PASSWORD: ${MQTT_ADMIN_PASSWORD:-trashcanned-dev-admin}
     volumes:
       - ./deploy/base/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./deploy/base/tls:/mosquitto/certs:ro
+      - ./deploy/overlays/local/tls:/mosquitto/certs:ro
       - mosquitto-data:/mosquitto/data
 
   # One-shot: creates the dynamic-security roles and clients, then exits. Idempotent, runs on every up.
@@ -128,7 +128,7 @@ services:
       SIM_ADMIN_PASSWORD: ${SIM_ADMIN_PASSWORD:-}
     ports: ["${SIM_HTTP_PORT:-8090}:8090"]
     volumes:
-      - ./deploy/base/tls/ca.crt:/certs/ca.crt:ro
+      - ./deploy/overlays/local/tls/ca.crt:/certs/ca.crt:ro
     depends_on:
       mosquitto-init: { condition: service_completed_successfully }
 

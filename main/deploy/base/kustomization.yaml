@@ -1,4 +1,6 @@
 # Base for every cluster: kubectl apply -k deploy/base  (overlays: KAN-75)
+# The base has no Secrets: each overlay provides trashcanned-db, trashcanned-mqtt, trashcanned-auth,
+# mosquitto-tls and trashcanned-ingress-tls (and optionally trashcanned-ors).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: trashcanned
@@ -23,17 +25,3 @@ configMapGenerator:
   - name: mosquitto-init
     files:
       - mosquitto-init.sh
-
-secretGenerator:
-  # shortcut: dev-only TLS material committed in tls/; the homelab overlay replaces this Secret.
-  - name: mosquitto-tls
-    files:
-      - tls/ca.crt
-      - tls/server.crt
-      - tls/server.key
-  # shortcut: dev-only Ingress TLS certificate committed in tls/; the homelab overlay replaces this Secret (or uses cert-manager).
-  - name: trashcanned-ingress-tls
-    type: kubernetes.io/tls
-    files:
-      - tls.crt=tls/ingress.crt
-      - tls.key=tls/ingress.key

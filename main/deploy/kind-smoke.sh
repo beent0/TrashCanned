@@ -77,7 +77,7 @@ done
 before=$(kubectl -n "$NS" exec statefulset/postgres -- psql -U trashcanned -d trashcanned -tAc "SELECT COUNT(*) FROM monitorizacao.leituras;" | tr -d '[:space:]')
 
 MQTT_URL="mqtts://localhost:18883" \
-MQTT_CA="$DIR/base/tls/ca.crt" \
+MQTT_CA="$DIR/overlays/local/tls/ca.crt" \
 SENSORS=3 \
 SENSOR_PASSWORD="trashcanned-dev-sensor" \
 OBSERVER_USERNAME="sim-observador" \

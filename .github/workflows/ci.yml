@@ -99,7 +99,7 @@ jobs:
     env:
       BROKER_URL: mqtt://localhost:1883
       BROKER_TLS_URL: mqtts://localhost:8883
-      BROKER_CA: ../deploy/base/tls/ca.crt
+      BROKER_CA: ../deploy/overlays/local/tls/ca.crt
       MQTT_SVC_CORE_PASSWORD: trashcanned-dev-core
       MQTT_SVC_MONITORIZACAO_PASSWORD: trashcanned-dev-monitorizacao
       MQTT_SVC_EXPERIENCE_PASSWORD: trashcanned-dev-experience
@@ -109,7 +109,7 @@ jobs:
       NFR34_SENSOR: SNS-SIM-001
       NFR34_PASSWORD: trashcanned-dev-sensor
       NFR34_OUTRO: SNS-SIM-002
-      NFR34_CA: ../deploy/base/tls/ca.crt
+      NFR34_CA: ../deploy/overlays/local/tls/ca.crt
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
