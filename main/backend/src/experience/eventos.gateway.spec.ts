@@ -116,29 +116,84 @@ describe('EventosGateway', () => {
     resolvido_por_id: null,
   };
 
+  const alertaSensor = {
+    ...alerta,
+    id: 8,
+    tipo: 'SENSOR_SEM_COMUNICACAO',
+    descricao:
+      'Sensor SNS-SIM-001 (CNT-MIR-004) sem leituras desde 07-12-2026 08:40 (Açores) (janela de 15 min).',
+    sensor_id: 'SNS-SIM-001',
+  };
+
+  // Who receives what, by role; ADMIN never receives live events.
+  async function ligarPerfis() {
+    return {
+      supervisor: await ligar(4, Role.SUPERVISOR),
+      operador: await ligar(12, Role.OPERADOR),
+      tecnico: await ligar(20, Role.TECNICO),
+      admin: await ligar(1, Role.ADMIN),
+    };
+  }
+
+  it('entrega nivel.atualizado a SUPERVISOR, OPERADOR e TECNICO, e nada a ADMIN', async () => {
+    const { supervisor, operador, tecnico, admin } = await ligarPerfis();
+
+    const recebidos = [supervisor, operador, tecnico].map((l) =>
+      proximo(l, 'nivel.atualizado'),
+    );
+    entregar('eventos/nivel/atualizado', nivel);
+
+    expect(await Promise.all(recebidos)).toEqual([nivel, nivel, nivel]);
+    await margem();
+    expect(admin.recebidos).toEqual([]);
+  });
+
   it.each([
-    ['eventos/nivel/atualizado', 'nivel.atualizado', nivel],
     ['eventos/alerta/criado', 'alerta.criado', alerta],
+    [
+      'eventos/alerta/criado',
+      'alerta.criado',
+      { ...alerta, tipo: 'CONTENTOR_QUASE_CHEIO' },
+    ],
     [
       'eventos/alerta/atualizado',
       'alerta.atualizado',
       { ...alerta, estado: 'RESOLVIDO' },
     ],
   ])(
-    'entrega %s a SUPERVISOR, OPERADOR e TECNICO, e nada a ADMIN',
+    'entrega %s de enchimento só a SUPERVISOR e OPERADOR',
     async (topico, evento, payload) => {
-      const supervisor = await ligar(4, Role.SUPERVISOR);
-      const operador = await ligar(12, Role.OPERADOR);
-      const tecnico = await ligar(20, Role.TECNICO);
-      const admin = await ligar(1, Role.ADMIN);
+      const { supervisor, operador, tecnico, admin } = await ligarPerfis();
 
-      const recebidos = [supervisor, operador, tecnico].map((l) =>
-        proximo(l, evento),
-      );
+      const recebidos = [supervisor, operador].map((l) => proximo(l, evento));
       entregar(topico, payload);
 
-      expect(await Promise.all(recebidos)).toEqual([payload, payload, payload]);
+      expect(await Promise.all(recebidos)).toEqual([payload, payload]);
       await margem();
+      expect(tecnico.recebidos).toEqual([]);
+      expect(admin.recebidos).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['eventos/alerta/criado', 'alerta.criado', alertaSensor],
+    [
+      'eventos/alerta/atualizado',
+      'alerta.atualizado',
+      { ...alertaSensor, estado: 'RESOLVIDO' },
+    ],
+  ])(
+    'entrega %s de SENSOR_SEM_COMUNICACAO só ao TECNICO',
+    async (topico, evento, payload) => {
+      const { supervisor, operador, tecnico, admin } = await ligarPerfis();
+
+      const recebido = proximo(tecnico, evento);
+      entregar(topico, payload);
+
+      expect(await recebido).toEqual(payload);
+      await margem();
+      expect(supervisor.recebidos).toEqual([]);
+      expect(operador.recebidos).toEqual([]);
       expect(admin.recebidos).toEqual([]);
     },
   );
@@ -227,6 +282,16 @@ describe('EventosGateway', () => {
       'Payload não é JSON válido',
     ],
     ['eventos/alerta/criado', '[1, 2]', 'Payload não é um objeto JSON'],
+    [
+      'eventos/alerta/criado',
+      JSON.stringify({ ...alerta, tipo: undefined }),
+      'tipo de alerta em falta ou desconhecido',
+    ],
+    [
+      'eventos/alerta/atualizado',
+      JSON.stringify({ ...alerta, tipo: 'SENSOR_AVARIADO' }),
+      'tipo de alerta em falta ou desconhecido',
+    ],
     [
       'eventos/rota/gerada',
       JSON.stringify({ ...rota, operador_id: undefined }),

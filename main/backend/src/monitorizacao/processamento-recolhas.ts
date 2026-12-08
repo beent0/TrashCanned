@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   Alerta,
-  alertaParaEvento,
+  publicarAlertas,
   DecisaoRecolha,
   decidirRecolha,
   EstadoRecolha,
@@ -51,12 +51,11 @@ export class ProcessamentoRecolhas {
     );
     if (registo.desconhecido)
       return this.rejeitar(topico, 'Contentor desconhecido');
-    for (const alerta of registo.alertasFechados) {
-      await this.publicador.publicar(
-        TOPICO_ALERTA_ATUALIZADO,
-        alertaParaEvento(alerta),
-      );
-    }
+    await publicarAlertas(
+      this.publicador,
+      TOPICO_ALERTA_ATUALIZADO,
+      registo.alertasFechados,
+    );
     return {
       tipo: 'registada',
       alertasFechados: registo.alertasFechados.length,

@@ -91,6 +91,7 @@ describe('LeiturasPrismaRepository (Postgres)', () => {
       duplicada: false,
       nivelMudou: false,
       alertasCriados: [],
+      alertasFechados: [],
     });
     const copia = await prisma.copiaContentor.findUniqueOrThrow({
       where: { contentorId: 'CTN-1' },

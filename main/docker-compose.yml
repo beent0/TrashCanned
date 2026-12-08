@@ -87,6 +87,8 @@ services:
       MQTT_USERNAME: svc-monitorizacao
       MQTT_PASSWORD: ${MQTT_SVC_MONITORIZACAO_PASSWORD:-trashcanned-dev-monitorizacao}
       DATABASE_URL: postgresql://monitorizacao_svc:${MONITORIZACAO_DB_PASSWORD:-monitorizacao_svc}@postgres:5432/${POSTGRES_DB:-trashcanned}
+      # Minutes without readings before a sensor is flagged; 2 here so the simulator's silent mode shows it quickly (real default 15).
+      SEM_COMUNICACAO_MIN: ${SEM_COMUNICACAO_MIN:-2}
     depends_on:
       migrate: { condition: service_completed_successfully }
       mosquitto-init: { condition: service_completed_successfully }

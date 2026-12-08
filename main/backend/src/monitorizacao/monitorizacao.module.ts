@@ -1,6 +1,7 @@
 import { AlertasController } from './alertas.controller';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from '../auth/auth.module';
 import { ServiceAuthGuard } from '../auth/service-auth.guard';
 import { HealthController } from '../health.controller';
@@ -21,10 +22,20 @@ import {
   ContentoresRepository,
   SincronizacaoContentores,
 } from './sincronizacao-contentores';
+import { SensoresPrismaRepository } from './sensores.prisma-repository';
+import {
+  lerJanelaSemComunicacao,
+  TemporizadorSensores,
+} from './temporizador-sensores';
+import {
+  JANELA_SEM_COMUNICACAO,
+  SensoresRepository,
+  VerificacaoSensores,
+} from './verificacao-sensores';
 
 // Monitorização e Alertas: leituras MQTT, limiares, alertas, sensores sem comunicação.
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot()],
   controllers: [
     HealthController,
     LeiturasController,
@@ -41,6 +52,14 @@ import {
     { provide: RecolhasRepository, useClass: RecolhasPrismaRepository },
     SincronizacaoContentores,
     { provide: ContentoresRepository, useClass: ContentoresPrismaRepository },
+    {
+      provide: JANELA_SEM_COMUNICACAO,
+      useFactory: () =>
+        lerJanelaSemComunicacao(process.env.SEM_COMUNICACAO_MIN),
+    },
+    VerificacaoSensores,
+    { provide: SensoresRepository, useClass: SensoresPrismaRepository },
+    TemporizadorSensores,
   ],
 })
 export class MonitorizacaoModule {}
