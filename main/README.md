@@ -73,9 +73,13 @@ sh deploy/local.sh down   # apaga o cluster e os dados
 
 ## Kubernetes no homelab
 
-O deploy é feito pelo Flux (KAN-78), que decifra os Segredos com a chave `sops-age` (ver [Segredos](#segredos-sops--age)). O host (`trashcanned.home.arpa`, provisório) e as tags das imagens mudam-se em `deploy/overlays/homelab/kustomization.yaml`. Deploy manual sem Flux: ver "Deploy manual" abaixo.
+O deploy é feito pelo Flux (KAN-78; é esse ticket que acrescenta `decryption: {provider: sops, secretRef: {name: sops-age}}` à Kustomization do Flux), que decifra os Segredos com a chave `sops-age` (ver [Segredos](#segredos-sops--age)). O host (`trashcanned.home.arpa`, provisório) e as tags das imagens mudam-se em `deploy/overlays/homelab/kustomization.yaml`. Deploy manual sem Flux: ver "Deploy manual" abaixo.
 
 ## Segredos (SOPS + age)
+
+Os comandos desta secção correm a partir de `main/` (`cd main`); os caminhos `deploy/...` são relativos a essa pasta.
+
+Pré-requisitos: `sops`, `age` (≥ 1.3 para `age-keygen -pq=false`; em versões mais antigas omitir a flag, a chave clássica X25519 é a omissão), `kubectl` e, para o deploy manual, [`yq`](https://github.com/mikefarah/yq) v4 (mikefarah).
 
 | Onde | O quê |
 |---|---|
@@ -86,14 +90,16 @@ O deploy é feito pelo Flux (KAN-78), que decifra os Segredos com a chave `sops-
 
 As credenciais de cada sensor não estão no git: são geradas pelo `svc-core` (decisões §18).
 
-**Preparar um membro da equipa.** Instalar `sops` e `age`, gerar uma chave clássica (o Flux pode não suportar chaves age pós-quânticas) e enviar a chave **pública** (`age1...`) a um responsável pelo deploy:
+**Preparar um membro da equipa.** Gerar uma chave clássica (o Flux pode não suportar chaves age pós-quânticas) e enviar a chave **pública** (`age1...`) a um responsável pelo deploy:
 
 ```sh
 mkdir -p ~/.config/sops/age
 age-keygen -pq=false -o ~/.config/sops/age/keys.txt
 ```
 
-**Instalar a chave do homelab no cluster** (uma vez; guardar também o ficheiro no gestor de palavras-passe):
+A chave do homelab foi gerada uma vez pelo responsável pelo deploy com `age-keygen -pq=false -o ~/.config/sops/age/trashcanned-homelab.agekey`. A parte privada só existe no gestor de palavras-passe da equipa e no Segredo `sops-age` do cluster; a pública é o primeiro destinatário em `/.sops.yaml`.
+
+**Instalar a chave do homelab no cluster** (uma vez, a partir do ficheiro guardado no gestor de palavras-passe):
 
 ```sh
 kubectl create namespace flux-system --dry-run=client -o yaml | kubectl apply -f -
@@ -110,9 +116,9 @@ kubectl -n flux-system create secret generic sops-age --from-file=age.agekey=$HO
 **Adicionar um Segredo** (exemplo `trashcanned-ors`, chave `api-key`). Se o código o exigir, juntar um valor de desenvolvimento a `deploy/overlays/local/secrets.yaml`.
 
 ```sh
-cd main/deploy/overlays/homelab/secrets
+F=deploy/overlays/homelab/secrets/trashcanned-ors.sops.yaml
 kubectl create secret generic trashcanned-ors -n trashcanned --dry-run=client -o yaml --from-literal=api-key="$(openssl rand -hex 24)" \
-  | sops encrypt --filename-override trashcanned-ors.sops.yaml --input-type yaml --output-type yaml /dev/stdin > trashcanned-ors.sops.yaml
+  | sops encrypt --filename-override $F --input-type yaml --output-type yaml /dev/stdin > $F
 ```
 
 Depois acrescentar `secrets/trashcanned-ors.sops.yaml` a `resources` em `deploy/overlays/homelab/kustomization.yaml`. Nunca pôr `namespace:` nem labels nesse kustomization: alteram o conteúdo e quebram o MAC do SOPS.
