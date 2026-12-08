@@ -20,6 +20,17 @@ describe('decidirGravacao', () => {
     ).toEqual({ acao: 'substituir', rotaId: 7, paragens: PARAGENS });
   });
 
+  it('refuses to replace a GERADA route when asked to create only (the job)', () => {
+    expect(
+      decidirGravacao({
+        existente: { id: 7, estado: RotaEstado.GERADA },
+        paragens: PARAGENS,
+        pendentes: [],
+        substituir: false,
+      }),
+    ).toEqual({ acao: 'conflito', estado: RotaEstado.GERADA });
+  });
+
   it.each([RotaEstado.APROVADA, RotaEstado.EM_CURSO, RotaEstado.CONCLUIDA])(
     'refuses when the day route is %s',
     (estado) => {

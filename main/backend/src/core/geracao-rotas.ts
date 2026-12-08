@@ -138,18 +138,31 @@ export class GeracaoRotas {
         prioridade: c.nivel_estado === 'CRITICO' ? 100 : 0,
       })),
     });
-    const rota = await this.cliente.gravar({
-      data,
-      deposito_id: deposito.id,
-      ...(otimizada
-        ? {
-            otimizada: true,
-            distancia_estimada_km: otimizada.distancia_total_km,
-            duracao_estimada_min: otimizada.duracao_total_min,
-            paragens: otimizada.sequencia_paragens,
-          }
-        : vizinhoMaisProximo(deposito.localizacao, contentores)),
-    });
+    let rota: RotaDto;
+    try {
+      rota = await this.cliente.gravar({
+        data,
+        deposito_id: deposito.id,
+        substituir: pedido.origem === 'manual',
+        ...(otimizada
+          ? {
+              otimizada: true,
+              distancia_estimada_km: otimizada.distancia_total_km,
+              duracao_estimada_min: otimizada.duracao_total_min,
+              paragens: otimizada.sequencia_paragens,
+            }
+          : vizinhoMaisProximo(deposito.localizacao, contentores)),
+      });
+    } catch (erro) {
+      // A route saved meanwhile (e.g. by hand while ORS answered): the job leaves it.
+      if (
+        pedido.origem === 'temporizador' &&
+        erro instanceof ConflictException
+      ) {
+        return this.semRota('rota_existente', pedido, data);
+      }
+      throw erro;
+    }
 
     // The route is committed: a failed announcement is logged, not reported as
     // a failed generation (a retry would replace the route with a new id).

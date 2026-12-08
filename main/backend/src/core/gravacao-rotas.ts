@@ -7,6 +7,8 @@ export interface SituacaoDia {
   paragens: string[];
   // Bins with an uncollected stop on an APROVADA or EM_CURSO route.
   pendentes: string[];
+  // false: create only, never replace (the 06:00 job). Default true.
+  substituir?: boolean;
 }
 
 export type DecisaoGravacao =
@@ -20,8 +22,9 @@ export function decidirGravacao({
   existente,
   paragens,
   pendentes,
+  substituir = true,
 }: SituacaoDia): DecisaoGravacao {
-  if (existente && existente.estado !== RotaEstado.GERADA) {
+  if (existente && (existente.estado !== RotaEstado.GERADA || !substituir)) {
     return { acao: 'conflito', estado: existente.estado };
   }
   const restantes = paragens.filter((id) => !pendentes.includes(id));

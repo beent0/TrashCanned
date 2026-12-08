@@ -12,6 +12,8 @@ import { eDataValida } from './rotas-util';
 export interface RotaCreateDto {
   data: string;
   deposito_id: number;
+  // false: create only, 409 if the day already has a route (the job). Default true.
+  substituir?: boolean;
   otimizada: boolean;
   distancia_estimada_km: number;
   duracao_estimada_min?: number | null;
@@ -70,6 +72,7 @@ function validar(body: Partial<RotaCreateDto>): RotaCreateDto {
   const ok =
     eDataValida(body?.data) &&
     Number.isInteger(body.deposito_id) &&
+    (body.substituir === undefined || typeof body.substituir === 'boolean') &&
     typeof body.otimizada === 'boolean' &&
     typeof body.distancia_estimada_km === 'number' &&
     body.distancia_estimada_km >= 0 &&
@@ -124,6 +127,7 @@ export class SystemRotasService {
           existente,
           paragens: ordenadas,
           pendentes: await this.contentoresPendentes(tx),
+          substituir: pedido.substituir,
         });
 
         if (decisao.acao === 'conflito') {

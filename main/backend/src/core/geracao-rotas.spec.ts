@@ -58,7 +58,9 @@ class ClienteEmMemoria implements ClienteRotas {
     this.pedidosOrs.push(pedido);
     return Promise.resolve(this.respostaOrs);
   }
+  substituicoes: (boolean | undefined)[] = [];
   gravar(rota: RotaCreateDto): Promise<RotaDto> {
+    this.substituicoes.push(rota.substituir);
     if (this.erroAoGravar) return Promise.reject(this.erroAoGravar);
     this.gravadas.push(rota);
     return Promise.resolve({
@@ -131,6 +133,7 @@ describe('GeracaoRotas', () => {
       {
         data: '2026-12-08',
         deposito_id: 1,
+        substituir: true,
         otimizada: true,
         distancia_estimada_km: 24.62,
         duracao_estimada_min: 48,
@@ -203,6 +206,7 @@ describe('GeracaoRotas', () => {
       expect(cliente.gravadas[0]).toEqual({
         data: '2026-12-08',
         deposito_id: 1,
+        substituir: true,
         otimizada: false,
         distancia_estimada_km: 6.67,
         duracao_estimada_min: null,
@@ -349,6 +353,18 @@ describe('GeracaoRotas', () => {
       });
       expect(cliente.pedidosOrs).toEqual([]);
       expect(cliente.gravadas).toEqual([]);
+    });
+
+    it('the job saves in create-only mode and a route saved meanwhile counts as existing', async () => {
+      cliente.rotasExistentes = [];
+      cliente.erroAoGravar = new ConflictException('rota criada entretanto');
+
+      await expect(geracao.gerar({ origem: 'temporizador' })).resolves.toEqual({
+        gerada: false,
+        motivo: 'rota_existente',
+      });
+      expect(cliente.substituicoes).toEqual([false]);
+      expect(publicador.eventos).toEqual([]);
     });
 
     it('a manual request still replaces a GERADA route', async () => {
