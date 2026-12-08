@@ -1,0 +1,54 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { PrismaService } from '../prisma/prisma.service';
+import { GeracaoRotas } from './geracao-rotas';
+
+// Two-key advisory lock space: (28, 1) cannot clash with other jobs' keys.
+const CHAVE_LOCK: [number, number] = [28, 1];
+
+// The run includes the ORS call (10 s timeout), so it needs more than Prisma's 5 s.
+const TIMEOUT_TRANSACAO_MS = 30_000;
+
+// UC19 Temporizador: 06:00 Azores time, one core replica (KAN-28).
+@Injectable()
+export class TemporizadorRotas {
+  private readonly logger = new Logger(TemporizadorRotas.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly geracao: GeracaoRotas,
+  ) {}
+
+  @Cron('0 6 * * *', { name: 'gerar-rota-diaria', timeZone: 'Atlantic/Azores' })
+  async gerarRotaDiaria(): Promise<void> {
+    try {
+      await this.prisma.$transaction(
+        async (tx) => {
+          // Transaction-scoped: released at COMMIT/ROLLBACK, never left on a pooled connection.
+          const [{ obtido }] = await tx.$queryRaw<{ obtido: boolean }[]>`
+            SELECT pg_try_advisory_xact_lock(${CHAVE_LOCK[0]}::int, ${CHAVE_LOCK[1]}::int) AS obtido`;
+          if (!obtido) {
+            this.logger.log(
+              JSON.stringify({
+                evento: 'rota_nao_gerada',
+                origem: 'temporizador',
+                motivo: 'lock_ocupado',
+              }),
+            );
+            return;
+          }
+          await this.geracao.gerar({ origem: 'temporizador' });
+        },
+        { timeout: TIMEOUT_TRANSACAO_MS },
+      );
+    } catch (erro) {
+      this.logger.error(
+        JSON.stringify({
+          evento: 'erro_geracao_rota',
+          origem: 'temporizador',
+          erro: erro instanceof Error ? erro.message : String(erro),
+        }),
+      );
+    }
+  }
+}
