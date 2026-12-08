@@ -241,6 +241,17 @@ describe('SincronizacaoContentores', () => {
       expect(l.sensorAssociadoEm).toBeNull();
     });
 
+    it('REMOVIDO repetido mantém o removido_em original', async () => {
+      await processar(evento());
+      const msg = JSON.stringify({ op: 'REMOVIDO', contentor_id: 'CNT-1' });
+      await processar(msg);
+      const primeiro = repo.linhas.get('CNT-1')!.removidoEm;
+      jest.useFakeTimers().setSystemTime(Date.now() + 60_000);
+      await processar(msg);
+      jest.useRealTimers();
+      expect(repo.linhas.get('CNT-1')!.removidoEm).toBe(primeiro);
+    });
+
     it('contentor desconhecido: nada a fazer', async () => {
       await processar(JSON.stringify({ op: 'REMOVIDO', contentor_id: 'X' }));
       expect(repo.linhas.size).toBe(0);

@@ -94,7 +94,8 @@ export class SincronizacaoContentores {
     if (e.op === 'REMOVIDO') {
       if (atual) {
         await tx.atualizar(e.contentorId, {
-          removidoEm: new Date(),
+          // A repeated REMOVIDO keeps the original removal time.
+          removidoEm: atual.removidoEm ?? new Date(),
           sensorId: null,
           sensorAssociadoEm: null,
         });
