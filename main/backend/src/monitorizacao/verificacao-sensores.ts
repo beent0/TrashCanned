@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Alerta, alertaParaEvento } from './alertas';
+import { Alerta, publicarAlertas } from './alertas';
 import { Publicador } from './publicador';
 import { TOPICO_ALERTA_CRIADO } from './topicos';
 
@@ -110,11 +110,10 @@ export class VerificacaoSensores {
         }),
       );
     }
-    for (const alerta of resultado.alertasCriados) {
-      await this.publicador.publicar(
-        TOPICO_ALERTA_CRIADO,
-        alertaParaEvento(alerta),
-      );
-    }
+    await publicarAlertas(
+      this.publicador,
+      TOPICO_ALERTA_CRIADO,
+      resultado.alertasCriados,
+    );
   }
 }

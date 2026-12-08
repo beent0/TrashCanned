@@ -1,3 +1,5 @@
+import { Publicador } from './publicador';
+
 export type AlertaTipo =
   'CONTENTOR_QUASE_CHEIO' | 'CONTENTOR_CHEIO' | 'SENSOR_SEM_COMUNICACAO';
 
@@ -130,4 +132,15 @@ export function alertaParaEvento(alerta: Alerta) {
     reconhecido_por_id: alerta.reconhecidoPorId,
     resolvido_por_id: alerta.resolvidoPorId,
   };
+}
+
+// Publishes each alert in the REST Alerta shape, in order; callers do it after COMMIT.
+export async function publicarAlertas(
+  publicador: Publicador,
+  topico: string,
+  alertas: Alerta[],
+): Promise<void> {
+  for (const alerta of alertas) {
+    await publicador.publicar(topico, alertaParaEvento(alerta));
+  }
 }

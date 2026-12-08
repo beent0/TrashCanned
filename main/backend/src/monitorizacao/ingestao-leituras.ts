@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   Alerta,
-  alertaParaEvento,
+  publicarAlertas,
   avaliarAlertas,
   DecidirAlertas,
 } from './alertas';
@@ -98,18 +98,16 @@ export class IngestaoLeituras {
     );
     if (guardada.duplicada) return { tipo: 'duplicada' };
 
-    for (const alerta of guardada.alertasFechados) {
-      await this.publicador.publicar(
-        TOPICO_ALERTA_ATUALIZADO,
-        alertaParaEvento(alerta),
-      );
-    }
-    for (const alerta of guardada.alertasCriados) {
-      await this.publicador.publicar(
-        TOPICO_ALERTA_CRIADO,
-        alertaParaEvento(alerta),
-      );
-    }
+    await publicarAlertas(
+      this.publicador,
+      TOPICO_ALERTA_ATUALIZADO,
+      guardada.alertasFechados,
+    );
+    await publicarAlertas(
+      this.publicador,
+      TOPICO_ALERTA_CRIADO,
+      guardada.alertasCriados,
+    );
 
     if (guardada.nivelMudou) {
       await this.publicador.publicar(TOPICO_NIVEL_ATUALIZADO, {
