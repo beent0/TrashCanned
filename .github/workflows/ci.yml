@@ -243,10 +243,6 @@ jobs:
           push: false
           tags: ghcr.io/beent0/trashcanned-migrate:ci-smoke
           cache-from: type=gha,scope=migrate
-      - name: Pull infrastructure images
-        run: |
-          docker pull postgres:16-alpine
-          docker pull eclipse-mosquitto:2
       - uses: helm/kind-action@v1
         with:
           cluster_name: trashcanned
@@ -257,8 +253,6 @@ jobs:
             ghcr.io/beent0/trashcanned-monitorizacao:ci-smoke \
             ghcr.io/beent0/trashcanned-experience:ci-smoke \
             ghcr.io/beent0/trashcanned-migrate:ci-smoke \
-            postgres:16-alpine \
-            eclipse-mosquitto:2 \
             --name trashcanned
       - name: Deploy and smoke-test stack
         run: sh main/deploy/kind-smoke.sh
