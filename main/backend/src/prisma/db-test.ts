@@ -40,13 +40,22 @@ export async function segurarEmTransacao(
 ): Promise<() => Promise<void>> {
   const cliente = new Client({ connectionString: urlBaseDadosTeste() });
   await cliente.connect();
+  abertos.add(cliente);
   await cliente.query('BEGIN');
   await cliente.query(sql, parametros);
   return async () => {
     await cliente.query('COMMIT');
     await cliente.end();
+    abertos.delete(cliente);
   };
 }
+
+// A failed expect skips the commit: end the holder anyway, or its locks block the next test and jest never exits.
+const abertos = new Set<Client>();
+afterEach(async () => {
+  for (const cliente of abertos) await cliente.end();
+  abertos.clear();
+});
 
 // True if `promessa` has not settled after `ms`: the call is waiting on a lock.
 export async function continuaPendente(
