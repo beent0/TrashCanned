@@ -59,6 +59,9 @@ class TxPrisma implements TxContentores {
     sensorId: string,
     excetoContentorId: string,
   ): Promise<void> {
+    // Serializes concurrent moves of the same sensor across replicas; READ COMMITTED alone could leave two rows holding it.
+    await this.tx
+      .$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${sensorId}))`;
     await this.tx.copiaContentor.updateMany({
       where: { sensorId, contentorId: { not: excetoContentorId } },
       data: { sensorId: null, sensorAssociadoEm: null },
