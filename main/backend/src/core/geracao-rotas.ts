@@ -1,4 +1,10 @@
-import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 import { rotaNaoSubstituivel } from './gravacao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
@@ -146,12 +152,17 @@ export class GeracaoRotas {
           : vizinhoMaisProximo(deposito.localizacao, contentores)),
       });
     } catch (erro) {
-      // A route saved meanwhile (e.g. by hand while ORS answered): the job leaves it.
-      if (
-        pedido.origem === 'temporizador' &&
-        erro instanceof ConflictException
-      ) {
-        return this.semRota('rota_existente', pedido, data);
+      // Errors from System come back as HttpException with its status.
+      const estado = erro instanceof HttpException ? erro.getStatus() : 0;
+      if (pedido.origem === 'temporizador') {
+        // A route saved meanwhile (e.g. by hand while ORS answered): leave it.
+        if (estado === (HttpStatus.CONFLICT as number)) {
+          return this.semRota('rota_existente', pedido, data);
+        }
+        // Every bin became pending between the read and the save.
+        if (estado === (HttpStatus.UNPROCESSABLE_ENTITY as number)) {
+          return this.semRota('sem_contentores', pedido, data);
+        }
       }
       throw erro;
     }
@@ -200,14 +211,18 @@ export class GeracaoRotas {
     pedido: PedidoGeracao,
     data: string,
   ): ResultadoGeracao {
-    this.logger.log(
-      JSON.stringify({
-        evento: 'rota_nao_gerada',
-        origem: pedido.origem,
-        data,
-        motivo,
-      }),
-    );
+    const linha = JSON.stringify({
+      evento: 'rota_nao_gerada',
+      origem: pedido.origem,
+      data,
+      motivo,
+    });
+    // No depot means the 06:00 job can never generate: an error, not a skip.
+    if (motivo === 'sem_deposito' && pedido.origem === 'temporizador') {
+      this.logger.error(linha);
+    } else {
+      this.logger.log(linha);
+    }
     return { gerada: false, motivo };
   }
 }

@@ -1,4 +1,4 @@
-import { ConflictException, Logger } from '@nestjs/common';
+import { ConflictException, HttpException, Logger } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 import {
   ClienteRotas,
@@ -320,6 +320,20 @@ describe('GeracaoRotas', () => {
       expect(cliente.gravadas).toEqual([]);
     });
 
+    it('the job logs a missing depot as an error', async () => {
+      cliente.depositosGuardados = [];
+      const erros = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      await geracao.gerar({ origem: 'temporizador' });
+
+      expect(erros).toHaveBeenCalledWith(
+        expect.stringContaining('"motivo":"sem_deposito"'),
+      );
+      erros.mockRestore();
+    });
+
     it('generates nothing when there is no depot at all', async () => {
       cliente.depositosGuardados = [];
 
@@ -370,7 +384,8 @@ describe('GeracaoRotas', () => {
 
     it('the job saves in create-only mode and a route saved meanwhile counts as existing', async () => {
       cliente.rotasExistentes = [];
-      cliente.erroAoGravar = new ConflictException('rota criada entretanto');
+      // As the HTTP client throws it: a plain HttpException with System's status.
+      cliente.erroAoGravar = new HttpException('rota criada entretanto', 409);
 
       await expect(geracao.gerar({ origem: 'temporizador' })).resolves.toEqual({
         gerada: false,
@@ -378,6 +393,16 @@ describe('GeracaoRotas', () => {
       });
       expect(cliente.substituicoes).toEqual([false]);
       expect(publicador.eventos).toEqual([]);
+    });
+
+    it('the job counts bins that became pending during the save as nothing to collect', async () => {
+      cliente.rotasExistentes = [];
+      cliente.erroAoGravar = new HttpException('todos pendentes', 422);
+
+      await expect(geracao.gerar({ origem: 'temporizador' })).resolves.toEqual({
+        gerada: false,
+        motivo: 'sem_contentores',
+      });
     });
 
     it('a manual request still replaces a GERADA route', async () => {
