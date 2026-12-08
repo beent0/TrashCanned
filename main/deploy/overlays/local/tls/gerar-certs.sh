@@ -1,7 +1,7 @@
 #!/bin/sh
 # Regenerates the dev-only TLS material for Mosquitto 8883 and the Ingress (KAN-56, KAN-79).
 # shortcut: dev-only certs are committed so the stack works right after clone;
-# other overlays replace the mosquitto-tls and trashcanned-ingress-tls Secrets with real certificates.
+# the homelab overlay uses its own CA generated with this script (see main/README.md).
 # Runs openssl inside Docker so it works the same on Windows, Mac and Linux:  sh gerar-certs.sh
 set -eu
 # Optional first argument: output directory (default: next to this script). CA_CN sets the CA subject.

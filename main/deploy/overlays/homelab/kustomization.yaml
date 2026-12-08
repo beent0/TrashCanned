@@ -7,6 +7,7 @@ resources:
   - secrets/trashcanned-db.sops.yaml
   - secrets/trashcanned-mqtt.sops.yaml
   - secrets/trashcanned-auth.sops.yaml
+  # shortcut: self-signed homelab CA (key discarded); the Mosquitto cert has no LAN hostname/IP SAN, so LAN clients using mosquitto-mqtts by IP/hostname fail verification; upgrade to cert-manager with a real hostname SAN.
   - secrets/mosquitto-tls.sops.yaml
   - secrets/trashcanned-ingress-tls.sops.yaml
 images:
