@@ -11,6 +11,7 @@ import { ProcessContentoresController } from './process-contentores.controller';
 import { ProcessInventarioService } from './process-inventario.service';
 import { ProcessSensoresController } from './process-sensores.controller';
 import { SystemContentoresController } from './system-contentores.controller';
+import { SystemDepositosController } from './system-depositos.controller';
 import { SystemInventarioService } from './system-inventario.service';
 import { SystemSensoresController } from './system-sensores.controller';
 
@@ -22,6 +23,7 @@ import { SystemSensoresController } from './system-sensores.controller';
     CoreAuthController,
     SystemContentoresController,
     SystemSensoresController,
+    SystemDepositosController,
     ProcessContentoresController,
     ProcessSensoresController,
   ],
