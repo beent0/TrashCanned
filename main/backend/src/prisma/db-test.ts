@@ -4,7 +4,7 @@ import { PrismaService } from './prisma.service';
 // Helpers for the Postgres-backed tests (`npm run test:db`, KAN-86).
 
 // The tests truncate tables: refuse any database whose name does not end in _test, so a dev or prod URL is never wiped.
-export function urlBaseDadosTeste(): string {
+function urlBaseDadosTeste(): string {
   const url = process.env.DATABASE_URL;
   if (!url) {
     throw new Error(
@@ -36,13 +36,12 @@ export async function truncar(prisma: PrismaService): Promise<void> {
 // The locks stay held until the returned function commits.
 export async function segurarEmTransacao(
   sql: string,
-  parametros: unknown[] = [],
 ): Promise<() => Promise<void>> {
   const cliente = new Client({ connectionString: urlBaseDadosTeste() });
   await cliente.connect();
   abertos.add(cliente);
   await cliente.query('BEGIN');
-  await cliente.query(sql, parametros);
+  await cliente.query(sql);
   return async () => {
     await cliente.query('COMMIT');
     await cliente.end();
@@ -57,10 +56,9 @@ afterEach(async () => {
   abertos.clear();
 });
 
-// True if `promessa` has not settled after `ms`: the call is waiting on a lock.
+// True if `promessa` has not settled after 300 ms: the call is waiting on a lock.
 export async function continuaPendente(
   promessa: Promise<unknown>,
-  ms = 300,
 ): Promise<boolean> {
   const tempo = Symbol('tempo');
   const primeiro = await Promise.race([
@@ -68,7 +66,7 @@ export async function continuaPendente(
       () => null,
       () => null,
     ),
-    new Promise((resolver) => setTimeout(() => resolver(tempo), ms)),
+    new Promise((resolver) => setTimeout(() => resolver(tempo), 300)),
   ]);
   return primeiro === tempo;
 }
