@@ -6,12 +6,14 @@ resources:
   - ../../base
 
 images:
+  - name: ghcr.io/beent0/trashcanned-migrate
+    newTag: sha-a38da4d
   - name: ghcr.io/beent0/trashcanned-core
-    newTag: sha-16d87a5
+    newTag: sha-a38da4d
   - name: ghcr.io/beent0/trashcanned-monitorizacao
-    newTag: sha-16d87a5
+    newTag: sha-a38da4d
   - name: ghcr.io/beent0/trashcanned-experience
-    newTag: sha-16d87a5
+    newTag: sha-a38da4d
 
 secretGenerator:
   # shortcut: only the DB secret is replaced; once KAN-56 lands, also replace its TLS and trashcanned-mqtt secrets and turn DYNSEC_DEV_SEED off.
@@ -22,6 +24,19 @@ secretGenerator:
       - .env
 
 patches:
+  # No dev seed data on the homelab.
+  - target: { kind: Job, name: migrate }
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata: { name: migrate }
+      spec:
+        template:
+          spec:
+            containers:
+              - name: migrate
+                env:
+                  - { name: DB_DEV_SEED, value: "false" }
   - target: { kind: StatefulSet }
     patch: |-
       - { op: add, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-path }

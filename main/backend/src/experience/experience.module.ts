@@ -9,6 +9,8 @@ import { HealthController } from '../health.controller';
 import { ExperienceAuthController } from './auth.controller';
 import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
+import { ExperienceInventarioService } from './experience-inventario.service';
+import { ExperienceSensoresController } from './sensores.controller';
 import { EventosGateway } from './eventos.gateway';
 import { EventosMqttService } from './eventos-mqtt.service';
 
@@ -24,10 +26,12 @@ import { EventosMqttService } from './eventos-mqtt.service';
   controllers: [
     HealthController,
     ContentoresController,
+    ExperienceSensoresController,
     ExperienceAuthController,
   ],
   providers: [
     ExperienceAuthService,
+    ExperienceInventarioService,
     EventosGateway,
     EventosMqttService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },

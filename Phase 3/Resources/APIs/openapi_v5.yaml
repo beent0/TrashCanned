@@ -4219,15 +4219,36 @@ components:
       - data_hora
     ContentorAtualizadoEvento:
       type: object
-      description: Payload MQTT de contentor.atualizado (tópico eventos/contentor/atualizado). sensor_id e correcao_pp são enviados quando se regista uma calibração.
+      description: Payload MQTT de contentor.atualizado (tópico eventos/contentor/atualizado, QoS 1). Sem op, o evento é uma calibração (sensor_id e correcao_pp) ou o estado atual do contentor; o consumidor trata contentor sem op como ALTERADO.
       properties:
+        op:
+          type: string
+          enum:
+          - CRIADO
+          - ALTERADO
+          - REMOVIDO
+        contentor_id:
+          type: string
+          example: CNT-MIR-004
+        contentor:
+          $ref: '#/components/schemas/Contentor'
+          description: Estado completo do contentor; ausente em REMOVIDO e em calibrações
         sensor_id:
           type: string
+          nullable: true
           example: SNS-SIM-001
+          description: Sensor associado ao contentor; null quando não tem sensor
+        sensor_associado_em:
+          type: string
+          format: date-time
+          nullable: true
+          description: Data-hora em que o sensor ficou associado ao contentor (associado_em do sensor); null sem sensor
         correcao_pp:
           type: number
           example: -2.5
           description: Correção em pontos percentuais somada ao nivel_medido
+      required:
+      - contentor_id
     OtimizacaoRequest:
       type: object
       properties:

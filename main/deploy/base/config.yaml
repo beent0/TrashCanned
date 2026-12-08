@@ -17,6 +17,9 @@ stringData:
   POSTGRES_USER: trashcanned
   POSTGRES_PASSWORD: trashcanned
   POSTGRES_DB: trashcanned
+  # Per-service role passwords, set by the migrate Job; same dev defaults as docker-compose.
+  CORE_DB_PASSWORD: trashcanned_core
+  MONITORIZACAO_DB_PASSWORD: monitorizacao_svc
 ---
 # shortcut: dev-only MQTT passwords, same defaults as docker-compose; the homelab overlay (KAN-75) must replace this Secret.
 # admin is only applied when the dynamic-security file is first created on the Mosquitto volume (at least 12 characters).
@@ -32,7 +35,7 @@ stringData:
   svc-experience: trashcanned-dev-experience
   sim-observador: trashcanned-dev-observador
   sensor: trashcanned-dev-sensor
-  
+---
 # shortcut: dev-only auth secrets, same defaults as docker-compose; the homelab overlay (KAN-75) must replace this Secret.
 apiVersion: v1
 kind: Secret

@@ -16,6 +16,11 @@ import {
   RecolhasRepository,
 } from './processamento-recolhas';
 import { RecolhasPrismaRepository } from './recolhas.prisma-repository';
+import { ContentoresPrismaRepository } from './contentores.prisma-repository';
+import {
+  ContentoresRepository,
+  SincronizacaoContentores,
+} from './sincronizacao-contentores';
 import { SensoresPrismaRepository } from './sensores.prisma-repository';
 import {
   lerJanelaSemComunicacao,
@@ -39,6 +44,8 @@ import {
     { provide: LeiturasRepository, useClass: LeiturasPrismaRepository },
     ProcessamentoRecolhas,
     { provide: RecolhasRepository, useClass: RecolhasPrismaRepository },
+    SincronizacaoContentores,
+    { provide: ContentoresRepository, useClass: ContentoresPrismaRepository },
     {
       provide: JANELA_SEM_COMUNICACAO,
       useFactory: () =>

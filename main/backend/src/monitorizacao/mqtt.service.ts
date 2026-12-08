@@ -9,9 +9,12 @@ import { connect, MqttClient } from 'mqtt';
 import { IngestaoLeituras } from './ingestao-leituras';
 import { Publicador } from './publicador';
 import { ProcessamentoRecolhas } from './processamento-recolhas';
+import { SincronizacaoContentores } from './sincronizacao-contentores';
 import {
+  SUBSCRICAO_CONTENTORES,
   SUBSCRICAO_LEITURAS,
   SUBSCRICAO_RECOLHAS,
+  TOPICO_CONTENTOR_ATUALIZADO,
   TOPICO_RECOLHA_REGISTADA,
 } from './topicos';
 
@@ -37,17 +40,24 @@ export class MqttService
     const recolhas = this.moduleRef.get(ProcessamentoRecolhas, {
       strict: false,
     });
-    const processar = (topico: string, mensagem: Buffer): Promise<unknown> =>
-      topico === TOPICO_RECOLHA_REGISTADA
-        ? recolhas.processarRecolha(topico, mensagem)
-        : ingestao.processarLeitura(topico, mensagem);
+    const contentores = this.moduleRef.get(SincronizacaoContentores, {
+      strict: false,
+    });
+    const processar = (topico: string, mensagem: Buffer): Promise<unknown> => {
+      if (topico === TOPICO_RECOLHA_REGISTADA)
+        return recolhas.processarRecolha(topico, mensagem);
+      if (topico === TOPICO_CONTENTOR_ATUALIZADO)
+        return contentores.processarContentor(topico, mensagem);
+      return ingestao.processarLeitura(topico, mensagem);
+    };
     const cliente = connect(process.env.MQTT_URL, {
       username: process.env.MQTT_USERNAME,
       password: process.env.MQTT_PASSWORD,
       protocolVersion: 5,
       clean: false,
-      properties: { sessionExpiryInterval: 3600 },
-      // shortcut: Deployment pods get a new HOSTNAME on restart, so the session survives reconnects only; use a StatefulSet for stable client IDs.
+      // Covers reconnects of the same client id: network blips and crash restarts in the same pod (a graceful stop deletes the session).
+      properties: { sessionExpiryInterval: 300 },
+      // shortcut: a new pod or container gets a new HOSTNAME, so its session is deleted on graceful shutdown; a hard kill (node loss, SIGKILL) leaves an orphan session that takes part of the $share messages until the session expiry above; readings still being processed at shutdown are never acked and are dropped with the session. Use stable client IDs (StatefulSet) and drain in-flight handlers before ending if that loss matters.
       clientId: `svc-monitorizacao-${process.env.HOSTNAME ?? 'local'}`,
       // Acks are sent only after the message is processed: a crash or DB error leaves it un-acked for redelivery.
       customHandleAcks: (topico, mensagem, _pacote, done) => {
@@ -74,7 +84,7 @@ export class MqttService
     );
     cliente.on('connect', () => {
       cliente.subscribe(
-        [SUBSCRICAO_LEITURAS, SUBSCRICAO_RECOLHAS],
+        [SUBSCRICAO_LEITURAS, SUBSCRICAO_RECOLHAS, SUBSCRICAO_CONTENTORES],
         { qos: 1 },
         (erro) => {
           if (erro)
@@ -88,7 +98,10 @@ export class MqttService
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.cliente?.endAsync();
+    // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance.
+    await this.cliente?.endAsync(false, {
+      properties: { sessionExpiryInterval: 0 },
+    });
   }
 
   publicar(topico: string, objeto: unknown): Promise<void> {
