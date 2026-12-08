@@ -28,18 +28,9 @@ export abstract class ClienteRotas {
   abstract gravar(rota: RotaCreateDto): Promise<RotaDto>;
 }
 
-export interface RotaGeradaEvento {
-  rota_id: number;
-  data: string;
-  deposito_id: number;
-  otimizada: boolean;
-  n_paragens: number;
-  distancia_estimada_km: number;
-  operador_id: number | null;
-}
-
+// rota.gerada carries the full Rota, as REST returns it (decision 20).
 export abstract class PublicadorRotas {
-  abstract publicarRotaGerada(evento: RotaGeradaEvento): Promise<void>;
+  abstract publicarRotaGerada(rota: RotaDto): Promise<void>;
 }
 
 export const RELOGIO = Symbol('RELOGIO');
@@ -167,15 +158,7 @@ export class GeracaoRotas {
     // The route is committed: a failed announcement is logged, not reported as
     // a failed generation (a retry would replace the route with a new id).
     try {
-      await this.publicador.publicarRotaGerada({
-        rota_id: rota.id,
-        data: rota.data,
-        deposito_id: rota.deposito_id,
-        otimizada: rota.otimizada,
-        n_paragens: rota.paragens.length,
-        distancia_estimada_km: rota.distancia_estimada_km,
-        operador_id: rota.operador_id,
-      });
+      await this.publicador.publicarRotaGerada(rota);
     } catch (erro) {
       this.logger.error(
         JSON.stringify({

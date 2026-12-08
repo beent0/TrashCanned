@@ -199,12 +199,10 @@ describe('EventosGateway', () => {
 
   it('entrega uma rota ainda sem operador (operador_id null) só ao SUPERVISOR', async () => {
     const gerada = {
-      rota_id: 42,
-      data: '2026-12-08',
-      deposito_id: 1,
-      otimizada: false,
-      n_paragens: 3,
-      distancia_estimada_km: 6.67,
+      ...rota,
+      id: 42,
+      estado: 'GERADA',
+      supervisor_id: null,
       operador_id: null,
     };
     const supervisor = await ligar(4, Role.SUPERVISOR);

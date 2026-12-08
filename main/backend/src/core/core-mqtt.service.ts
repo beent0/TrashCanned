@@ -6,8 +6,9 @@ import {
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { connect, MqttClient } from 'mqtt';
-import { PublicadorRotas, RotaGeradaEvento } from './geracao-rotas';
+import { PublicadorRotas } from './geracao-rotas';
 import { ContentorAtualizadoEvento } from './inventario.types';
+import { RotaDto } from './system-rotas.service';
 import {
   ROLE_MQTT_SENSOR,
   TOPICO_CONTENTOR_ATUALIZADO,
@@ -149,10 +150,8 @@ export class CoreMqttService
   }
 
   // Called after the route is committed (KAN-28).
-  publicarRotaGerada(evento: RotaGeradaEvento): Promise<void> {
-    return this.publicar(TOPICO_ROTA_GERADA, evento, {
-      rota_id: evento.rota_id,
-    });
+  publicarRotaGerada(rota: RotaDto): Promise<void> {
+    return this.publicar(TOPICO_ROTA_GERADA, rota, { rota_id: rota.id });
   }
 
   private async publicar(

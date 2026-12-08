@@ -5,7 +5,6 @@ import {
   ContentorElegivel,
   GeracaoRotas,
   PublicadorRotas,
-  RotaGeradaEvento,
 } from './geracao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { Coordenadas } from './rotas-util';
@@ -86,9 +85,9 @@ class ClienteEmMemoria implements ClienteRotas {
 }
 
 class PublicadorFalso implements PublicadorRotas {
-  eventos: RotaGeradaEvento[] = [];
+  eventos: RotaDto[] = [];
   erro?: Error;
-  publicarRotaGerada(evento: RotaGeradaEvento) {
+  publicarRotaGerada(evento: RotaDto) {
     if (this.erro) return Promise.reject(this.erro);
     this.eventos.push(evento);
     return Promise.resolve();
@@ -144,15 +143,24 @@ describe('GeracaoRotas', () => {
       },
     ]);
     expect(resultado).toMatchObject({ gerada: true, rota: { id: 42 } });
+    // Decision 20: route events carry the full Rota, as REST returns it.
     expect(publicador.eventos).toEqual([
       {
-        rota_id: 42,
+        id: 42,
         data: '2026-12-08',
+        estado: 'GERADA',
         deposito_id: 1,
-        otimizada: true,
-        n_paragens: 2,
-        distancia_estimada_km: 24.62,
+        supervisor_id: null,
         operador_id: null,
+        otimizada: true,
+        distancia_estimada_km: 24.62,
+        duracao_estimada_min: 48,
+        hora_inicio: null,
+        hora_fim: null,
+        paragens: [
+          { id: 100, ordem: 1, contentor_id: 'Dumpster_03', recolhida: false },
+          { id: 101, ordem: 2, contentor_id: 'Dumpster_01', recolhida: false },
+        ],
       },
     ]);
   });
@@ -218,8 +226,9 @@ describe('GeracaoRotas', () => {
       });
       expect(publicador.eventos[0]).toMatchObject({
         otimizada: false,
-        n_paragens: 3,
+        duracao_estimada_min: null,
       });
+      expect(publicador.eventos[0].paragens).toHaveLength(3);
     });
 
     it('breaks a tie by the lower bin id', async () => {
