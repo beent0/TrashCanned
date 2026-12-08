@@ -244,6 +244,11 @@ describe('EventosGateway', () => {
       JSON.stringify({ ...recolha, operador_id: '12' }),
       'operador_id em falta ou inválido',
     ],
+    [
+      'eventos/recolha/registada',
+      JSON.stringify({ ...recolha, operador_id: null }),
+      'operador_id em falta ou inválido',
+    ],
     ['eventos/rota/apagada', JSON.stringify(rota), 'Tópico desconhecido'],
   ])(
     'descarta e regista uma mensagem inválida em %s, e continua a entregar as válidas',
