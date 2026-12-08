@@ -1,0 +1,55 @@
+import { RotaEstado } from '@prisma/client';
+import { decidirGravacao } from './gravacao-rotas';
+
+const PARAGENS = ['Dumpster_03', 'Dumpster_01', 'Dumpster_02'];
+
+describe('decidirGravacao', () => {
+  it('creates the route when the day has none', () => {
+    expect(
+      decidirGravacao({ existente: null, paragens: PARAGENS, pendentes: [] }),
+    ).toEqual({ acao: 'criar', paragens: PARAGENS });
+  });
+
+  it('replaces a route that is still GERADA', () => {
+    expect(
+      decidirGravacao({
+        existente: { id: 7, estado: RotaEstado.GERADA },
+        paragens: PARAGENS,
+        pendentes: [],
+      }),
+    ).toEqual({ acao: 'substituir', rotaId: 7, paragens: PARAGENS });
+  });
+
+  it.each([RotaEstado.APROVADA, RotaEstado.EM_CURSO, RotaEstado.CONCLUIDA])(
+    'refuses when the day route is %s',
+    (estado) => {
+      expect(
+        decidirGravacao({
+          existente: { id: 7, estado },
+          paragens: PARAGENS,
+          pendentes: [],
+        }),
+      ).toEqual({ acao: 'conflito', estado });
+    },
+  );
+
+  it('drops bins still waiting on an active route and keeps the order of the rest', () => {
+    expect(
+      decidirGravacao({
+        existente: null,
+        paragens: PARAGENS,
+        pendentes: ['Dumpster_01'],
+      }),
+    ).toEqual({ acao: 'criar', paragens: ['Dumpster_03', 'Dumpster_02'] });
+  });
+
+  it('has nothing to save when every bin is pending elsewhere', () => {
+    expect(
+      decidirGravacao({
+        existente: null,
+        paragens: ['Dumpster_01'],
+        pendentes: ['Dumpster_01'],
+      }),
+    ).toEqual({ acao: 'sem_contentores' });
+  });
+});
