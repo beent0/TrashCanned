@@ -85,7 +85,9 @@ class ClienteEmMemoria implements ClienteRotas {
 
 class PublicadorFalso implements PublicadorRotas {
   eventos: RotaGeradaEvento[] = [];
+  erro?: Error;
   publicarRotaGerada(evento: RotaGeradaEvento) {
+    if (this.erro) return Promise.reject(this.erro);
     this.eventos.push(evento);
     return Promise.resolve();
   }
@@ -370,6 +372,16 @@ describe('GeracaoRotas', () => {
         expect(publicador.eventos).toEqual([]);
       },
     );
+  });
+
+  it('still returns the saved route when announcing it fails', async () => {
+    cliente.elegiveis = [contentor('Dumpster_01', [37.739612, -25.668739])];
+    publicador.erro = new Error('broker em baixo');
+
+    await expect(geracao.gerar({ origem: 'manual' })).resolves.toMatchObject({
+      gerada: true,
+      rota: { id: 42 },
+    });
   });
 
   it('passes a 409 from the save through and announces nothing', async () => {

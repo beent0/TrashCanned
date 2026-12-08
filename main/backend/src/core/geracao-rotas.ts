@@ -151,15 +151,27 @@ export class GeracaoRotas {
         : vizinhoMaisProximo(deposito.localizacao, contentores)),
     });
 
-    await this.publicador.publicarRotaGerada({
-      rota_id: rota.id,
-      data: rota.data,
-      deposito_id: rota.deposito_id,
-      otimizada: rota.otimizada,
-      n_paragens: rota.paragens.length,
-      distancia_estimada_km: rota.distancia_estimada_km,
-      operador_id: rota.operador_id,
-    });
+    // The route is committed: a failed announcement is logged, not reported as
+    // a failed generation (a retry would replace the route with a new id).
+    try {
+      await this.publicador.publicarRotaGerada({
+        rota_id: rota.id,
+        data: rota.data,
+        deposito_id: rota.deposito_id,
+        otimizada: rota.otimizada,
+        n_paragens: rota.paragens.length,
+        distancia_estimada_km: rota.distancia_estimada_km,
+        operador_id: rota.operador_id,
+      });
+    } catch (erro) {
+      this.logger.error(
+        JSON.stringify({
+          evento: 'erro_publicacao_rota_gerada',
+          rota_id: rota.id,
+          erro: erro instanceof Error ? erro.message : String(erro),
+        }),
+      );
+    }
     this.logger.log(
       JSON.stringify({
         evento: 'rota_gerada',
