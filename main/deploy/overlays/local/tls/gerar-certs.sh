@@ -1,17 +1,21 @@
 #!/bin/sh
 # Regenerates the dev-only TLS material for Mosquitto 8883 and the Ingress (KAN-56, KAN-79).
 # shortcut: dev-only certs are committed so the stack works right after clone;
-# the homelab overlay replaces the mosquitto-tls and trashcanned-ingress-tls Secrets with real certificates.
+# other overlays replace the mosquitto-tls and trashcanned-ingress-tls Secrets with real certificates.
 # Runs openssl inside Docker so it works the same on Windows, Mac and Linux:  sh gerar-certs.sh
 set -eu
-cd "$(dirname "$0")"
+# Optional first argument: output directory (default: next to this script). CA_CN sets the CA subject.
+OUT=${1:-$(dirname "$0")}
+mkdir -p "$OUT"
+cd "$OUT"
+CA_CN=${CA_CN:-TrashCanned dev CA}
 
-MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/tls" -w /tls alpine:3 sh -c '
+MSYS_NO_PATHCONV=1 docker run --rm -e CA_CN -v "$(pwd -W 2>/dev/null || pwd):/tls" -w /tls alpine:3 sh -c '
   set -eu
   apk add --no-cache -q openssl
   dias=3650
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days $dias \
-    -subj "/CN=TrashCanned dev CA" -keyout /tmp/ca.key -out ca.crt
+    -subj "/CN=$CA_CN" -keyout /tmp/ca.key -out ca.crt
 
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
     -subj "/CN=mosquitto" -keyout server.key -out /tmp/server.csr

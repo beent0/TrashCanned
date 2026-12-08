@@ -15,9 +15,8 @@ images:
 secretGenerator:
   # shortcut: real production TLS certs (mosquitto-tls, trashcanned-ingress-tls or cert-manager) and credentials
   # (trashcanned-mqtt, trashcanned-auth) are replaced out-of-band / in KAN-77 (Sealed Secrets or SOPS).
-  # Replaces the base dev credentials; the build fails when .env is missing.
+  # The base has no Secrets; the build fails when .env is missing.
   - name: trashcanned-db
-    behavior: replace
     envs:
       - .env
 patches:

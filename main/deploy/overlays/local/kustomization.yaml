@@ -1,8 +1,23 @@
 # Laptop (k3d): sh deploy/local.sh up  ->  https://trashcanned.localhost:8443
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: trashcanned
 resources:
   - ../../base
+  - secrets.yaml
+secretGenerator:
+  # shortcut: dev-only TLS material committed in tls/; other overlays provide their own Secret.
+  - name: mosquitto-tls
+    files:
+      - tls/ca.crt
+      - tls/server.crt
+      - tls/server.key
+  # shortcut: dev-only Ingress TLS certificate committed in tls/; other overlays provide their own Secret (or use cert-manager).
+  - name: trashcanned-ingress-tls
+    type: kubernetes.io/tls
+    files:
+      - tls.crt=tls/ingress.crt
+      - tls.key=tls/ingress.key
 replicas:
   - name: core
     count: 1
