@@ -2,8 +2,7 @@ import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { Coordenadas, dataAcores, distanciaKm } from './rotas-util';
-import { DepositoDto } from './system-depositos.controller';
-import { RotaCreateDto, RotaDto } from './system-rotas.service';
+import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
 
 export interface ContentorElegivel {
   id: string;

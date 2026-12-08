@@ -7,13 +7,7 @@ import {
 } from '@nestjs/common';
 import { Deposito } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { Coordenadas } from './rotas-util';
-
-export interface DepositoDto {
-  id: number;
-  nome: string;
-  localizacao: Coordenadas;
-}
+import { DepositoDto } from './rotas.types';
 
 const paraDto = (d: Deposito): DepositoDto => ({
   id: d.id,

@@ -8,7 +8,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { connect, MqttClient } from 'mqtt';
 import { PublicadorRotas } from './geracao-rotas';
 import { ContentorAtualizadoEvento } from './inventario.types';
-import { RotaDto } from './system-rotas.service';
+import { RotaDto } from './rotas.types';
 import {
   ROLE_MQTT_SENSOR,
   TOPICO_CONTENTOR_ATUALIZADO,

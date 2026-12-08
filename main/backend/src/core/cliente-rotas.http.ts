@@ -9,8 +9,7 @@ import { getInternalServiceToken } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClienteRotas, ContentorElegivel } from './geracao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
-import { DepositoDto } from './system-depositos.controller';
-import { RotaCreateDto, RotaDto } from './system-rotas.service';
+import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
 
 interface ContentorMonitorizacao {
   id: string;

@@ -8,37 +8,7 @@ import { Prisma, RotaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { decidirGravacao } from './gravacao-rotas';
 import { eDataValida } from './rotas-util';
-
-export interface RotaCreateDto {
-  data: string;
-  deposito_id: number;
-  // false: create only, 409 if the day already has a route (the job). Default true.
-  substituir?: boolean;
-  otimizada: boolean;
-  distancia_estimada_km: number;
-  duracao_estimada_min?: number | null;
-  paragens: { contentor_id: string; ordem: number }[];
-}
-
-export interface RotaDto {
-  id: number;
-  data: string;
-  estado: RotaEstado;
-  deposito_id: number;
-  supervisor_id: number | null;
-  operador_id: number | null;
-  otimizada: boolean;
-  distancia_estimada_km: number;
-  duracao_estimada_min: number | null;
-  hora_inicio: string | null;
-  hora_fim: string | null;
-  paragens: {
-    id: number;
-    ordem: number;
-    contentor_id: string;
-    recolhida: boolean;
-  }[];
-}
+import { RotaCreateDto, RotaDto } from './rotas.types';
 
 const ESTADOS_ATIVOS = [RotaEstado.APROVADA, RotaEstado.EM_CURSO];
 

@@ -8,8 +8,7 @@ import {
 } from './geracao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { Coordenadas } from './rotas-util';
-import { DepositoDto } from './system-depositos.controller';
-import { RotaCreateDto, RotaDto } from './system-rotas.service';
+import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
 
 // Winter: 2026-12-08 09:00 UTC is 08:00 in the Azores, same day.
 const AGORA = new Date('2026-12-08T09:00:00Z');

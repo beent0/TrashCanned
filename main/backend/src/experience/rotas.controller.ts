@@ -1,7 +1,7 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Roles } from '../auth/decorators';
-import type { RotaDto } from '../core/system-rotas.service';
+import type { RotaDto } from '../core/rotas.types';
 import { ExperienceInventarioService } from './experience-inventario.service';
 
 interface GerarRotaBody {

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { GeracaoRotas, MotivoSemRota } from './geracao-rotas';
 import { eDataValida } from './rotas-util';
-import { RotaDto } from './system-rotas.service';
+import { RotaDto } from './rotas.types';
 
 interface GerarRotaBody {
   data?: string;

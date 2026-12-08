@@ -1,9 +1,6 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
-import {
-  RotaCreateDto,
-  RotaDto,
-  SystemRotasService,
-} from './system-rotas.service';
+import { RotaCreateDto, RotaDto } from './rotas.types';
+import { SystemRotasService } from './system-rotas.service';
 
 // Write side only (KAN-28); listing and reading routes come with KAN-87.
 @Controller('system/rotas')
