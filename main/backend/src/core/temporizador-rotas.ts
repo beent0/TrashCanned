@@ -6,8 +6,9 @@ import { GeracaoRotas } from './geracao-rotas';
 // Two-key advisory lock space: (28, 1) cannot clash with other jobs' keys.
 const CHAVE_LOCK: [number, number] = [28, 1];
 
-// The run includes the ORS call (10 s timeout), so it needs more than Prisma's 5 s.
-const TIMEOUT_TRANSACAO_MS = 30_000;
+// The lock must outlast the run: up to four sequential calls between services,
+// 15 s each at worst (the optimise call includes ORS's 10 s).
+const TIMEOUT_TRANSACAO_MS = 60_000;
 
 // UC19 Temporizador: 06:00 Azores time (KAN-28). Every core replica fires it;
 // the advisory lock lets one run, and the unique (data, deposito_id) index and
