@@ -16,6 +16,8 @@ export abstract class ClienteRotas {
   abstract contentoresElegiveis(): Promise<ContentorElegivel[]>;
   abstract contentoresPendentes(): Promise<string[]>;
   abstract depositos(): Promise<DepositoDto[]>;
+  // null when there is no depot with this id.
+  abstract deposito(id: number): Promise<DepositoDto | null>;
   // State of the route already saved for this date and depot, or null.
   abstract estadoRota(
     data: string,
@@ -183,10 +185,10 @@ export class GeracaoRotas {
   private async escolherDeposito(
     depositoId?: number,
   ): Promise<DepositoDto | undefined> {
-    const depositos = await this.cliente.depositos();
     if (depositoId !== undefined) {
-      return depositos.find((d) => d.id === depositoId);
+      return (await this.cliente.deposito(depositoId)) ?? undefined;
     }
+    const depositos = await this.cliente.depositos();
     return depositos.reduce<DepositoDto | undefined>(
       (menor, d) => (!menor || d.id < menor.id ? d : menor),
       undefined,

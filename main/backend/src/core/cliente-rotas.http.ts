@@ -53,6 +53,24 @@ export class ClienteRotasHttp implements ClienteRotas {
     );
   }
 
+  async deposito(id: number): Promise<DepositoDto | null> {
+    try {
+      return await chamarServicoInterno<DepositoDto>(
+        urlSystem(),
+        `/system/depositos/${id}`,
+      );
+    } catch (erro) {
+      // The helper keeps System's status: 404 means no such depot.
+      if (
+        erro instanceof HttpException &&
+        erro.getStatus() === (HttpStatus.NOT_FOUND as number)
+      ) {
+        return null;
+      }
+      throw erro;
+    }
+  }
+
   depositos(): Promise<DepositoDto[]> {
     return chamarServicoInterno<DepositoDto[]>(
       urlSystem(),

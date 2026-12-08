@@ -45,6 +45,11 @@ class ClienteEmMemoria implements ClienteRotas {
   depositos() {
     return Promise.resolve(this.depositosGuardados);
   }
+  deposito(id: number) {
+    return Promise.resolve(
+      this.depositosGuardados.find((d) => d.id === id) ?? null,
+    );
+  }
   estadoRota(data: string, depositoId: number) {
     return Promise.resolve(
       this.rotasExistentes.find(
