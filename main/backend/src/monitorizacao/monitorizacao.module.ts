@@ -35,7 +35,7 @@ import {
 
 // Monitorização e Alertas: leituras MQTT, limiares, alertas, sensores sem comunicação.
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot()],
   controllers: [
     HealthController,
     LeiturasController,
