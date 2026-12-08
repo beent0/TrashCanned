@@ -1,3 +1,4 @@
+import { AlertasController } from './alertas.controller';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
@@ -24,10 +25,11 @@ import { EventosMqttService } from './eventos-mqtt.service';
     }),
   ],
   controllers: [
-    HealthController,
-    ContentoresController,
-    ExperienceSensoresController,
-    ExperienceAuthController,
+  HealthController,
+  AlertasController,
+  ContentoresController,
+  ExperienceSensoresController,
+  ExperienceAuthController,
   ],
   providers: [
     ExperienceAuthService,
