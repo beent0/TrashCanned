@@ -1,5 +1,5 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import type { Alerta, Contentor, ParagemRota, PerfilUtilizador, Rota } from './types/trashcanned';
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import type { Alerta, Contentor, EstadoRota, ParagemRota, PerfilUtilizador, Rota } from './types/trashcanned';
 import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
 import { VistaRotas } from './components/VistaRotas';
@@ -10,6 +10,7 @@ import {
 } from './useEventosTempoReal';
 
 const TOKEN_KEY = 'trashcanned_access_token';
+const DEPOSITO_PADRAO = { latitude: 37.7445, longitude: -25.652 };
 
 interface Utilizador {
   id: number;
@@ -30,6 +31,75 @@ interface ContentorApi {
   limiar_aviso?: number;
   limiar_critico?: number;
   sensor_id: string | null;
+}
+
+interface ParagemRotaApi {
+  id: number;
+  ordem: number;
+  contentor_id: string;
+  recolhida: boolean;
+}
+
+interface RotaApi {
+  id: number;
+  data: string;
+  estado: EstadoRota;
+  deposito_id: number;
+  supervisor_id: number | null;
+  operador_id: number | null;
+  otimizada: boolean;
+  distancia_estimada_km: number;
+  duracao_estimada_min: number | null;
+  hora_inicio: string | null;
+  hora_fim: string | null;
+  paragens: ParagemRotaApi[];
+}
+
+function mapearRotaApi(r: RotaApi, contentores: Contentor[]): Rota {
+  const porId = new Map(contentores.map((c) => [c.id, c]));
+  const paragens = [...r.paragens]
+    .sort((a, b) => a.ordem - b.ordem)
+    .map((p) => {
+      const c = porId.get(p.contentor_id);
+      return {
+        ordem: p.ordem,
+        contentor_id: p.contentor_id,
+        zona: c?.zona ?? 'Zona indisponível',
+        latitude: c?.latitude ?? DEPOSITO_PADRAO.latitude,
+        longitude: c?.longitude ?? DEPOSITO_PADRAO.longitude,
+        nivel_na_geracao: c ? c.nivel_enchimento : null,
+        recolhido: p.recolhida,
+      };
+    });
+
+  return {
+    id: String(r.id),
+    data: r.data,
+    estado: r.estado,
+    otimizada: r.otimizada,
+    distancia_estimada_km: r.distancia_estimada_km,
+    duracao_estimada_min: r.duracao_estimada_min,
+    operador_id: r.operador_id !== null ? String(r.operador_id) : '',
+    operador_nome:
+      r.operador_id !== null ? `Operador #${r.operador_id}` : 'Por atribuir',
+    deposito: DEPOSITO_PADRAO,
+    paragens,
+  };
+}
+
+async function lerMensagemErro(res: Response, fallback: string): Promise<string> {
+  try {
+    const dados = (await res.json()) as { message?: string | string[] };
+    if (Array.isArray(dados.message) && dados.message.length > 0) {
+      return dados.message.join(', ');
+    }
+    if (typeof dados.message === 'string' && dados.message.trim().length > 0) {
+      return dados.message;
+    }
+  } catch {
+    // Corpo não-JSON: usa a mensagem por omissão.
+  }
+  return fallback;
 }
 
 function comNivel(c: Contentor, e: NivelAtualizadoEvento): Contentor {
@@ -119,9 +189,24 @@ export function App() {
   const [selecionado, setSelecionado] = useState<Contentor | null>(null);
   const [alertas, setAlertas] = useState<Alerta[]>(ALERTAS_MOCK);
   const [filtroTipoAlerta, setFiltroTipoAlerta] = useState<string>('TODOS');
-  const [rotas, setRotas] = useState<Rota[]>(ROTAS_MOCK);
+  const [rotasMock, setRotasMock] = useState<Rota[]>(ROTAS_MOCK);
+  const [rotasApi, setRotasApi] = useState<RotaApi[]>([]);
+  const [aCarregarRotas, setACarregarRotas] = useState(false);
+  const [aGerarRota, setAGerarRota] = useState(false);
+  const [erroRotas, setErroRotas] = useState<string | null>(null);
+  const [rotaSelecionadaId, setRotaSelecionadaId] = useState<string>('');
 
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
+  const podeVerRotas =
+    utilizador?.role === 'SUPERVISOR' || utilizador?.role === 'OPERADOR';
+
+  const rotas = useMemo(
+    () =>
+      token === 'modo-offline'
+        ? rotasMock
+        : rotasApi.map((r) => mapearRotaApi(r, contentores)),
+    [token, rotasMock, rotasApi, contentores],
+  );
 
   const sessaoExpirada = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
@@ -158,6 +243,37 @@ export function App() {
       .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
   }, [token, sessaoExpirada]);
 
+  const carregarRotas = useCallback(async () => {
+    if (!token || token === 'modo-offline') return;
+    setACarregarRotas(true);
+    try {
+      const res = await fetch('/api/v1/exp/rotas?limit=100', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        sessaoExpirada();
+        return;
+      }
+      if (res.status === 403) {
+        setRotasApi([]);
+        setErroRotas(null);
+        return;
+      }
+      if (!res.ok) {
+        const msg = await lerMensagemErro(res, 'Erro ao carregar as rotas.');
+        setErroRotas(msg);
+        return;
+      }
+      const pagina = (await res.json()) as { items: RotaApi[] };
+      setRotasApi(pagina.items);
+      setErroRotas(null);
+    } catch {
+      setErroRotas('Sem ligação à API ao carregar as rotas.');
+    } finally {
+      setACarregarRotas(false);
+    }
+  }, [token, sessaoExpirada]);
+
   useEffect(() => {
     if (!token || token === 'modo-offline') {
       if (!token) setUtilizador(null);
@@ -175,6 +291,11 @@ export function App() {
 
     carregarContentores();
   }, [token, sessaoExpirada, carregarContentores]);
+
+  useEffect(() => {
+    if (!token || token === 'modo-offline' || !podeVerRotas) return;
+    void carregarRotas();
+  }, [token, podeVerRotas, carregarRotas]);
 
   // Subscrição em tempo real via Socket.IO (KAN-46) quando autenticado com servidor
   const tokenSocket = token && token !== 'modo-offline' ? token : null;
@@ -194,9 +315,56 @@ export function App() {
         ...atuais.filter((x) => x.id !== alertaId),
       ]);
     },
-    religado: carregarContentores,
+    rota: () => {
+      if (podeVerRotas) void carregarRotas();
+    },
+    religado: () => {
+      carregarContentores();
+      if (podeVerRotas) void carregarRotas();
+    },
     sessaoExpirada,
   });
+
+  async function gerarRota() {
+    if (!token || token === 'modo-offline') return;
+    setAGerarRota(true);
+    setErroRotas(null);
+    try {
+      const res = await fetch('/api/v1/exp/rotas/gerar', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({}),
+      });
+      if (res.status === 401) {
+        sessaoExpirada();
+        return;
+      }
+      if (!res.ok) {
+        const padrao =
+          res.status === 409
+            ? 'Já existe uma rota aprovada ou em curso para hoje.'
+            : res.status === 422
+            ? 'Nenhum contentor elegível (>= 80%) para gerar rota.'
+            : 'Erro ao gerar rota.';
+        setErroRotas(await lerMensagemErro(res, padrao));
+        return;
+      }
+      const novaRota = (await res.json()) as RotaApi;
+      setRotasApi((atuais) => [
+        novaRota,
+        ...atuais.filter((r) => r.id !== novaRota.id),
+      ]);
+      setRotaSelecionadaId(String(novaRota.id));
+      void carregarRotas();
+    } catch {
+      setErroRotas('Sem ligação à API ao tentar gerar a rota.');
+    } finally {
+      setAGerarRota(false);
+    }
+  }
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -233,6 +401,10 @@ export function App() {
     setUtilizador(null);
     setContentores(CONTENTORES_MOCK);
     setAlertas(ALERTAS_MOCK);
+    setRotasMock(ROTAS_MOCK);
+    setRotasApi([]);
+    setErroRotas(null);
+    setRotaSelecionadaId('');
     setErro(null);
   }
 
@@ -243,6 +415,10 @@ export function App() {
     setMenuAberto(false);
     setContentores(CONTENTORES_MOCK);
     setAlertas(ALERTAS_MOCK);
+    setRotasMock(ROTAS_MOCK);
+    setRotasApi([]);
+    setErroRotas(null);
+    setRotaSelecionadaId('');
     setErro(null);
   }
 
@@ -251,19 +427,19 @@ export function App() {
   }
 
   function aprovarRota(rotaId: string) {
-    setRotas((prev) => prev.map((r) => (r.id === rotaId ? { ...r, estado: 'APROVADA' } : r)));
+    setRotasMock((prev) => prev.map((r) => (r.id === rotaId ? { ...r, estado: 'APROVADA' } : r)));
   }
 
   function ajustarParagensRota(rotaId: string, novasParagens: ParagemRota[]) {
-    setRotas((prev) => prev.map((r) => (r.id === rotaId ? { ...r, paragens: novasParagens } : r)));
+    setRotasMock((prev) => prev.map((r) => (r.id === rotaId ? { ...r, paragens: novasParagens } : r)));
   }
 
   function iniciarRota(rotaId: string) {
-    setRotas((prev) => prev.map((r) => (r.id === rotaId ? { ...r, estado: 'EM_CURSO' } : r)));
+    setRotasMock((prev) => prev.map((r) => (r.id === rotaId ? { ...r, estado: 'EM_CURSO' } : r)));
   }
 
   function registarRecolha(rotaId: string, contentorId: string) {
-    setRotas((prev) =>
+    setRotasMock((prev) =>
       prev.map((r) => {
         if (r.id !== rotaId) return r;
         const atualizadas = r.paragens.map((p) =>
@@ -738,6 +914,12 @@ export function App() {
           <VistaRotas
             rotas={rotas}
             perfil={perfil}
+            aCarregar={token !== 'modo-offline' && aCarregarRotas}
+            aGerar={aGerarRota}
+            erro={erroRotas}
+            selecionadaId={rotaSelecionadaId || undefined}
+            onSelecionarRota={setRotaSelecionadaId}
+            onGerarRota={token && token !== 'modo-offline' ? gerarRota : undefined}
             onAprovarRota={aprovarRota}
             onAjustarParagens={ajustarParagensRota}
             onIniciarRota={iniciarRota}

@@ -2,13 +2,14 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma, RotaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
 import { diaUtc, eDataValida } from './rotas-util';
-import { RotaCreateDto, RotaDto } from './rotas.types';
+import { PaginaRotasDto, RotaCreateDto, RotaDto } from './rotas.types';
 
 const ESTADOS_ATIVOS = [RotaEstado.APROVADA, RotaEstado.EM_CURSO];
 
@@ -61,9 +62,56 @@ function validar(body: Partial<RotaCreateDto>): RotaCreateDto {
   return body as RotaCreateDto;
 }
 
+export interface FiltrosListaRotas {
+  estado?: RotaEstado;
+  operadorId?: number;
+  data?: string;
+  page: number;
+  limit: number;
+}
+
 @Injectable()
 export class SystemRotasService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listar(filtros: FiltrosListaRotas): Promise<PaginaRotasDto> {
+    const where: Prisma.RotaWhereInput = {
+      ...(filtros.estado && { estado: filtros.estado }),
+      ...(filtros.operadorId !== undefined && {
+        operadorId: filtros.operadorId,
+      }),
+      ...(filtros.data && { data: diaUtc(filtros.data) }),
+    };
+
+    const [total, registos] = await Promise.all([
+      this.prisma.rota.count({ where }),
+      this.prisma.rota.findMany({
+        where,
+        include: rotaComParagens,
+        orderBy: [{ data: 'desc' }, { id: 'desc' }],
+        skip: (filtros.page - 1) * filtros.limit,
+        take: filtros.limit,
+      }),
+    ]);
+
+    return {
+      items: registos.map(paraDto),
+      page: filtros.page,
+      limit: filtros.limit,
+      total,
+    };
+  }
+
+  async obter(id: number): Promise<RotaDto> {
+    const rota = await this.prisma.rota.findUnique({
+      where: { id },
+      include: rotaComParagens,
+    });
+    if (!rota) {
+      throw new NotFoundException(`Rota ${id} não encontrada.`);
+    }
+    return paraDto(rota);
+  }
 
   // Bins with an uncollected stop on an APROVADA or EM_CURSO route (any date or depot).
   async contentoresPendentes(
@@ -99,7 +147,6 @@ export class SystemRotasService {
           pendentes: await this.contentoresPendentes(tx),
           substituir: pedido.substituir,
         });
-
         if (decisao.acao === 'conflito') {
           throw rotaNaoSubstituivel(pedido.data, decisao.estado);
         }

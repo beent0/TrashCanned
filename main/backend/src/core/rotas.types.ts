@@ -40,3 +40,10 @@ export interface RotaDto {
     recolhida: boolean;
   }[];
 }
+
+export interface PaginaRotasDto {
+  items: RotaDto[];
+  page: number;
+  limit: number;
+  total: number;
+}

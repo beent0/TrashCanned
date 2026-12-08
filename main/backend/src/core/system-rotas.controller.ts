@@ -1,15 +1,53 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { RotaCreateDto, RotaDto } from './rotas.types';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { inteiro, inteiroOpcional, lerEstadoRota } from '../consultas';
+import { eDataValida } from './rotas-util';
+import { PaginaRotasDto, RotaCreateDto, RotaDto } from './rotas.types';
 import { SystemRotasService } from './system-rotas.service';
 
-// Write side only (KAN-28); listing and reading routes come with KAN-87.
 @Controller('system/rotas')
 export class SystemRotasController {
   constructor(private readonly rotas: SystemRotasService) {}
 
+  @Get()
+  listar(
+    @Query() query: Record<string, unknown> = {},
+  ): Promise<PaginaRotasDto> {
+    const estado = lerEstadoRota(query.estado);
+    const operadorId = inteiroOpcional('operador_id', query.operador_id);
+    if (query.data !== undefined && !eDataValida(query.data)) {
+      throw new BadRequestException('data tem de ser AAAA-MM-DD.');
+    }
+    const page = inteiro('page', query.page, 1, Number.MAX_SAFE_INTEGER);
+    const limit = inteiro('limit', query.limit, 20, 100);
+    return this.rotas.listar({
+      estado,
+      operadorId,
+      data: query.data,
+      page,
+      limit,
+    });
+  }
+
   @Get('contentores-pendentes')
   contentoresPendentes(): Promise<string[]> {
     return this.rotas.contentoresPendentes();
+  }
+
+  @Get(':rotaId')
+  obter(@Param('rotaId', ParseIntPipe) rotaId: number): Promise<RotaDto> {
+    if (rotaId < 1) {
+      throw new BadRequestException('rotaId tem de ser um inteiro positivo.');
+    }
+    return this.rotas.obter(rotaId);
   }
 
   @Post()

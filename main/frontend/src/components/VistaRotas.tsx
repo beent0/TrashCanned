@@ -5,15 +5,38 @@ import type { ParagemRota, PerfilUtilizador, Rota } from '../types/trashcanned';
 interface Props {
   rotas: Rota[];
   perfil: PerfilUtilizador;
+  aCarregar?: boolean;
+  aGerar?: boolean;
+  erro?: string | null;
+  selecionadaId?: string;
+  onSelecionarRota?: (rotaId: string) => void;
+  onGerarRota?: () => void;
   onAprovarRota: (rotaId: string) => void;
   onAjustarParagens: (rotaId: string, novasParagens: ParagemRota[]) => void;
   onIniciarRota: (rotaId: string) => void;
   onRegistarRecolha: (rotaId: string, contentorId: string) => void;
 }
 
+function tituloRota(id: string): string {
+  return /^Rota/i.test(id) ? id : `Rota #${id}`;
+}
+
+function textoEstadoNivel(nivel: number | null): string {
+  if (nivel === null) return 'Pendente';
+  if (nivel >= 95) return 'Crítico';
+  if (nivel >= 80) return 'Aviso';
+  return 'Normal';
+}
+
 export function VistaRotas({
   rotas,
   perfil,
+  aCarregar = false,
+  aGerar = false,
+  erro = null,
+  selecionadaId: selecionadaProp,
+  onSelecionarRota,
+  onGerarRota,
   onAprovarRota,
   onAjustarParagens,
   onIniciarRota,
@@ -22,7 +45,15 @@ export function VistaRotas({
   const rotasVisiveis =
     perfil === 'OPERADOR' ? rotas.filter((r) => r.estado !== 'GERADA') : rotas;
 
-  const [selecionadaId, setSelecionadaId] = useState<string>(rotasVisiveis[0]?.id ?? '');
+  const [selecionadaLocal, setSelecionadaLocal] = useState<string>(
+    rotasVisiveis[0]?.id ?? '',
+  );
+  const selecionadaId = selecionadaProp ?? selecionadaLocal;
+  const selecionar = (id: string) => {
+    setSelecionadaLocal(id);
+    onSelecionarRota?.(id);
+  };
+
   const [modoAjustar, setModoAjustar] = useState(false);
 
   const rotaAtiva =
@@ -33,7 +64,7 @@ export function VistaRotas({
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
-    if (modoAjustar) {
+    if (modoAjustar || !rotaAtiva) {
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -43,7 +74,7 @@ export function VistaRotas({
 
     if (!mapContainerRef.current || mapRef.current) return;
 
-    const map = L.map(mapContainerRef.current).setView([37.7430, -25.6720], 13);
+    const map = L.map(mapContainerRef.current).setView([37.743, -25.672], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
@@ -55,11 +86,12 @@ export function VistaRotas({
       map.remove();
       mapRef.current = null;
     };
-  }, [modoAjustar]);
+  }, [modoAjustar, rotaAtiva]);
 
   useEffect(() => {
     const group = layerGroupRef.current;
-    if (!group || !rotaAtiva || modoAjustar) return;
+    const map = mapRef.current;
+    if (!group || !map || !rotaAtiva || modoAjustar) return;
     group.clearLayers();
 
     const pontos: L.LatLngExpression[] = [
@@ -89,9 +121,15 @@ export function VistaRotas({
         weight: 2,
         fillOpacity: 1,
       })
-        .bindTooltip(`#${p.ordem} · ${p.contentor_id} (${p.recolhido ? 'Recolhido' : 'Pendente'})`)
+        .bindTooltip(
+          `#${p.ordem} · ${p.contentor_id} (${p.recolhido ? 'Recolhido' : 'Pendente'})`,
+        )
         .addTo(group);
     });
+
+    if (pontos.length > 1) {
+      map.fitBounds(L.latLngBounds(pontos), { padding: [24, 24], maxZoom: 14 });
+    }
   }, [rotaAtiva, modoAjustar]);
 
   function moverParagem(index: number, direcao: -1 | 1) {
@@ -102,7 +140,7 @@ export function VistaRotas({
     [copia[index], copia[alvo]] = [copia[alvo], copia[index]];
     onAjustarParagens(
       rotaAtiva.id,
-      copia.map((p, idx) => ({ ...p, ordem: idx + 1 }))
+      copia.map((p, idx) => ({ ...p, ordem: idx + 1 })),
     );
   }
 
@@ -114,10 +152,70 @@ export function VistaRotas({
     onAjustarParagens(rotaAtiva.id, filtradas);
   }
 
+  const bannerErro = erro ? (
+    <div
+      role="alert"
+      className="tc-card"
+      style={{
+        borderColor: 'rgba(248, 113, 113, 0.45)',
+        backgroundColor: 'rgba(127, 29, 29, 0.45)',
+        color: '#fecaca',
+        fontSize: '14px',
+      }}
+    >
+      <strong>Aviso:</strong> {erro}
+    </div>
+  ) : null;
+
+  if (aCarregar && !rotaAtiva) {
+    return (
+      <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {bannerErro}
+        <div className="tc-card">
+          <p style={{ margin: 0, color: 'var(--text-secondary)' }}>A carregar rotas...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!rotaAtiva) {
     return (
-      <div className="tc-card">
-        <p style={{ margin: 0, color: 'var(--text-secondary)' }}>Sem rotas atribuídas neste momento.</p>
+      <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {bannerErro}
+        <div
+          className="tc-card"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '16px',
+          }}
+        >
+          <div>
+            <strong style={{ display: 'block', marginBottom: '4px', fontSize: '15px' }}>
+              {perfil === 'OPERADOR'
+                ? 'Sem rotas atribuídas neste momento.'
+                : 'Sem rotas geradas neste momento.'}
+            </strong>
+            <span style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>
+              {perfil === 'SUPERVISOR'
+                ? 'Pode gerar a rota do dia com os contentores acima do limiar de aviso.'
+                : 'As rotas atribuídas pelo supervisor aparecerão aqui automaticamente.'}
+            </span>
+          </div>
+          {perfil === 'SUPERVISOR' && onGerarRota && (
+            <button
+              type="button"
+              className="tc-btn-primary"
+              disabled={aGerar}
+              onClick={onGerarRota}
+              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+            >
+              {aGerar ? 'A gerar rota...' : 'Gerar rota'}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -126,9 +224,10 @@ export function VistaRotas({
   if (modoAjustar && perfil === 'SUPERVISOR') {
     return (
       <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {bannerErro}
         <div>
           <h2 style={{ margin: '0 0 6px 0', color: 'var(--accent-lime)', fontSize: '20px' }}>
-            {rotaAtiva.id} · Em edição
+            {tituloRota(rotaAtiva.id)} · Em edição
           </h2>
           <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '14px' }}>
             Defina a ordem antes de voltar à aprovação.
@@ -137,9 +236,14 @@ export function VistaRotas({
 
         {rotaAtiva.paragens.map((p, idx) => (
           <div key={p.contentor_id} className="tc-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <strong style={{ fontSize: '15px' }}>{p.ordem} · {p.contentor_id}</strong>
+            <strong style={{ fontSize: '15px' }}>
+              {p.ordem} · {p.contentor_id}
+            </strong>
             <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              {p.nivel_na_geracao.toFixed(1).replace('.', ',')}% · {p.nivel_na_geracao >= 95 ? 'Crítico' : 'Aviso'} · {p.zona}
+              {p.nivel_na_geracao !== null
+                ? `${p.nivel_na_geracao.toFixed(1).replace('.', ',')}% · `
+                : ''}
+              {textoEstadoNivel(p.nivel_na_geracao)} · {p.zona}
             </span>
             <div style={{ display: 'flex', gap: '10px' }}>
               <button
@@ -184,32 +288,67 @@ export function VistaRotas({
   // ECRÃS: Rever rota / A minha rota / Recolha em curso
   return (
     <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* Seletor rápido caso exista mais do que uma rota */}
-      {rotasVisiveis.length > 1 && (
-        <div style={{ display: 'flex', gap: '8px' }}>
-          {rotasVisiveis.map((r) => (
+      {bannerErro}
+
+      {/* Barra superior de seleção de rotas + botão Gerar rota para SUPERVISOR */}
+      {(rotasVisiveis.length > 1 || (perfil === 'SUPERVISOR' && onGerarRota)) && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {rotasVisiveis.length > 1 &&
+              rotasVisiveis.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => selecionar(r.id)}
+                  className={r.id === rotaAtiva.id ? 'tc-btn-primary' : 'tc-btn-secondary'}
+                  style={{ padding: '8px 14px', fontSize: '13px', whiteSpace: 'nowrap' }}
+                >
+                  {tituloRota(r.id)} · {r.estado}
+                </button>
+              ))}
+          </div>
+
+          {perfil === 'SUPERVISOR' && onGerarRota && (
             <button
-              key={r.id}
-              onClick={() => setSelecionadaId(r.id)}
-              className={r.id === rotaAtiva.id ? 'tc-btn-primary' : 'tc-btn-secondary'}
-              style={{ padding: '8px 14px', fontSize: '13px' }}
+              type="button"
+              className="tc-btn-primary"
+              disabled={aGerar}
+              onClick={onGerarRota}
+              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
             >
-              {r.id} · {r.estado}
+              {aGerar ? 'A gerar rota...' : 'Gerar rota'}
             </button>
-          ))}
+          )}
         </div>
       )}
 
       {/* Cartão de Cabeçalho da Rota */}
       <div className="tc-card">
         <div style={{ color: 'var(--accent-lime)', fontWeight: 700, fontSize: '18px', marginBottom: '4px' }}>
-          {rotaAtiva.id} · {rotaAtiva.estado}
+          {tituloRota(rotaAtiva.id)} · {rotaAtiva.estado}
         </div>
-        <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+        <div style={{ fontSize: '13px', color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
           {rotaAtiva.estado === 'EM_CURSO'
-            ? `${recolhasFeitas} de ${rotaAtiva.paragens.length} recolhas · Estado: APROVADA → EM_CURSO → CONCLUIDA`
-            : `Operador: ${rotaAtiva.operador_nome} · ${rotaAtiva.otimizada ? 'Otimizada (ORS)' : 'Fallback vizinho mais próximo'}`}
+            ? `${recolhasFeitas} de ${rotaAtiva.paragens.length} recolhas · ${rotaAtiva.data}`
+            : `${rotaAtiva.data} · Operador: ${rotaAtiva.operador_nome} · ${
+                rotaAtiva.otimizada
+                  ? 'Otimizada (ORS)'
+                  : 'Não otimizada (fallback vizinho mais próximo)'
+              }`}
         </div>
+        {!rotaAtiva.otimizada && (
+          <div style={{ fontSize: '12px', color: '#fde68a', marginTop: '6px' }}>
+            Rota não otimizada — calculada por fallback de vizinho mais próximo (ORS indisponível).
+          </div>
+        )}
       </div>
 
       {/* Mapa Centrado (igual ao mockup) */}
@@ -218,8 +357,19 @@ export function VistaRotas({
           ref={mapContainerRef}
           style={{ width: '100%', height: '270px', borderRadius: '14px', overflow: 'hidden' }}
         />
-        <div style={{ textAlign: 'center', marginTop: '10px', fontSize: '14px', fontWeight: 600 }}>
+        <div
+          style={{
+            textAlign: 'center',
+            marginTop: '10px',
+            fontSize: '14px',
+            fontWeight: 600,
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
           {rotaAtiva.distancia_estimada_km.toString().replace('.', ',')} km · {rotaAtiva.paragens.length} paragens
+          {rotaAtiva.duracao_estimada_min != null
+            ? ` · ${rotaAtiva.duracao_estimada_min} min`
+            : ''}
         </div>
       </div>
 
@@ -228,10 +378,14 @@ export function VistaRotas({
         <>
           <div className="tc-card">
             <strong style={{ fontSize: '15px', display: 'block', marginBottom: '6px' }}>
-              {proximaParagem.ordem} · {proximaParagem.contentor_id} · {proximaParagem.nivel_na_geracao >= 95 ? 'Crítico' : 'Aviso'}
+              {proximaParagem.ordem} · {proximaParagem.contentor_id} ·{' '}
+              {textoEstadoNivel(proximaParagem.nivel_na_geracao)}
             </strong>
-            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              {proximaParagem.zona} · {proximaParagem.nivel_na_geracao.toFixed(1).replace('.', ',')}%
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+              {proximaParagem.zona}
+              {proximaParagem.nivel_na_geracao !== null
+                ? ` · ${proximaParagem.nivel_na_geracao.toFixed(1).replace('.', ',')}%`
+                : ''}
             </div>
           </div>
 
@@ -258,10 +412,23 @@ export function VistaRotas({
         <>
           <div className="tc-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {rotaAtiva.paragens.map((p) => (
-              <div key={p.contentor_id} style={{ fontSize: '14px' }}>
-                <strong>{p.ordem} · {p.contentor_id}</strong> · {p.nivel_na_geracao.toFixed(1).replace('.', ',')}% ·{' '}
-                <span style={{ color: p.recolhido ? 'var(--accent-lime)' : 'var(--text-secondary)' }}>
-                  {p.recolhido ? 'Recolhido ✓' : p.nivel_na_geracao >= 95 ? 'Crítico' : 'Aviso'}
+              <div
+                key={p.contentor_id}
+                style={{ fontSize: '14px', fontVariantNumeric: 'tabular-nums' }}
+              >
+                <strong>
+                  {p.ordem} · {p.contentor_id}
+                </strong>{' '}
+                ·{' '}
+                {p.nivel_na_geracao !== null
+                  ? `${p.nivel_na_geracao.toFixed(1).replace('.', ',')}% · `
+                  : `${p.zona} · `}
+                <span
+                  style={{
+                    color: p.recolhido ? 'var(--accent-lime)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {p.recolhido ? 'Recolhido ✓' : textoEstadoNivel(p.nivel_na_geracao)}
                 </span>
               </div>
             ))}
