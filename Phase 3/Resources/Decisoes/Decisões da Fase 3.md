@@ -29,7 +29,16 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 21. [[20 WebSocket gateway e eventos em tempo real no dashboard|WebSocket gateway e eventos em tempo real no dashboard]] — *KAN-46 · 2026-12-07*
 23. [[23 Sincronização da cópia dos contentores|Sincronização da cópia dos contentores]] — *KAN-81 · 2026-12-07*
 22. [[22 Migrações da base de dados no Kubernetes|Migrações da base de dados no Kubernetes]] — *KAN-85 · 2026-12-07*
+
 24. [[24 Endpoints REST de alertas|Endpoints REST de alertas]] — *KAN-82 · 2026-12-08*
+
+25. [[25 Geração de rotas com OpenRouteService e alternativa sem otimização|Geração de rotas com OpenRouteService e alternativa sem otimização]] — *KAN-28 · 2026-12-08*
+
+
+26. [[26 Validacao Kustomize e smoke test kind no CI|Validação de manifestos Kustomize e smoke test em kind no CI]] — *KAN-76 · 2026-12-08*
+
+25. [[25 Hardening Kubernetes TLS Ingress 8883 e NetworkPolicy|Hardening Kubernetes: TLS no Ingress, Service 8883 e NetworkPolicy na 1883]] — *KAN-79 · 2026-12-08*
+
 
 ## Temas
 
@@ -43,4 +52,5 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 - [[Monitorização]]
 - [[Sensores]]
 - [[Simulador]]
+- [[Rotas]]
 - [[Requisitos e âmbito]]

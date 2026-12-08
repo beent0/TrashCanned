@@ -1,4 +1,3 @@
-import { AlertasController } from './alertas.controller';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
@@ -7,10 +6,12 @@ import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { HealthController } from '../health.controller';
+import { AlertasController } from './alertas.controller';
 import { ExperienceAuthController } from './auth.controller';
 import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
 import { ExperienceInventarioService } from './experience-inventario.service';
+import { ExperienceRotasController } from './rotas.controller';
 import { ExperienceSensoresController } from './sensores.controller';
 import { EventosGateway } from './eventos.gateway';
 import { EventosMqttService } from './eventos-mqtt.service';
@@ -30,6 +31,7 @@ import { EventosMqttService } from './eventos-mqtt.service';
     ContentoresController,
     ExperienceSensoresController,
     ExperienceAuthController,
+    ExperienceRotasController,
   ],
   providers: [
     ExperienceAuthService,

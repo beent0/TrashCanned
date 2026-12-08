@@ -1,10 +1,8 @@
 # Homelab (k3s): copy .env.example to .env here first, then kubectl apply -k deploy/overlays/homelab
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
 resources:
   - ../../base
-
 images:
   - name: ghcr.io/beent0/trashcanned-migrate
     newTag: sha-a38da4d
@@ -14,15 +12,14 @@ images:
     newTag: sha-a38da4d
   - name: ghcr.io/beent0/trashcanned-experience
     newTag: sha-a38da4d
-
 secretGenerator:
-  # shortcut: only the DB secret is replaced; once KAN-56 lands, also replace its TLS and trashcanned-mqtt secrets and turn DYNSEC_DEV_SEED off.
+  # shortcut: real production TLS certs (mosquitto-tls, trashcanned-ingress-tls or cert-manager) and credentials
+  # (trashcanned-mqtt, trashcanned-auth) are replaced out-of-band / in KAN-77 (Sealed Secrets or SOPS).
   # Replaces the base dev credentials; the build fails when .env is missing.
   - name: trashcanned-db
     behavior: replace
     envs:
       - .env
-
 patches:
   # No dev seed data on the homelab.
   - target: { kind: Job, name: migrate }
@@ -37,6 +34,19 @@ patches:
               - name: migrate
                 env:
                   - { name: DB_DEV_SEED, value: "false" }
+  # No dev simulator clients (SNS-SIM-*, sim-observador) on the homelab.
+  - target: { kind: Job, name: mosquitto-init }
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata: { name: mosquitto-init }
+      spec:
+        template:
+          spec:
+            containers:
+              - name: mosquitto-init
+                env:
+                  - { name: DYNSEC_DEV_SEED, value: "false" }
   - target: { kind: StatefulSet }
     patch: |-
       - { op: add, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-path }
@@ -44,3 +54,4 @@ patches:
   - target: { kind: Ingress, name: trashcanned }
     patch: |-
       - { op: add, path: /spec/rules/0/host, value: trashcanned.home.arpa }
+      - { op: add, path: /spec/tls/0/hosts, value: [trashcanned.home.arpa] }

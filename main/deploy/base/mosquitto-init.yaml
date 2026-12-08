@@ -9,6 +9,9 @@ spec:
   backoffLimit: 6
   ttlSecondsAfterFinished: 120
   template:
+    metadata:
+      labels:
+        app: mosquitto-init
     spec:
       restartPolicy: OnFailure
       containers:
