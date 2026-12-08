@@ -12,6 +12,8 @@ import { ProcessInventarioService } from './process-inventario.service';
 import { ProcessSensoresController } from './process-sensores.controller';
 import { SystemContentoresController } from './system-contentores.controller';
 import { SystemDepositosController } from './system-depositos.controller';
+import { SystemOtimizacaoController } from './system-otimizacao.controller';
+import { OtimizacaoOrs } from './otimizacao-ors';
 import { SystemInventarioService } from './system-inventario.service';
 import { SystemSensoresController } from './system-sensores.controller';
 
@@ -24,6 +26,7 @@ import { SystemSensoresController } from './system-sensores.controller';
     SystemContentoresController,
     SystemSensoresController,
     SystemDepositosController,
+    SystemOtimizacaoController,
     ProcessContentoresController,
     ProcessSensoresController,
   ],
@@ -32,6 +35,7 @@ import { SystemSensoresController } from './system-sensores.controller';
     CoreMqttService,
     SystemInventarioService,
     ProcessInventarioService,
+    OtimizacaoOrs,
     { provide: APP_GUARD, useClass: ServiceAuthGuard },
   ],
 })

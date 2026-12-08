@@ -11,7 +11,9 @@ export function distanciaKm(a: Coordenadas, b: Coordenadas): number {
   const dLng = radianos(b[1] - a[1]);
   const h =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(radianos(a[0])) * Math.cos(radianos(b[0])) * Math.sin(dLng / 2) ** 2;
+    Math.cos(radianos(a[0])) *
+      Math.cos(radianos(b[0])) *
+      Math.sin(dLng / 2) ** 2;
   return 2 * RAIO_TERRA_KM * Math.asin(Math.sqrt(h));
 }
 
