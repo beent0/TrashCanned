@@ -141,7 +141,16 @@ export class SystemRotasService {
           );
         }
         if (decisao.acao === 'substituir') {
-          await tx.rota.delete({ where: { id: decisao.rotaId } });
+          // Only while still GERADA: a concurrent request may have replaced or
+          // approved it since it was read.
+          const { count } = await tx.rota.deleteMany({
+            where: { id: decisao.rotaId, estado: RotaEstado.GERADA },
+          });
+          if (count === 0) {
+            throw new ConflictException(
+              `A rota de ${pedido.data} foi alterada entretanto.`,
+            );
+          }
         }
 
         const criada = await tx.rota.create({
