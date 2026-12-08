@@ -40,7 +40,7 @@ O Mosquitto 2 não aceita ligações anónimas: cada cliente autentica-se no plu
 - **`mosquitto-init`** cria os papéis e os clientes em cada arranque (no docker-compose é um serviço que corre e sai; no Kubernetes é um Job) e repõe as palavras-passe a partir do ambiente. Com `DYNSEC_DEV_SEED=true` cria também `SNS-SIM-001..003` e `sim-observador`, que só existem em desenvolvimento.
 - **Palavras-passe:** valores de desenvolvimento por omissão no `docker-compose.yml` (alteráveis no `.env`, ver `.env.example`) e no Secret `trashcanned-mqtt` do Kubernetes. Cada serviço recebe `MQTT_USERNAME` e `MQTT_PASSWORD`.
 - **Palavra-passe do admin:** `MQTT_ADMIN_PASSWORD` (pelo menos 12 caracteres) só é usada quando o ficheiro do dynamic security é criado no volume, no primeiro arranque. Para a mudar depois, apague o volume (`docker compose down -v`, que apaga também a base de dados) ou use `mosquitto_ctrl dynsec setClientPassword admin`.
-- **Certificados:** `deploy/base/tls/` tem uma CA e um certificado de servidor só para desenvolvimento (válidos para `localhost`, `127.0.0.1`, `mosquitto` e `mosquitto.trashcanned.svc.cluster.local`). Os clientes confiam em `tls/ca.crt` (`MQTT_CA` no simulador). Para os gerar de novo: `sh deploy/base/tls/gerar-certs.sh` (usa o openssl dentro do Docker).
+- **Certificados:** `deploy/base/tls/` tem uma CA e certificados só para desenvolvimento para o Mosquitto (`server.crt`/`server.key`) e para o Ingress (`ingress.crt`/`ingress.key`, válido para `trashcanned.localhost` e `trashcanned.home.arpa`). Os clientes MQTT confiam em `tls/ca.crt` (`MQTT_CA` no simulador). Para os gerar de novo: `sh deploy/base/tls/gerar-certs.sh` (usa o openssl dentro do Docker).
 
 ### Testes do broker
 
@@ -54,7 +54,7 @@ cd simulator
 BROKER_URL=mqtt://localhost:1883 BROKER_TLS_URL=mqtts://localhost:8883 BROKER_CA=../deploy/base/tls/ca.crt MQTT_SVC_CORE_PASSWORD=trashcanned-dev-core MQTT_SVC_MONITORIZACAO_PASSWORD=trashcanned-dev-monitorizacao MQTT_SVC_EXPERIENCE_PASSWORD=trashcanned-dev-experience MQTT_SENSOR_PASSWORD=trashcanned-dev-sensor MQTT_OBSERVER_PASSWORD=trashcanned-dev-observador NFR34_URL=mqtts://localhost:8883 NFR34_SENSOR=SNS-SIM-001 NFR34_OUTRO=SNS-SIM-002 NFR34_PASSWORD=trashcanned-dev-sensor NFR34_CA=../deploy/base/tls/ca.crt npm test
 ```
 
-No Kubernetes, o 8883 só é exposto fora do cluster na KAN-79; até lá: `kubectl -n trashcanned port-forward svc/mosquitto 1883 8883`.
+No Kubernetes, o 8883 está exposto pelo Service `mosquitto-mqtts` (`NodePort` 30883 → `localhost:8883` no k3d local; `LoadBalancer` no homelab); a porta 1883 fica restrita aos serviços internos por `NetworkPolicy`.
 
 ## Kubernetes local (k3d)
 
@@ -66,10 +66,10 @@ sh deploy/local.sh up     # cria o cluster trashcanned, aplica deploy/overlays/l
 sh deploy/local.sh down   # apaga o cluster e os dados
 ```
 
-- Aplicação: http://trashcanned.localhost:8081 (não colide com o docker-compose, na 8080)
+- Aplicação: https://trashcanned.localhost:8443 (TLS de desenvolvimento; não colide com o docker-compose, na 8080)
 - O Job `migrate` aplica as migrações e o seed da base de dados no `up`.
 - Usa as imagens `latest` do GHCR; para ir buscar versões novas: `down` e depois `up`. Código ainda não publicado testa-se com `docker compose up --build`.
-- O simulador corre fora do cluster. O Mosquitto só é acessível com `kubectl --context k3d-trashcanned -n trashcanned port-forward svc/mosquitto 1883`.
+- O simulador corre fora do cluster e liga-se a `mqtts://localhost:8883` (`MQTT_CA=deploy/base/tls/ca.crt`); a porta 1883 está bloqueada fora dos pods de serviço pela `NetworkPolicy`.
 
 ## Kubernetes no homelab
 

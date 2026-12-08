@@ -57,6 +57,13 @@ spec:
                 secretKeyRef:
                   name: trashcanned-mqtt
                   key: svc-core
+            # OpenRouteService key (KAN-28). Optional: without the Secret, routes use the fallback.
+            - name: ORS_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: trashcanned-ors
+                  key: api-key
+                  optional: true
           ports:
             - name: http
               containerPort: 3000

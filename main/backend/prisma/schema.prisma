@@ -140,6 +140,7 @@ model Rota {
 
   paragens Paragem[]
 
+  @@unique([data, depositoId])
   @@map("rotas")
   @@schema("core")
 }
