@@ -133,8 +133,11 @@ export class SincronizacaoContentores {
       limiarCritico: e.contentor.limiarCritico,
       sensorId,
       sensorAssociadoEm: sensorId
-        ? (e.sensorAssociadoEm ??
-          (mesmoSensor ? (atual?.sensorAssociadoEm ?? null) : null))
+        ? e.sensorAssociadoEm !== undefined
+          ? e.sensorAssociadoEm
+          : mesmoSensor
+            ? (atual?.sensorAssociadoEm ?? null)
+            : null
         : null,
       correcaoPp: this.correcao(e, atual, sensorId),
       removidoEm: null,

@@ -143,6 +143,16 @@ describe('SincronizacaoContentores', () => {
     expect(l.sensorAssociadoEm).toEqual(new Date('2026-06-02T08:00:00Z'));
   });
 
+  it('sensor_associado_em null explícito limpa a data mesmo com o mesmo sensor', async () => {
+    await processar(
+      evento({ sensor_id: 'S1', sensor_associado_em: '2026-06-02T08:00:00Z' }),
+    );
+    await processar(
+      evento({ op: 'ALTERADO', sensor_id: 'S1', sensor_associado_em: null }),
+    );
+    expect(repo.linhas.get('CNT-1')!.sensorAssociadoEm).toBeNull();
+  });
+
   it('mover sensor: o evento do destino limpa o contentor de origem', async () => {
     await processar(evento({ sensor_id: 'S1' }));
     await processar(
