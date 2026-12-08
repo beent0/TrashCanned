@@ -16,6 +16,12 @@ patches:
     patch: |-
       - { op: replace, path: /spec/minReplicas, value: 1 }
       - { op: replace, path: /spec/maxReplicas, value: 2 }
+  # A silent sensor is flagged after 2 minutes instead of 15, for the simulator demo.
+  - target: { kind: Deployment, name: monitorizacao }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: SEM_COMUNICACAO_MIN, value: "2" }
   - target: { kind: Ingress, name: trashcanned }
     patch: |-
       - { op: add, path: /spec/rules/0/host, value: trashcanned.localhost }
