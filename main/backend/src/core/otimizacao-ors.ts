@@ -16,7 +16,7 @@ export interface RespostaOtimizacao {
   sequencia_paragens: { contentor_id: string; ordem: number }[];
 }
 
-const URL_ORS_PADRAO = 'https://api.openrouteservice.org';
+const URL_ORS = 'https://api.openrouteservice.org/optimization';
 const TIMEOUT_MS = 10_000;
 
 interface RespostaVroom {
@@ -62,15 +62,12 @@ export class OtimizacaoOrs {
 
     let resposta: Response;
     try {
-      resposta = await fetch(
-        `${process.env.ORS_URL ?? URL_ORS_PADRAO}/optimization`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: chave },
-          body: JSON.stringify(corpo),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        },
-      );
+      resposta = await fetch(URL_ORS, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: chave },
+        body: JSON.stringify(corpo),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
     } catch {
       throw indisponivel('sem resposta do ORS');
     }
