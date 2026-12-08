@@ -5,8 +5,12 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
-import { getInternalServiceToken } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  chamarServicoInterno,
+  urlMonitorizacao,
+  urlSystem,
+} from '../servicos-internos';
 import { ClienteRotas, ContentorElegivel } from './geracao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { diaUtc } from './rotas-util';
@@ -18,17 +22,6 @@ interface ContentorMonitorizacao {
   nivel_estado: 'NORMAL' | 'AVISO' | 'CRITICO' | null;
 }
 
-// The ORS call inside the adapter has its own 10 s limit; keep this above it.
-const TIMEOUT_MS = 15_000;
-
-const urlSystem = () =>
-  process.env.SYSTEM_URL ??
-  process.env.CORE_URL ??
-  `http://127.0.0.1:${process.env.PORT ?? '3000'}`;
-
-const urlMonitorizacao = () =>
-  process.env.MONITORIZACAO_URL ?? 'http://localhost:3000';
-
 // Process -> System and Process -> monitorizacao over HTTP with the internal
 // service token, as UC19_v3 draws it.
 @Injectable()
@@ -36,7 +29,7 @@ export class ClienteRotasHttp implements ClienteRotas {
   constructor(private readonly prisma: PrismaService) {}
 
   async contentoresElegiveis(): Promise<ContentorElegivel[]> {
-    const contentores = await this.chamar<ContentorMonitorizacao[]>(
+    const contentores = await chamarServicoInterno<ContentorMonitorizacao[]>(
       urlMonitorizacao(),
       '/process/monitorizacao/contentores?estado=AVISO,CRITICO',
     );
@@ -54,14 +47,17 @@ export class ClienteRotasHttp implements ClienteRotas {
   }
 
   contentoresPendentes(): Promise<string[]> {
-    return this.chamar<string[]>(
+    return chamarServicoInterno<string[]>(
       urlSystem(),
       '/system/rotas/contentores-pendentes',
     );
   }
 
   depositos(): Promise<DepositoDto[]> {
-    return this.chamar<DepositoDto[]>(urlSystem(), '/system/depositos');
+    return chamarServicoInterno<DepositoDto[]>(
+      urlSystem(),
+      '/system/depositos',
+    );
   }
 
   // Core owns the rotas table; until KAN-87 adds the read endpoints, Process
@@ -81,10 +77,10 @@ export class ClienteRotasHttp implements ClienteRotas {
 
   async otimizar(pedido: PedidoOtimizacao): Promise<RespostaOtimizacao | null> {
     try {
-      return await this.chamar<RespostaOtimizacao>(
+      return await chamarServicoInterno<RespostaOtimizacao>(
         urlSystem(),
         '/system/otimizacao/calcular',
-        { method: 'POST', body: JSON.stringify(pedido) },
+        { method: 'POST', body: pedido },
       );
     } catch (erro) {
       if (
@@ -99,43 +95,9 @@ export class ClienteRotasHttp implements ClienteRotas {
   }
 
   gravar(rota: RotaCreateDto): Promise<RotaDto> {
-    return this.chamar<RotaDto>(urlSystem(), '/system/rotas', {
+    return chamarServicoInterno<RotaDto>(urlSystem(), '/system/rotas', {
       method: 'POST',
-      body: JSON.stringify(rota),
+      body: rota,
     });
-  }
-
-  private async chamar<T>(
-    base: string,
-    caminho: string,
-    init?: RequestInit,
-  ): Promise<T> {
-    let resposta: Response;
-    try {
-      resposta = await fetch(`${base}/api/v1${caminho}`, {
-        ...init,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getInternalServiceToken()}`,
-        },
-        // A stuck service must not hang a manual request or hold the job's lock.
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-    } catch {
-      throw new BadGatewayException(`Serviço indisponível: ${caminho}`);
-    }
-    const dados = (await resposta.json().catch(() => ({}))) as
-      T | { message?: string | string[] };
-    if (!resposta.ok) {
-      const mensagem =
-        typeof dados === 'object' && dados !== null && 'message' in dados
-          ? dados.message
-          : undefined;
-      throw new HttpException(
-        mensagem ?? `Erro em ${caminho}`,
-        resposta.status,
-      );
-    }
-    return dados as T;
   }
 }
