@@ -31,6 +31,9 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 22. [[22 Migrações da base de dados no Kubernetes|Migrações da base de dados no Kubernetes]] — *KAN-85 · 2026-12-07*
 25. [[25 Geração de rotas com OpenRouteService e alternativa sem otimização|Geração de rotas com OpenRouteService e alternativa sem otimização]] — *KAN-28 · 2026-12-08*
 
+
+26. [[26 Validacao Kustomize e smoke test kind no CI|Validação de manifestos Kustomize e smoke test em kind no CI]] — *KAN-76 · 2026-12-08*
+
 ## Temas
 
 - [[MQTT]]
