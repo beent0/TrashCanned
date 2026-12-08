@@ -107,12 +107,24 @@ describe('LeiturasPrismaRepository (Postgres)', () => {
     expect(await prisma.alerta.count()).toBe(0);
   });
 
-  it('reports a repeated reading as duplicate and stores it once', async () => {
-    await guardar(leitura(40, '2026-12-08T10:00:00Z'));
+  it('reports a repeated reading as duplicate and changes nothing', async () => {
+    await guardar(leitura(95, '2026-12-08T10:00:00Z'));
+    const antes = await prisma.copiaContentor.findUniqueOrThrow({
+      where: { contentorId: 'CTN-1' },
+    });
 
-    expect(await guardar(leitura(40, '2026-12-08T10:00:00Z'))).toEqual({
+    expect(await guardar(leitura(95, '2026-12-08T10:00:00Z'))).toEqual({
       duplicada: true,
     });
     expect(await prisma.leitura.count()).toBe(1);
+    expect(await alertasPorTipo()).toEqual([
+      ['CONTENTOR_QUASE_CHEIO', 1],
+      ['CONTENTOR_CHEIO', 1],
+    ]);
+    expect(
+      await prisma.copiaContentor.findUniqueOrThrow({
+        where: { contentorId: 'CTN-1' },
+      }),
+    ).toEqual(antes);
   });
 });
