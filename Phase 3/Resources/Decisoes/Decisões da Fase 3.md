@@ -29,6 +29,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 21. [[20 WebSocket gateway e eventos em tempo real no dashboard|WebSocket gateway e eventos em tempo real no dashboard]] — *KAN-46 · 2026-12-07*
 23. [[23 Sincronização da cópia dos contentores|Sincronização da cópia dos contentores]] — *KAN-81 · 2026-12-07*
 22. [[22 Migrações da base de dados no Kubernetes|Migrações da base de dados no Kubernetes]] — *KAN-85 · 2026-12-07*
+25. [[25 Geração de rotas com OpenRouteService e alternativa sem otimização|Geração de rotas com OpenRouteService e alternativa sem otimização]] — *KAN-28 · 2026-12-08*
 
 ## Temas
 
@@ -42,4 +43,5 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 - [[Monitorização]]
 - [[Sensores]]
 - [[Simulador]]
+- [[Rotas]]
 - [[Requisitos e âmbito]]

@@ -1,35 +1,61 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from '../auth/auth.module';
 import { ServiceAuthGuard } from '../auth/service-auth.guard';
 import { HealthController } from '../health.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { CoreAuthController } from './auth.controller';
 import { CoreAuthService } from './auth.service';
+import { ClienteRotasHttp } from './cliente-rotas.http';
 import { CoreMqttService } from './core-mqtt.service';
+import {
+  ClienteRotas,
+  GeracaoRotas,
+  PublicadorRotas,
+  RELOGIO,
+} from './geracao-rotas';
+import { OtimizacaoOrs } from './otimizacao-ors';
 import { ProcessContentoresController } from './process-contentores.controller';
 import { ProcessInventarioService } from './process-inventario.service';
+import { ProcessRotasController } from './process-rotas.controller';
 import { ProcessSensoresController } from './process-sensores.controller';
 import { SystemContentoresController } from './system-contentores.controller';
+import { SystemDepositosController } from './system-depositos.controller';
 import { SystemInventarioService } from './system-inventario.service';
+import { SystemOtimizacaoController } from './system-otimizacao.controller';
+import { SystemRotasController } from './system-rotas.controller';
+import { SystemRotasService } from './system-rotas.service';
 import { SystemSensoresController } from './system-sensores.controller';
+import { TemporizadorRotas } from './temporizador-rotas';
 
 // Process APIs (Contas e acessos, Inventário, Rotas, Relatórios) + System APIs.
 @Module({
-  imports: [PrismaModule, AuthModule],
+  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot()],
   controllers: [
     HealthController,
     CoreAuthController,
     SystemContentoresController,
     SystemSensoresController,
+    SystemDepositosController,
+    SystemOtimizacaoController,
+    SystemRotasController,
     ProcessContentoresController,
     ProcessSensoresController,
+    ProcessRotasController,
   ],
   providers: [
     CoreAuthService,
     CoreMqttService,
     SystemInventarioService,
     ProcessInventarioService,
+    OtimizacaoOrs,
+    SystemRotasService,
+    GeracaoRotas,
+    TemporizadorRotas,
+    { provide: ClienteRotas, useClass: ClienteRotasHttp },
+    { provide: PublicadorRotas, useExisting: CoreMqttService },
+    { provide: RELOGIO, useValue: () => new Date() },
     { provide: APP_GUARD, useClass: ServiceAuthGuard },
   ],
 })

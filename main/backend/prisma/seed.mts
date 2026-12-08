@@ -161,6 +161,24 @@ async function main() {
       },
     });
   }
+
+  // Start and end of every route (KAN-28). No unique column on depositos, so look it up by name.
+  const deposito = {
+    nome: 'Depósito Central de Ponta Delgada',
+    latitude: 37.7445,
+    longitude: -25.652,
+  };
+  const existente = await prisma.deposito.findFirst({
+    where: { nome: deposito.nome },
+  });
+  if (existente) {
+    await prisma.deposito.update({
+      where: { id: existente.id },
+      data: deposito,
+    });
+  } else {
+    await prisma.deposito.create({ data: deposito });
+  }
 }
 
 main()

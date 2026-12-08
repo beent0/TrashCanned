@@ -6,12 +6,15 @@ import {
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { connect, MqttClient } from 'mqtt';
+import { PublicadorRotas } from './geracao-rotas';
 import { ContentorAtualizadoEvento } from './inventario.types';
+import { RotaDto } from './rotas.types';
 import {
   ROLE_MQTT_SENSOR,
   TOPICO_CONTENTOR_ATUALIZADO,
   TOPICO_DYNSEC_CONTROL,
   TOPICO_DYNSEC_RESPONSE,
+  TOPICO_ROTA_GERADA,
 } from './topicos';
 
 interface DynsecCommandResponse {
@@ -33,7 +36,9 @@ interface PendingDynsecRequest {
 }
 
 @Injectable()
-export class CoreMqttService implements OnModuleInit, OnModuleDestroy {
+export class CoreMqttService
+  implements OnModuleInit, OnModuleDestroy, PublicadorRotas
+{
   private readonly logger = new Logger(CoreMqttService.name);
   private cliente?: MqttClient;
   private readonly pending = new Map<string, PendingDynsecRequest>();
@@ -136,15 +141,30 @@ export class CoreMqttService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  async publicarContentorAtualizado(
+  publicarContentorAtualizado(
     evento: ContentorAtualizadoEvento,
+  ): Promise<void> {
+    return this.publicar(TOPICO_CONTENTOR_ATUALIZADO, evento, {
+      contentor_id: evento.contentor_id,
+    });
+  }
+
+  // Called after the route is committed (KAN-28).
+  publicarRotaGerada(rota: RotaDto): Promise<void> {
+    return this.publicar(TOPICO_ROTA_GERADA, rota, { rota_id: rota.id });
+  }
+
+  private async publicar(
+    topico: string,
+    evento: object,
+    contexto: Record<string, unknown>,
   ): Promise<void> {
     if (!this.cliente) {
       this.logger.warn(
         JSON.stringify({
           evento: 'mqtt_indisponivel_ignorado',
-          topico: TOPICO_CONTENTOR_ATUALIZADO,
-          contentor_id: evento.contentor_id,
+          topico,
+          ...contexto,
         }),
       );
       return;
@@ -152,14 +172,15 @@ export class CoreMqttService implements OnModuleInit, OnModuleDestroy {
 
     await new Promise<void>((resolve, reject) => {
       this.cliente!.publish(
-        TOPICO_CONTENTOR_ATUALIZADO,
+        topico,
         JSON.stringify(evento),
         { qos: 1 },
         (erro) => {
           if (erro) {
             this.logger.error(
               JSON.stringify({
-                evento: 'erro_publicacao_contentor',
+                evento: 'erro_publicacao',
+                topico,
                 erro: erro.message,
               }),
             );
