@@ -1,4 +1,4 @@
-import { dataAcores, distanciaKm } from './rotas-util';
+import { dataAcores, distanciaKm, eDataValida } from './rotas-util';
 
 describe('distanciaKm (haversine)', () => {
   it('Paris to London is about 343.5 km in a straight line', () => {
@@ -24,5 +24,23 @@ describe('dataAcores', () => {
 
   it('in summer (UTC+0) 00:30 UTC is the same day in the Azores', () => {
     expect(dataAcores(new Date('2026-07-15T00:30:00Z'))).toBe('2026-07-15');
+  });
+});
+
+describe('eDataValida', () => {
+  it.each(['2026-12-08', '2028-02-29'])('accepts the real day %s', (data) => {
+    expect(eDataValida(data)).toBe(true);
+  });
+
+  it.each([
+    '2026-02-30',
+    '2026-02-29',
+    '2026-13-01',
+    '08-12-2026',
+    '2026-12-8',
+    '',
+    20261208,
+  ])('refuses %p', (data) => {
+    expect(eDataValida(data)).toBe(false);
   });
 });

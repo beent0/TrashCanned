@@ -6,6 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { GeracaoRotas, MotivoSemRota } from './geracao-rotas';
+import { eDataValida } from './rotas-util';
 import { RotaDto } from './system-rotas.service';
 
 interface GerarRotaBody {
@@ -20,8 +21,6 @@ const MENSAGENS: Record<MotivoSemRota, string> = {
   rota_existente: 'Já existe uma rota para este dia.',
 };
 
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
-
 @Controller('process/rotas')
 export class ProcessRotasController {
   constructor(private readonly geracao: GeracaoRotas) {}
@@ -31,10 +30,7 @@ export class ProcessRotasController {
   async gerar(@Body() body: GerarRotaBody = {}): Promise<RotaDto> {
     const { data, deposito_id } = body ?? {};
     if (
-      (data !== undefined &&
-        (typeof data !== 'string' ||
-          !DATA.test(data) ||
-          Number.isNaN(Date.parse(data)))) ||
+      (data !== undefined && !eDataValida(data)) ||
       (deposito_id !== undefined && !Number.isInteger(deposito_id))
     ) {
       throw new BadRequestException(

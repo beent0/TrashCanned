@@ -28,3 +28,14 @@ const FORMATO_DATA_ACORES = new Intl.DateTimeFormat('en-CA', {
 export function dataAcores(agora: Date): string {
   return FORMATO_DATA_ACORES.format(agora);
 }
+
+// A real calendar day as AAAA-MM-DD: '2026-02-30' would otherwise roll over to March.
+export function eDataValida(data: unknown): data is string {
+  if (typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+    return false;
+  }
+  const dia = new Date(`${data}T00:00:00Z`);
+  return (
+    !Number.isNaN(dia.getTime()) && dia.toISOString().slice(0, 10) === data
+  );
+}

@@ -7,6 +7,7 @@ import {
 import { Prisma, RotaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { decidirGravacao } from './gravacao-rotas';
+import { eDataValida } from './rotas-util';
 
 export interface RotaCreateDto {
   data: string;
@@ -38,7 +39,6 @@ export interface RotaDto {
 }
 
 const ESTADOS_ATIVOS = [RotaEstado.APROVADA, RotaEstado.EM_CURSO];
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 const rotaComParagens = {
   paragens: { orderBy: { ordem: 'asc' }, include: { recolha: true } },
@@ -68,9 +68,7 @@ const paraDto = (r: RotaGravada): RotaDto => ({
 
 function validar(body: Partial<RotaCreateDto>): RotaCreateDto {
   const ok =
-    typeof body?.data === 'string' &&
-    DATA.test(body.data) &&
-    !Number.isNaN(Date.parse(body.data)) &&
+    eDataValida(body?.data) &&
     Number.isInteger(body.deposito_id) &&
     typeof body.otimizada === 'boolean' &&
     typeof body.distancia_estimada_km === 'number' &&
