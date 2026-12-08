@@ -66,7 +66,8 @@ describe('AlertasController (Monitorizacao)', () => {
           tipo: 'CONTENTOR_CHEIO',
           estado: 'ATIVO',
           data: '2026-06-01T10:00:00.000Z',
-          descricao: 'Contentor Dumpster_01 atingiu 96.0% (limiar crítico 95%).',
+          descricao:
+            'Contentor Dumpster_01 atingiu 96.0% (limiar crítico 95%).',
           contentor_id: 'Dumpster_01',
           sensor_id: 'SNS-SIM-001',
           reconhecido_por_id: null,
@@ -167,12 +168,15 @@ describe('AlertasController (Monitorizacao)', () => {
     [305, {}],
     [305, { utilizador_id: 0 }],
     [305, { utilizador_id: '2' }],
-  ])('rejeita parâmetros inválidos em reconhecer (%p, %p) com 400', async (id, body) => {
-    await expect(
-      controller.reconhecer(id, body as { utilizador_id?: unknown }),
-    ).rejects.toThrow(BadRequestException);
-    expect(findUnique).not.toHaveBeenCalled();
-  });
+  ])(
+    'rejeita parâmetros inválidos em reconhecer (%p, %p) com 400',
+    async (id, body) => {
+      await expect(
+        controller.reconhecer(id, body as { utilizador_id?: unknown }),
+      ).rejects.toThrow(BadRequestException);
+      expect(findUnique).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([AlertaEstado.ATIVO, AlertaEstado.RECONHECIDO])(
     'resolve um alerta %s e publica o evento atualizado',
@@ -181,8 +185,7 @@ describe('AlertasController (Monitorizacao)', () => {
       update.mockResolvedValue({
         ...alertaBase,
         estado: AlertaEstado.RESOLVIDO,
-        reconhecidoPorId:
-          estadoInicial === AlertaEstado.RECONHECIDO ? 2 : null,
+        reconhecidoPorId: estadoInicial === AlertaEstado.RECONHECIDO ? 2 : null,
         resolvidoPorId: 3,
       });
 
@@ -195,7 +198,10 @@ describe('AlertasController (Monitorizacao)', () => {
           resolvidoPorId: 3,
         },
       });
-      expect(publicar).toHaveBeenCalledWith(TOPICO_ALERTA_ATUALIZADO, resultado);
+      expect(publicar).toHaveBeenCalledWith(
+        TOPICO_ALERTA_ATUALIZADO,
+        resultado,
+      );
       expect(resultado).toEqual(
         expect.objectContaining({
           id: 305,
@@ -208,9 +214,9 @@ describe('AlertasController (Monitorizacao)', () => {
 
   it('devolve 404 ao resolver alerta inexistente', async () => {
     findUnique.mockResolvedValue(null);
-    await expect(controller.resolver(999, { utilizador_id: 3 })).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      controller.resolver(999, { utilizador_id: 3 }),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('devolve 422 ao resolver alerta já RESOLVIDO', async () => {
@@ -218,9 +224,9 @@ describe('AlertasController (Monitorizacao)', () => {
       ...alertaBase,
       estado: AlertaEstado.RESOLVIDO,
     });
-    await expect(controller.resolver(305, { utilizador_id: 3 })).rejects.toThrow(
-      UnprocessableEntityException,
-    );
+    await expect(
+      controller.resolver(305, { utilizador_id: 3 }),
+    ).rejects.toThrow(UnprocessableEntityException);
     expect(update).not.toHaveBeenCalled();
   });
 });

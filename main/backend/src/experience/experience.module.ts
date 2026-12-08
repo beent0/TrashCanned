@@ -25,11 +25,11 @@ import { EventosMqttService } from './eventos-mqtt.service';
     }),
   ],
   controllers: [
-  HealthController,
-  AlertasController,
-  ContentoresController,
-  ExperienceSensoresController,
-  ExperienceAuthController,
+    HealthController,
+    AlertasController,
+    ContentoresController,
+    ExperienceSensoresController,
+    ExperienceAuthController,
   ],
   providers: [
     ExperienceAuthService,

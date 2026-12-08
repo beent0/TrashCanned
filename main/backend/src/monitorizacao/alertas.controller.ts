@@ -156,7 +156,9 @@ export class AlertasController {
     return evento;
   }
 
-  private async publicarAtualizacao(evento: ReturnType<typeof alertaParaEvento>) {
+  private async publicarAtualizacao(
+    evento: ReturnType<typeof alertaParaEvento>,
+  ) {
     try {
       await this.publicador.publicar(TOPICO_ALERTA_ATUALIZADO, evento);
     } catch (erro: unknown) {
