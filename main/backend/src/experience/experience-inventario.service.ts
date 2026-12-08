@@ -41,6 +41,12 @@ export class ExperienceInventarioService {
     return process.env.MONITORIZACAO_URL ?? 'http://localhost:3000';
   }
 
+  // Forwards a call to core's Process API with the service token (also used by
+  // the routes controller, KAN-28).
+  chamarCore<T>(path: string, init?: RequestInit): Promise<T> {
+    return this.callService<T>(this.getCoreUrl(), path, 'core', init);
+  }
+
   private async callService<T>(
     baseUrl: string,
     path: string,

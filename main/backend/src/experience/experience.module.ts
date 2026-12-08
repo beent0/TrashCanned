@@ -10,6 +10,7 @@ import { ExperienceAuthController } from './auth.controller';
 import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
 import { ExperienceInventarioService } from './experience-inventario.service';
+import { ExperienceRotasController } from './rotas.controller';
 import { ExperienceSensoresController } from './sensores.controller';
 import { EventosGateway } from './eventos.gateway';
 import { EventosMqttService } from './eventos-mqtt.service';
@@ -28,6 +29,7 @@ import { EventosMqttService } from './eventos-mqtt.service';
     ContentoresController,
     ExperienceSensoresController,
     ExperienceAuthController,
+    ExperienceRotasController,
   ],
   providers: [
     ExperienceAuthService,
