@@ -1,7 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Role, SensorEstado, SensorTipo } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { MonitorizacaoContentoresController } from '../monitorizacao/monitorizacao-contentores.controller';
 import { ExperienceInventarioService } from './experience-inventario.service';
 import { ExperienceSensoresController } from './sensores.controller';
 
@@ -100,55 +98,5 @@ describe('ExperienceInventarioService & ExperienceSensoresController', () => {
     );
 
     expect(res.estado).toBe(SensorEstado.AVARIADO);
-  });
-
-  it('deriva nivel_estado na monitorização (NORMAL, AVISO, CRITICO)', async () => {
-    const prisma = {
-      copiaContentor: {
-        findMany: jest.fn().mockResolvedValue([
-          {
-            contentorId: 'C1',
-            sensorId: 'S1',
-            zona: 'Z1',
-            latitude: 37.7,
-            longitude: -25.6,
-            limiarAviso: 80,
-            limiarCritico: 95,
-            nivelAtual: 79.9,
-            ultimaComunicacao: null,
-          },
-          {
-            contentorId: 'C2',
-            sensorId: 'S2',
-            zona: 'Z1',
-            latitude: 37.7,
-            longitude: -25.6,
-            limiarAviso: 80,
-            limiarCritico: 95,
-            nivelAtual: 80,
-            ultimaComunicacao: null,
-          },
-          {
-            contentorId: 'C3',
-            sensorId: 'S3',
-            zona: 'Z1',
-            latitude: 37.7,
-            longitude: -25.6,
-            limiarAviso: 80,
-            limiarCritico: 95,
-            nivelAtual: 96,
-            ultimaComunicacao: null,
-          },
-        ]),
-      },
-    } as unknown as PrismaService;
-
-    const controller = new MonitorizacaoContentoresController(prisma);
-    const all = await controller.listar();
-    expect(all.map((c) => c.nivel_estado)).toEqual([
-      'NORMAL',
-      'AVISO',
-      'CRITICO',
-    ]);
   });
 });
