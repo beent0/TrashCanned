@@ -73,5 +73,6 @@ export interface ContentorAtualizadoEvento {
   contentor_id: string;
   contentor?: ContentorDto;
   sensor_id?: string | null;
+  sensor_associado_em?: string | null;
   correcao_pp?: number;
 }

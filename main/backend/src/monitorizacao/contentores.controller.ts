@@ -26,7 +26,7 @@ export class ContentoresController {
   async listar(@Query() query: ListarQuery) {
     const estados = lerEstados(query.estado);
     const linhas = await this.prisma.copiaContentor.findMany({
-      where: { ...(query.zona && { zona: query.zona }) },
+      where: { removidoEm: null, ...(query.zona && { zona: query.zona }) },
       orderBy: { contentorId: 'asc' },
     });
 

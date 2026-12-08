@@ -15,6 +15,11 @@ import {
   RecolhasRepository,
 } from './processamento-recolhas';
 import { RecolhasPrismaRepository } from './recolhas.prisma-repository';
+import { ContentoresPrismaRepository } from './contentores.prisma-repository';
+import {
+  ContentoresRepository,
+  SincronizacaoContentores,
+} from './sincronizacao-contentores';
 
 // Monitorização e Alertas: leituras MQTT, limiares, alertas, sensores sem comunicação.
 @Module({
@@ -28,6 +33,8 @@ import { RecolhasPrismaRepository } from './recolhas.prisma-repository';
     { provide: LeiturasRepository, useClass: LeiturasPrismaRepository },
     ProcessamentoRecolhas,
     { provide: RecolhasRepository, useClass: RecolhasPrismaRepository },
+    SincronizacaoContentores,
+    { provide: ContentoresRepository, useClass: ContentoresPrismaRepository },
   ],
 })
 export class MonitorizacaoModule {}

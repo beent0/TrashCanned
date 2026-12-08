@@ -9,9 +9,12 @@ import { connect, MqttClient } from 'mqtt';
 import { IngestaoLeituras } from './ingestao-leituras';
 import { Publicador } from './publicador';
 import { ProcessamentoRecolhas } from './processamento-recolhas';
+import { SincronizacaoContentores } from './sincronizacao-contentores';
 import {
+  SUBSCRICAO_CONTENTORES,
   SUBSCRICAO_LEITURAS,
   SUBSCRICAO_RECOLHAS,
+  TOPICO_CONTENTOR_ATUALIZADO,
   TOPICO_RECOLHA_REGISTADA,
 } from './topicos';
 
@@ -37,10 +40,16 @@ export class MqttService
     const recolhas = this.moduleRef.get(ProcessamentoRecolhas, {
       strict: false,
     });
-    const processar = (topico: string, mensagem: Buffer): Promise<unknown> =>
-      topico === TOPICO_RECOLHA_REGISTADA
-        ? recolhas.processarRecolha(topico, mensagem)
-        : ingestao.processarLeitura(topico, mensagem);
+    const contentores = this.moduleRef.get(SincronizacaoContentores, {
+      strict: false,
+    });
+    const processar = (topico: string, mensagem: Buffer): Promise<unknown> => {
+      if (topico === TOPICO_RECOLHA_REGISTADA)
+        return recolhas.processarRecolha(topico, mensagem);
+      if (topico === TOPICO_CONTENTOR_ATUALIZADO)
+        return contentores.processarContentor(topico, mensagem);
+      return ingestao.processarLeitura(topico, mensagem);
+    };
     const cliente = connect(process.env.MQTT_URL, {
       username: process.env.MQTT_USERNAME,
       password: process.env.MQTT_PASSWORD,
@@ -75,7 +84,7 @@ export class MqttService
     );
     cliente.on('connect', () => {
       cliente.subscribe(
-        [SUBSCRICAO_LEITURAS, SUBSCRICAO_RECOLHAS],
+        [SUBSCRICAO_LEITURAS, SUBSCRICAO_RECOLHAS, SUBSCRICAO_CONTENTORES],
         { qos: 1 },
         (erro) => {
           if (erro)
