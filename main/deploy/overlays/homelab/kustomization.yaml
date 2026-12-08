@@ -1,8 +1,14 @@
-# Homelab (k3s): copy .env.example to .env here first, then kubectl apply -k deploy/overlays/homelab
+# Homelab (k3s): deployed by Flux (KAN-78), which decrypts the SOPS Secrets below; see main/README.md for the manual path.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base
+  # SOPS-encrypted (KAN-77); Flux decrypts them with the sops-age key.
+  - secrets/trashcanned-db.sops.yaml
+  - secrets/trashcanned-mqtt.sops.yaml
+  - secrets/trashcanned-auth.sops.yaml
+  - secrets/mosquitto-tls.sops.yaml
+  - secrets/trashcanned-ingress-tls.sops.yaml
 images:
   - name: ghcr.io/beent0/trashcanned-migrate
     newTag: sha-a38da4d
@@ -12,13 +18,6 @@ images:
     newTag: sha-a38da4d
   - name: ghcr.io/beent0/trashcanned-experience
     newTag: sha-a38da4d
-secretGenerator:
-  # shortcut: real production TLS certs (mosquitto-tls, trashcanned-ingress-tls or cert-manager) and credentials
-  # (trashcanned-mqtt, trashcanned-auth) are replaced out-of-band / in KAN-77 (Sealed Secrets or SOPS).
-  # The base has no Secrets; the build fails when .env is missing.
-  - name: trashcanned-db
-    envs:
-      - .env
 patches:
   # No dev seed data on the homelab.
   - target: { kind: Job, name: migrate }
