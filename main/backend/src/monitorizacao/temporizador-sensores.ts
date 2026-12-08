@@ -10,7 +10,8 @@ import {
   VerificacaoSensores,
 } from './verificacao-sensores';
 
-const NOME = 'sensores-sem-comunicacao';
+// Name of the interval in Nest's SchedulerRegistry.
+const NOME_INTERVALO = 'sensores-sem-comunicacao';
 
 // SEM_COMUNICACAO_MIN: minutes without readings before a sensor is flagged. A bad value stops the service at boot.
 export function lerJanelaSemComunicacao(valor: string | undefined): number {
@@ -39,7 +40,7 @@ export class TemporizadorSensores implements OnApplicationBootstrap {
   onApplicationBootstrap(): void {
     const periodoMs = Math.min(60_000, (this.janelaMin * 60_000) / 2);
     this.agendador.addInterval(
-      NOME,
+      NOME_INTERVALO,
       setInterval(() => void this.correr(), periodoMs),
     );
   }

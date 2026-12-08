@@ -48,10 +48,10 @@ const formatoAcores = new Intl.DateTimeFormat('pt-PT', {
 
 // DD-MM-AAAA HH:MM in Azores local time, whatever the server's timezone.
 function horaAcores(data: Date): string {
-  const p = Object.fromEntries(
-    formatoAcores.formatToParts(data).map((x) => [x.type, x.value]),
+  const parte = Object.fromEntries(
+    formatoAcores.formatToParts(data).map(({ type, value }) => [type, value]),
   );
-  return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute} (Açores)`;
+  return `${parte.day}-${parte.month}-${parte.year} ${parte.hour}:${parte.minute} (Açores)`;
 }
 
 export function decidirSemComunicacao(
