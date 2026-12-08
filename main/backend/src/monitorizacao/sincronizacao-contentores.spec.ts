@@ -259,6 +259,36 @@ describe('SincronizacaoContentores', () => {
       expect(l.zona).toBe('Centro');
     });
 
+    it('ao mudar de sensor usa o associado_em do evento, nunca o do sensor anterior', async () => {
+      await processar(
+        evento({
+          sensor_id: 'S1',
+          sensor_associado_em: '2026-06-02T08:00:00Z',
+        }),
+      );
+      await processar(calib({ sensor_id: 'S2' }));
+      expect(repo.linhas.get('CNT-1')!.sensorAssociadoEm).toBeNull();
+      await processar(
+        calib({ sensor_id: 'S3', sensor_associado_em: '2026-07-01T00:00:00Z' }),
+      );
+      expect(repo.linhas.get('CNT-1')!.sensorAssociadoEm).toEqual(
+        new Date('2026-07-01T00:00:00Z'),
+      );
+    });
+
+    it('ao mudar de sensor liberta-o das outras linhas', async () => {
+      await processar(evento({ sensor_id: 'S1' }));
+      await processar(
+        evento({
+          contentor_id: 'CNT-2',
+          contentor: contentor({ id: 'CNT-2' }),
+        }),
+      );
+      await processar(calib({ contentor_id: 'CNT-2', sensor_id: 'S1' }));
+      expect(repo.linhas.get('CNT-1')!.sensorId).toBeNull();
+      expect(repo.linhas.get('CNT-2')!.sensorId).toBe('S1');
+    });
+
     it('linha desconhecida: regista e confirma sem criar', async () => {
       await processar(calib({ sensor_id: 'S1', correcao_pp: 1.5 }));
       expect(repo.linhas.size).toBe(0);

@@ -115,8 +115,13 @@ export class SincronizacaoContentores {
       }
       const sensorId = e.sensorId === undefined ? atual.sensorId : e.sensorId;
       if (sensorId) await tx.libertarSensor(sensorId, e.contentorId);
+      const mudou = sensorId !== atual.sensorId;
       await tx.atualizar(e.contentorId, {
         sensorId,
+        // A new sensor never inherits the previous sensor's association date.
+        ...(mudou && {
+          sensorAssociadoEm: sensorId ? (e.sensorAssociadoEm ?? null) : null,
+        }),
         correcaoPp: this.correcao(e, atual, sensorId),
       });
       return;
