@@ -25,6 +25,22 @@ export function criarPrismaTeste(): PrismaService {
   return new PrismaService();
 }
 
+// A container copy with the thresholds the suites rely on: warning 70 %, critical 90 %.
+export function copiaContentor(
+  contentorId: string,
+  sensorId: string | null = null,
+) {
+  return {
+    contentorId,
+    sensorId,
+    zona: 'Centro',
+    latitude: 37.74,
+    longitude: -25.67,
+    limiarAviso: 70,
+    limiarCritico: 90,
+  };
+}
+
 export async function truncar(prisma: PrismaService): Promise<void> {
   // CASCADE empties leituras and alertas, which reference the copy rows.
   await prisma.$executeRawUnsafe(

@@ -1,5 +1,6 @@
 import {
   continuaPendente,
+  copiaContentor,
   criarPrismaTeste,
   segurarEmTransacao,
   truncar,
@@ -20,16 +21,7 @@ function registar(contentorId: string) {
 
 beforeEach(async () => {
   await truncar(prisma);
-  await prisma.copiaContentor.create({
-    data: {
-      contentorId: 'CTN-1',
-      zona: 'Centro',
-      latitude: 37.74,
-      longitude: -25.67,
-      limiarAviso: 70,
-      limiarCritico: 90,
-    },
-  });
+  await prisma.copiaContentor.create({ data: copiaContentor('CTN-1') });
 });
 
 afterAll(() => prisma.$disconnect());

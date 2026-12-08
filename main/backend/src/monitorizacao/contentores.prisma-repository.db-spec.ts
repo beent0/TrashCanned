@@ -1,5 +1,6 @@
 import {
   continuaPendente,
+  copiaContentor,
   criarPrismaTeste,
   segurarEmTransacao,
   truncar,
@@ -8,18 +9,6 @@ import { ContentoresPrismaRepository } from './contentores.prisma-repository';
 
 const prisma = criarPrismaTeste();
 const repositorio = new ContentoresPrismaRepository(prisma);
-
-function copia(contentorId: string, sensorId: string | null) {
-  return {
-    contentorId,
-    sensorId,
-    zona: 'Centro',
-    latitude: 37.74,
-    longitude: -25.67,
-    limiarAviso: 70,
-    limiarCritico: 90,
-  };
-}
 
 // Moves the sensor to `destino` the way the sync does: release it elsewhere, then associate it.
 function mover(destino: string, antesDoCommit = () => Promise.resolve()) {
@@ -36,7 +25,11 @@ function mover(destino: string, antesDoCommit = () => Promise.resolve()) {
 beforeEach(async () => {
   await truncar(prisma);
   await prisma.copiaContentor.createMany({
-    data: [copia('CTN-1', 'SNS-1'), copia('CTN-2', null), copia('CTN-3', null)],
+    data: [
+      copiaContentor('CTN-1', 'SNS-1'),
+      copiaContentor('CTN-2'),
+      copiaContentor('CTN-3'),
+    ],
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   continuaPendente,
+  copiaContentor,
   criarPrismaTeste,
   segurarEmTransacao,
   truncar,
@@ -38,15 +39,7 @@ async function alertasPorTipo() {
 beforeEach(async () => {
   await truncar(prisma);
   await prisma.copiaContentor.create({
-    data: {
-      contentorId: 'CTN-1',
-      sensorId: 'SNS-1',
-      zona: 'Centro',
-      latitude: 37.74,
-      longitude: -25.67,
-      limiarAviso: 70,
-      limiarCritico: 90,
-    },
+    data: copiaContentor('CTN-1', 'SNS-1'),
   });
 });
 
