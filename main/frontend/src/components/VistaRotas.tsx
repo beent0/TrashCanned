@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import type { ParagemRota, PerfilUtilizador, Rota } from '../types/trashcanned';
+import { type Ponto, posicaoNoTrajeto } from '../simulador/posicaoNoTrajeto';
+
+// Demo truck (KAN-72): each leg takes the same time, whatever its length.
+const DURACAO_TRECHO_MS = 3000;
 
 interface Props {
   rotas: Rota[];
@@ -15,6 +19,7 @@ interface Props {
   onAjustarParagens: (rotaId: string, novasParagens: ParagemRota[]) => void;
   onIniciarRota: (rotaId: string) => void;
   onRegistarRecolha: (rotaId: string, contentorId: string) => void;
+  simuladorOperador?: boolean;
 }
 
 function tituloRota(id: string): string {
@@ -41,6 +46,7 @@ export function VistaRotas({
   onAjustarParagens,
   onIniciarRota,
   onRegistarRecolha,
+  simuladorOperador = false,
 }: Props) {
   const rotasVisiveis =
     perfil === 'OPERADOR' ? rotas.filter((r) => r.estado !== 'GERADA') : rotas;
@@ -131,6 +137,55 @@ export function VistaRotas({
       map.fitBounds(L.latLngBounds(pontos), { padding: [24, 24], maxZoom: 14 });
     }
   }, [rotaAtiva, modoAjustar]);
+
+  // Where the demo truck is now, per route; never sent to the backend.
+  const camiaoRef = useRef<{ rotaId: string; ponto: Ponto } | null>(null);
+  const comCamiao =
+    simuladorOperador && perfil === 'OPERADOR' && rotaAtiva?.estado === 'EM_CURSO' && !modoAjustar;
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!comCamiao || !map || !rotaAtiva) return;
+
+    const deposito: Ponto = [rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude];
+    const recolhidas = rotaAtiva.paragens.filter((p) => p.recolhido);
+    const ultima = recolhidas[recolhidas.length - 1];
+    const proxima = rotaAtiva.paragens.find((p) => !p.recolhido);
+
+    // After a reload, resume from the last stop picked up (or the depot).
+    if (camiaoRef.current?.rotaId !== rotaAtiva.id) {
+      camiaoRef.current = {
+        rotaId: rotaAtiva.id,
+        ponto: ultima ? [ultima.latitude, ultima.longitude] : deposito,
+      };
+    }
+    const camiao = camiaoRef.current;
+    const marcador = L.marker(camiao.ponto, {
+      icon: L.divIcon({ html: '🚛', className: '', iconSize: [28, 28], iconAnchor: [14, 14] }),
+      zIndexOffset: 1000,
+    })
+      .bindTooltip('Camião (simulado)')
+      .addTo(map);
+
+    // No next stop: the truck stays at the last one.
+    if (!proxima) return () => void marcador.remove();
+
+    const trecho: Ponto[] = [camiao.ponto, [proxima.latitude, proxima.longitude]];
+    const inicio = performance.now();
+    let frame = 0;
+    const avancar = (agora: number) => {
+      const fracao = Math.min(1, (agora - inicio) / DURACAO_TRECHO_MS);
+      camiao.ponto = posicaoNoTrajeto(trecho, fracao);
+      marcador.setLatLng(camiao.ponto);
+      if (fracao < 1) frame = requestAnimationFrame(avancar);
+    };
+    frame = requestAnimationFrame(avancar);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      marcador.remove();
+    };
+  }, [comCamiao, rotaAtiva]);
 
   function moverParagem(index: number, direcao: -1 | 1) {
     if (!rotaAtiva) return;
