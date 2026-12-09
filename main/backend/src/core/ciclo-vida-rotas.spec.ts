@@ -5,13 +5,13 @@ import {
   ClienteCicloVidaRotas,
   ContentorRota,
   PublicadorCicloVidaRotas,
-  RecolhaInseridaDto,
   RecolhaRegistadaEvento,
 } from './ciclo-vida-rotas';
 import {
   AtualizacaoRotaDto,
   DepositoDto,
   NovaRecolhaDto,
+  RecolhaInseridaDto,
   RotaDto,
   SubstituicaoParagensDto,
 } from './rotas.types';
@@ -256,11 +256,7 @@ describe('CicloVidaRotas', () => {
         ['B', 2],
         ['C', 3],
       ] as const) {
-        cliente.contentores.set(id, {
-          id,
-          localizacao: [0, longitude],
-          sensor_id: null,
-        });
+        cliente.contentores.set(id, { id, localizacao: [0, longitude] });
       }
     });
 

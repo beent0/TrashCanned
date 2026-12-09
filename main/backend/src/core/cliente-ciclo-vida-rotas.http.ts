@@ -61,7 +61,6 @@ export class ClienteCicloVidaRotasHttp implements ClienteCicloVidaRotas {
       ? {
           id: contentor.id,
           localizacao: contentor.localizacao,
-          sensor_id: contentor.sensor_id,
         }
       : null;
   }

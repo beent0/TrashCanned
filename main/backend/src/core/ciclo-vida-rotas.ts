@@ -26,12 +26,10 @@ import {
   SubstituicaoParagensDto,
 } from './rotas.types';
 
-export type { RecolhaDto, RecolhaInseridaDto } from './rotas.types';
-
+// What adjusting needs to know about a container: where it is.
 export interface ContentorRota {
   id: string;
   localizacao: Coordenadas;
-  sensor_id: string | null;
 }
 
 // openapi_v5 RecolhaRegistadaEvento (decision 20: operador_id is required).
