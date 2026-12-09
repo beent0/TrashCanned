@@ -198,6 +198,45 @@ describe('MqttService', () => {
     expect(cliente.subscribe).not.toHaveBeenCalled();
   });
 
+  it('ao encerrar também espera por uma leitura que chega depois de começar a espera', async () => {
+    const terminar: (() => void)[] = [];
+    const processarLeitura = jest.fn(
+      () => new Promise<void>((r) => terminar.push(r)),
+    );
+    const modulo = {
+      get: jest.fn((tipo: unknown) =>
+        tipo === IngestaoLeituras ? { processarLeitura } : {},
+      ),
+    };
+    const comLeitura = new MqttService(modulo as unknown as ModuleRef);
+    comLeitura.onModuleInit();
+    const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
+      customHandleAcks: (...a: unknown[]) => void;
+    };
+    const ordem: string[] = [];
+    cliente.endAsync.mockImplementation(() => {
+      ordem.push('end');
+      return Promise.resolve();
+    });
+    customHandleAcks('sensores/s1/leitura', Buffer.from('{}'), {}, () =>
+      ordem.push('puback s1'),
+    );
+
+    const encerramento = comLeitura.onApplicationShutdown();
+    await new Promise((r) => setImmediate(r));
+    // Delivered by the broker before it handled the unsubscribe.
+    customHandleAcks('sensores/s2/leitura', Buffer.from('{}'), {}, () =>
+      ordem.push('puback s2'),
+    );
+    terminar[0]();
+    await new Promise((r) => setImmediate(r));
+    expect(cliente.endAsync).not.toHaveBeenCalled();
+
+    terminar[1]();
+    await encerramento;
+    expect(ordem).toEqual(['puback s1', 'puback s2', 'end']);
+  });
+
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {
     delete process.env.MQTT_URL;
 

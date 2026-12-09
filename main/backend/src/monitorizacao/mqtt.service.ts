@@ -143,10 +143,15 @@ export class MqttService
         ESPERA_MAXIMA_PROCESSAMENTO_MS,
       );
     });
-    const resultado = await Promise.race([
-      Promise.allSettled([...this.emProcessamento]),
-      limite,
-    ]);
+    // Re-read the set until it is empty: QoS 1 messages the broker sent before handling the unsubscribe
+    // arrive after the wait started.
+    let resultado: unknown;
+    while (this.emProcessamento.size > 0 && resultado !== 'limite') {
+      resultado = await Promise.race([
+        Promise.allSettled([...this.emProcessamento]),
+        limite,
+      ]);
+    }
     clearTimeout(temporizador);
     if (resultado === 'limite') {
       this.logger.warn(
