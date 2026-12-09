@@ -317,7 +317,7 @@ export class SystemRotasService {
   private async aprovarEm(
     tx: Prisma.TransactionClient,
     id: number,
-    pedido: { operador_id: number; supervisor_id: number },
+    pedido: Extract<AtualizacaoRotaDto, { estado: 'APROVADA' }>,
   ): Promise<void> {
     const operador = await tx.utilizador.findUnique({
       where: { id: pedido.operador_id },
