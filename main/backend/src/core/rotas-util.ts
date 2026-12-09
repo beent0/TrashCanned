@@ -17,6 +17,22 @@ export function distanciaKm(a: Coordenadas, b: Coordenadas): number {
   return 2 * RAIO_TERRA_KM * Math.asin(Math.sqrt(h));
 }
 
+// Straight-line length of the loop depot → stops in order → depot, in km
+// rounded to 2 decimals: the estimate when ORS gives no road distance.
+export function distanciaCircuitoKm(
+  deposito: Coordenadas,
+  paragens: Coordenadas[],
+): number {
+  let total = 0;
+  let posicao = deposito;
+  for (const ponto of paragens) {
+    total += distanciaKm(posicao, ponto);
+    posicao = ponto;
+  }
+  total += distanciaKm(posicao, deposito);
+  return Math.round(total * 100) / 100;
+}
+
 const FORMATO_DATA_ACORES = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Atlantic/Azores',
   year: 'numeric',

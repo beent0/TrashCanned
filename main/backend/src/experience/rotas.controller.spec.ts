@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Role, RotaEstado } from '@prisma/client';
 import type { JwtUserPayload } from '../auth/auth.types';
+import { ROLES_KEY } from '../auth/decorators';
 import type { PaginaRotasDto, RotaDto } from '../core/rotas.types';
 import { ExperienceRotasController } from './rotas.controller';
 
@@ -153,5 +154,105 @@ describe('ExperienceRotasController', () => {
 
     fetchFalso.mockRejectedValueOnce(new TypeError('fetch failed'));
     await expect(controller.gerar({})).rejects.toThrow(BadGatewayException);
+  });
+
+  describe('ciclo de vida (KAN-57)', () => {
+    const pedidoN = (n: number) => {
+      const [url, init] = fetchFalso.mock.calls[n] as [string, RequestInit];
+      return {
+        caminho: new URL(url).pathname,
+        metodo: init.method,
+        corpo: init.body ? (JSON.parse(init.body as string) as unknown) : null,
+      };
+    };
+
+    it.each([
+      ['aprovar', [Role.SUPERVISOR]],
+      ['ajustar', [Role.SUPERVISOR]],
+      ['iniciar', [Role.OPERADOR]],
+      ['registarRecolha', [Role.OPERADOR]],
+    ] as const)('%s só para %j', (metodo, perfis) => {
+      const handler = Object.getOwnPropertyDescriptor(
+        ExperienceRotasController.prototype,
+        metodo,
+      )?.value as object;
+      expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual(perfis);
+    });
+
+    it('aprovar envia o operador escolhido e o supervisor autenticado', async () => {
+      fetchFalso.mockResolvedValueOnce(resposta(rotaExemplo));
+
+      await controller.aprovar(
+        21,
+        { operador_id: 3 },
+        utilizador(Role.SUPERVISOR, 2),
+      );
+
+      expect(pedidoN(0)).toEqual({
+        caminho: '/api/v1/process/rotas/21/aprovar',
+        metodo: 'PATCH',
+        corpo: { operador_id: 3, supervisor_id: 2 },
+      });
+    });
+
+    it('ajustar encaminha as paragens', async () => {
+      fetchFalso.mockResolvedValueOnce(resposta(rotaExemplo));
+      const paragens = [{ contentor_id: 'Dumpster_01', ordem: 1 }];
+
+      await controller.ajustar(21, { paragens });
+
+      expect(pedidoN(0)).toEqual({
+        caminho: '/api/v1/process/rotas/21/ajustar',
+        metodo: 'PUT',
+        corpo: { paragens },
+      });
+    });
+
+    it('iniciar envia o operador autenticado; outro operador recebe 403 sem iniciar', async () => {
+      fetchFalso
+        .mockResolvedValueOnce(resposta(rotaExemplo))
+        .mockResolvedValueOnce(resposta(rotaExemplo));
+      await controller.iniciar(21, utilizador(Role.OPERADOR, 3));
+      expect(pedidoN(1)).toEqual({
+        caminho: '/api/v1/process/rotas/21/iniciar',
+        metodo: 'PATCH',
+        corpo: { operador_id: 3 },
+      });
+
+      fetchFalso.mockClear();
+      fetchFalso.mockResolvedValueOnce(resposta(rotaExemplo));
+      await expect(
+        controller.iniciar(21, utilizador(Role.OPERADOR, 99)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(fetchFalso).toHaveBeenCalledTimes(1);
+    });
+
+    it('registarRecolha envia data_hora, observacoes e o operador autenticado; outro operador recebe 403', async () => {
+      const corpo = {
+        data_hora: '2026-12-08T08:40:00Z',
+        observacoes: 'Tampa partida',
+      };
+      fetchFalso
+        .mockResolvedValueOnce(resposta(rotaExemplo))
+        .mockResolvedValueOnce(resposta({ id: 88 }, 201));
+      await controller.registarRecolha(
+        21,
+        1,
+        corpo,
+        utilizador(Role.OPERADOR, 3),
+      );
+      expect(pedidoN(1)).toEqual({
+        caminho: '/api/v1/process/rotas/21/paragens/1/recolhas',
+        metodo: 'POST',
+        corpo: { ...corpo, operador_id: 3 },
+      });
+
+      fetchFalso.mockClear();
+      fetchFalso.mockResolvedValueOnce(resposta(rotaExemplo));
+      await expect(
+        controller.registarRecolha(21, 1, corpo, utilizador(Role.OPERADOR, 99)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(fetchFalso).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -174,11 +174,14 @@ jobs:
             sudo tar -xz -C /usr/local/bin kubeconform
       - name: Validate Kustomize overlays
         run: |
-          trap 'rm -f main/deploy/overlays/homelab/.env' EXIT
-          cp main/deploy/overlays/homelab/.env.example main/deploy/overlays/homelab/.env
           kubectl kustomize main/deploy/base | kubeconform -strict -summary
           kubectl kustomize main/deploy/overlays/local | kubeconform -strict -summary
-          kubectl kustomize main/deploy/overlays/homelab | kubeconform -strict -summary
+          kubectl kustomize main/deploy/overlays/homelab | kubeconform -strict -skip Secret -summary
+      # A plaintext Secret committed to the homelab overlay would leak it; every value must be SOPS ciphertext.
+      - name: Homelab Secrets are SOPS-encrypted (KAN-77)
+        run: |
+          bad=$(kubectl kustomize main/deploy/overlays/homelab | yq 'select(.kind == "Secret") | select((has("sops") | not) or ([.data[], .stringData[]] | any_c(test("^ENC\[") | not))) | .metadata.name')
+          if [ -n "$bad" ]; then echo "Plaintext Secrets:"; echo "$bad"; exit 1; fi
 
   # Builds each image once; pushes to GHCR only on main (PRs build without pushing).
   images:

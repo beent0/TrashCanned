@@ -5,15 +5,26 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
+  Put,
   Query,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { inteiro, inteiroOpcional, lerEstadoRota } from '../consultas';
 import { chamarServicoInterno, urlSystem } from '../servicos-internos';
+import { CicloVidaRotas } from './ciclo-vida-rotas';
 import { GeracaoRotas, MotivoSemRota } from './geracao-rotas';
 import { eDataValida } from './rotas-util';
-import { PaginaRotasDto, RotaDto } from './rotas.types';
+import { PaginaRotasDto, RecolhaDto, RotaDto } from './rotas.types';
+
+// An integer id from the body, or 400.
+function idObrigatorio(nome: string, valor: unknown): number {
+  if (!Number.isInteger(valor) || (valor as number) < 1) {
+    throw new BadRequestException(`${nome} tem de ser um inteiro positivo.`);
+  }
+  return valor as number;
+}
 
 interface GerarRotaBody {
   data?: string;
@@ -29,7 +40,10 @@ const MENSAGENS: Record<MotivoSemRota, string> = {
 
 @Controller('process/rotas')
 export class ProcessRotasController {
-  constructor(private readonly geracao: GeracaoRotas) {}
+  constructor(
+    private readonly geracao: GeracaoRotas,
+    private readonly ciclo: CicloVidaRotas,
+  ) {}
 
   @Get()
   listar(
@@ -89,5 +103,56 @@ export class ProcessRotasController {
       throw new UnprocessableEntityException(MENSAGENS[resultado.motivo]);
     }
     return resultado.rota;
+  }
+
+  // UC10–UC13 (KAN-57): the rules live in CicloVidaRotas.
+  @Patch(':rotaId/aprovar')
+  aprovar(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+    @Body() body: { operador_id?: unknown; supervisor_id?: unknown } = {},
+  ): Promise<RotaDto> {
+    return this.ciclo.aprovar(rotaId, {
+      operadorId: idObrigatorio('operador_id', body?.operador_id),
+      supervisorId: idObrigatorio('supervisor_id', body?.supervisor_id),
+    });
+  }
+
+  @Put(':rotaId/ajustar')
+  ajustar(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+    @Body() body: { paragens?: unknown } = {},
+  ): Promise<RotaDto> {
+    return this.ciclo.ajustar(rotaId, body?.paragens);
+  }
+
+  @Patch(':rotaId/iniciar')
+  iniciar(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+    @Body() body: { operador_id?: unknown } = {},
+  ): Promise<RotaDto> {
+    return this.ciclo.iniciar(rotaId, {
+      operadorId: idObrigatorio('operador_id', body?.operador_id),
+    });
+  }
+
+  @Post(':rotaId/paragens/:paragemId/recolhas')
+  registarRecolha(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+    @Param('paragemId', ParseIntPipe) paragemId: number,
+    @Body()
+    body: {
+      data_hora?: unknown;
+      observacoes?: unknown;
+      operador_id?: unknown;
+    } = {},
+  ): Promise<RecolhaDto> {
+    if (body?.observacoes != null && typeof body.observacoes !== 'string') {
+      throw new BadRequestException('observacoes tem de ser texto.');
+    }
+    return this.ciclo.registarRecolha(rotaId, paragemId, {
+      operadorId: idObrigatorio('operador_id', body?.operador_id),
+      dataHora: body?.data_hora,
+      observacoes: body?.observacoes ?? null,
+    });
   }
 }

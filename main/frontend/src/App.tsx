@@ -4,6 +4,7 @@ import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
 import { VistaRotas } from './components/VistaRotas';
 import { VistaTecnico } from './components/VistaTecnico';
+import { VistaAdmin } from './components/VistaAdmin';
 import {
   type AlertaEvento,
   type NivelAtualizadoEvento,
@@ -954,8 +955,19 @@ export function App() {
           />
         )}
 
-        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-61) */}
-        {(secao === 'ADMIN' || secao === 'RELATORIOS') && (
+        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-60, KAN-61) */}
+        {secao === 'ADMIN' && (
+          <VistaAdmin
+            token={token}
+            utilizadorAtualId={utilizador?.id ?? null}
+            contentoresFallback={contentores}
+            onSessaoExpirada={sessaoExpirada}
+            onContentoresAlterados={carregarContentores}
+          />
+        )}
+
+        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-60, KAN-61) */}
+        {(secao === 'RELATORIOS') && (
           <div className="tc-card">
             <h2 style={{ marginTop: 0 }}>Secção: {secao}</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: 0 }}>
