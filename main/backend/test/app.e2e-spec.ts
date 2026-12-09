@@ -147,3 +147,50 @@ describe.each<[string, Type, boolean]>([
     });
   }
 });
+
+// Start in any order (KAN-74): with the real PrismaService and Postgres unreachable, the service still boots;
+// the pg adapter connects lazily, so readiness is what keeps traffic away until the database answers.
+describe.each<[string, Type]>([
+  ['core', CoreModule],
+  ['monitorizacao', MonitorizacaoModule],
+])('%s sem base de dados no arranque (e2e)', (_name, root) => {
+  const ambienteOriginal = { ...process.env };
+  let app: INestApplication<App>;
+
+  beforeEach(async () => {
+    process.env.DATABASE_URL =
+      'postgresql://ninguem:nada@127.0.0.1:1/inexistente';
+    process.env.MQTT_URL = 'mqtt://broker:1883';
+    connectMock.mockReset().mockReturnValue({
+      connected: true,
+      on: jest.fn(),
+      subscribe: jest.fn(),
+      unsubscribe: jest.fn(),
+      endAsync: jest.fn().mockResolvedValue(undefined),
+    } as never);
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [root],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+    process.env = ambienteOriginal;
+  });
+
+  it('arranca, responde a live e fica não pronto a nomear o postgres', async () => {
+    await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);
+    await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .expect(503)
+      .expect((res) =>
+        expect(res.body).toMatchObject({
+          error: { postgres: { status: 'down' } },
+        }),
+      );
+  });
+});

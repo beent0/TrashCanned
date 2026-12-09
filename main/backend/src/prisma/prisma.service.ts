@@ -1,3 +1,4 @@
+// Dev only: loads backend/.env for `npm run start:dev`. Images exclude .env and dotenv never overrides a variable already set, so in containers all config comes from the environment (KAN-74).
 import 'dotenv/config';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
@@ -15,6 +16,7 @@ export class PrismaService
     super({ adapter });
   }
 
+  // Does not reach the database: the pg adapter connects per query, so a service boots without Postgres and readiness gates traffic (KAN-74).
   async onModuleInit(): Promise<void> {
     if (process.env.DATABASE_URL) {
       await this.$connect();
