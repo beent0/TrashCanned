@@ -6,6 +6,10 @@ import {
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { connect, MqttClient } from 'mqtt';
+import {
+  PublicadorCicloVidaRotas,
+  RecolhaRegistadaEvento,
+} from './ciclo-vida-rotas';
 import { PublicadorRotas } from './geracao-rotas';
 import { ContentorAtualizadoEvento } from './inventario.types';
 import { RotaDto } from './rotas.types';
@@ -14,6 +18,8 @@ import {
   TOPICO_CONTENTOR_ATUALIZADO,
   TOPICO_DYNSEC_CONTROL,
   TOPICO_DYNSEC_RESPONSE,
+  TOPICO_RECOLHA_REGISTADA,
+  TOPICO_ROTA_ATUALIZADA,
   TOPICO_ROTA_GERADA,
 } from './topicos';
 
@@ -37,7 +43,11 @@ interface PendingDynsecRequest {
 
 @Injectable()
 export class CoreMqttService
-  implements OnModuleInit, OnModuleDestroy, PublicadorRotas
+  implements
+    OnModuleInit,
+    OnModuleDestroy,
+    PublicadorRotas,
+    PublicadorCicloVidaRotas
 {
   private readonly logger = new Logger(CoreMqttService.name);
   private cliente?: MqttClient;
@@ -152,6 +162,18 @@ export class CoreMqttService
   // Called after the route is committed (KAN-28).
   publicarRotaGerada(rota: RotaDto): Promise<void> {
     return this.publicar(TOPICO_ROTA_GERADA, rota, { rota_id: rota.id });
+  }
+
+  // After each lifecycle step is committed (KAN-57).
+  publicarRotaAtualizada(rota: RotaDto): Promise<void> {
+    return this.publicar(TOPICO_ROTA_ATUALIZADA, rota, { rota_id: rota.id });
+  }
+
+  publicarRecolhaRegistada(evento: RecolhaRegistadaEvento): Promise<void> {
+    return this.publicar(TOPICO_RECOLHA_REGISTADA, evento, {
+      rota_id: evento.rota_id,
+      recolha_id: evento.recolha_id,
+    });
   }
 
   private async publicar(

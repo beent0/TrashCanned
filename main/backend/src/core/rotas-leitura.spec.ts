@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, RotaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CicloVidaRotas } from './ciclo-vida-rotas';
 import { GeracaoRotas } from './geracao-rotas';
 import { ProcessRotasController } from './process-rotas.controller';
 import { SystemRotasController } from './system-rotas.controller';
@@ -164,7 +165,10 @@ describe('Leitura de rotas (System + Process)', () => {
   describe('ProcessRotasController', () => {
     let fetchFalso: jest.SpyInstance;
     const geracaoFalsa = { gerar: jest.fn() } as unknown as GeracaoRotas;
-    const controller = new ProcessRotasController(geracaoFalsa);
+    const controller = new ProcessRotasController(
+      geracaoFalsa,
+      {} as CicloVidaRotas,
+    );
     const paginaExemplo = {
       total: 1,
       page: 1,
