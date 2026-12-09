@@ -224,7 +224,7 @@ describe('Leitura de rotas (System + Process)', () => {
     });
   });
 
-  describe('ProcessRotasController lifecycle input (KAN-57)', () => {
+  describe('ProcessRotasController: entrada do ciclo de vida (KAN-57)', () => {
     const ciclo = {
       aprovar: jest.fn().mockResolvedValue({ id: 14 }),
       ajustar: jest.fn().mockResolvedValue({ id: 14 }),
@@ -238,7 +238,7 @@ describe('Leitura de rotas (System + Process)', () => {
 
     beforeEach(() => jest.clearAllMocks());
 
-    it('aprovar passes the operator and supervisor ids on', async () => {
+    it('aprovar encaminha os ids do operador e do supervisor', async () => {
       await controller.aprovar(14, { operador_id: 12, supervisor_id: 3 });
       expect(ciclo.aprovar).toHaveBeenCalledWith(14, {
         operadorId: 12,
@@ -247,28 +247,28 @@ describe('Leitura de rotas (System + Process)', () => {
     });
 
     it.each([
-      ['no operador_id', { supervisor_id: 3 }],
-      ['no supervisor_id', { operador_id: 12 }],
-      ['a text operador_id', { operador_id: '12', supervisor_id: 3 }],
-      ['a zero supervisor_id', { operador_id: 12, supervisor_id: 0 }],
-    ])('aprovar answers 400 for %s', (_caso, body) => {
+      ['sem operador_id', { supervisor_id: 3 }],
+      ['sem supervisor_id', { operador_id: 12 }],
+      ['operador_id em texto', { operador_id: '12', supervisor_id: 3 }],
+      ['supervisor_id a zero', { operador_id: 12, supervisor_id: 0 }],
+    ])('aprovar responde 400 %s', (_caso, body) => {
       expect(() => controller.aprovar(14, body)).toThrow(BadRequestException);
       expect(ciclo.aprovar).not.toHaveBeenCalled();
     });
 
-    it('iniciar answers 400 without an integer operador_id', () => {
+    it('iniciar responde 400 sem operador_id inteiro', () => {
       expect(() => controller.iniciar(14, { operador_id: 1.5 })).toThrow(
         BadRequestException,
       );
       expect(ciclo.iniciar).not.toHaveBeenCalled();
     });
 
-    it('ajustar hands the raw paragens to the lifecycle, which validates them', async () => {
+    it('ajustar passa as paragens em bruto ao ciclo de vida, que as valida', async () => {
       await controller.ajustar(14, { paragens: 'nada' });
       expect(ciclo.ajustar).toHaveBeenCalledWith(14, 'nada');
     });
 
-    it('registarRecolha passes the pickup on, with observacoes defaulting to null', async () => {
+    it('registarRecolha encaminha a recolha, com observacoes a null por omissão', async () => {
       await controller.registarRecolha(14, 51, {
         data_hora: '2026-12-08T08:40:00Z',
         operador_id: 12,
@@ -281,12 +281,12 @@ describe('Leitura de rotas (System + Process)', () => {
     });
 
     it.each([
-      ['no operador_id', { data_hora: '2026-12-08T08:40:00Z' }],
+      ['sem operador_id', { data_hora: '2026-12-08T08:40:00Z' }],
       [
-        'observacoes that are not text',
+        'com observacoes que não são texto',
         { data_hora: '2026-12-08T08:40:00Z', operador_id: 12, observacoes: 7 },
       ],
-    ])('registarRecolha answers 400 for %s', (_caso, body) => {
+    ])('registarRecolha responde 400 %s', (_caso, body) => {
       expect(() => controller.registarRecolha(14, 51, body)).toThrow(
         BadRequestException,
       );
