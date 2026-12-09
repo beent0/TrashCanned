@@ -1,0 +1,323 @@
+import { HttpException, Logger } from '@nestjs/common';
+import { RotaEstado } from '@prisma/client';
+import {
+  AtualizacaoRota,
+  CicloVidaRotas,
+  ClienteCicloVidaRotas,
+  ContentorRota,
+  NovaRecolha,
+  PublicadorCicloVidaRotas,
+  RecolhaDto,
+  RecolhaRegistadaEvento,
+  SubstituicaoParagens,
+} from './ciclo-vida-rotas';
+import { DepositoDto, RotaDto } from './rotas.types';
+
+// Winter: 2026-12-08 09:00 UTC is 08:00 in the Azores, same day.
+const AGORA = new Date('2026-12-08T09:00:00Z');
+
+const DEPOSITO_PD: DepositoDto = {
+  id: 1,
+  nome: 'Depósito Central de Ponta Delgada',
+  localizacao: [37.7445, -25.652],
+};
+
+const rotaBase = (alteracoes: Partial<RotaDto> = {}): RotaDto => ({
+  id: 18,
+  data: '2026-12-08',
+  estado: RotaEstado.GERADA,
+  deposito_id: 1,
+  supervisor_id: null,
+  operador_id: null,
+  otimizada: true,
+  distancia_estimada_km: 12.5,
+  duracao_estimada_min: 30,
+  hora_inicio: null,
+  hora_fim: null,
+  paragens: [
+    { id: 51, ordem: 1, contentor_id: 'Dumpster_01', recolhida: false },
+    { id: 52, ordem: 2, contentor_id: 'Dumpster_02', recolhida: false },
+  ],
+  ...alteracoes,
+});
+
+// Stands in for the System API: keeps routes in memory and applies writes the
+// way System does, so the lifecycle is observed through what it returns.
+class ClienteEmMemoria implements ClienteCicloVidaRotas {
+  rotas = new Map<number, RotaDto>();
+  contentores = new Map<string, ContentorRota>();
+  depositos: DepositoDto[] = [DEPOSITO_PD];
+  pendentes: string[] = [];
+  atualizacoes: { id: number; alteracao: AtualizacaoRota }[] = [];
+  substituicoes: { id: number; pedido: SubstituicaoParagens }[] = [];
+  recolhas: { rotaId: number; paragemId: number; pedido: NovaRecolha }[] = [];
+  erroAoEscrever?: Error;
+
+  guardar(rota: RotaDto) {
+    this.rotas.set(rota.id, structuredClone(rota));
+  }
+
+  rota(id: number) {
+    const rota = this.rotas.get(id);
+    return Promise.resolve(rota ? structuredClone(rota) : null);
+  }
+  rotasEmCurso(operadorId: number) {
+    return Promise.resolve(
+      [...this.rotas.values()].filter(
+        (r) => r.estado === RotaEstado.EM_CURSO && r.operador_id === operadorId,
+      ),
+    );
+  }
+  contentor(id: string) {
+    return Promise.resolve(this.contentores.get(id) ?? null);
+  }
+  deposito(id: number) {
+    return Promise.resolve(this.depositos.find((d) => d.id === id) ?? null);
+  }
+  contentoresPendentes() {
+    return Promise.resolve(this.pendentes);
+  }
+  atualizarRota(id: number, alteracao: AtualizacaoRota) {
+    if (this.erroAoEscrever) return Promise.reject(this.erroAoEscrever);
+    this.atualizacoes.push({ id, alteracao });
+    const rota = { ...this.rotas.get(id)!, ...alteracao };
+    this.guardar(rota);
+    return this.rota(id) as Promise<RotaDto>;
+  }
+  substituirParagens(id: number, pedido: SubstituicaoParagens) {
+    if (this.erroAoEscrever) return Promise.reject(this.erroAoEscrever);
+    this.substituicoes.push({ id, pedido });
+    const rota = this.rotas.get(id)!;
+    this.guardar({
+      ...rota,
+      otimizada: pedido.otimizada,
+      distancia_estimada_km: pedido.distancia_estimada_km,
+      duracao_estimada_min: pedido.duracao_estimada_min,
+      paragens: pedido.paragens.map((p, i) => ({
+        id: 200 + i,
+        ordem: p.ordem,
+        contentor_id: p.contentor_id,
+        recolhida: false,
+      })),
+    });
+    return this.rota(id) as Promise<RotaDto>;
+  }
+  inserirRecolha(rotaId: number, paragemId: number, pedido: NovaRecolha) {
+    if (this.erroAoEscrever) return Promise.reject(this.erroAoEscrever);
+    this.recolhas.push({ rotaId, paragemId, pedido });
+    const rota = this.rotas.get(rotaId)!;
+    const paragens = rota.paragens.map((p) =>
+      p.id === paragemId ? { ...p, recolhida: true } : p,
+    );
+    const concluida = paragens.every((p) => p.recolhida);
+    this.guardar({
+      ...rota,
+      paragens,
+      ...(concluida
+        ? { estado: RotaEstado.CONCLUIDA, hora_fim: pedido.data_hora }
+        : {}),
+    });
+    const recolha: RecolhaDto = {
+      id: 88,
+      paragem_id: paragemId,
+      operador_id: pedido.operador_id,
+      data_hora: pedido.data_hora,
+      observacoes: pedido.observacoes ?? null,
+      rota_concluida: concluida,
+    };
+    return Promise.resolve(recolha);
+  }
+}
+
+class PublicadorFalso implements PublicadorCicloVidaRotas {
+  eventos: (
+    | { topico: 'rota.atualizada'; payload: RotaDto }
+    | { topico: 'recolha.registada'; payload: RecolhaRegistadaEvento }
+  )[] = [];
+  erro?: Error;
+  publicarRotaAtualizada(rota: RotaDto) {
+    if (this.erro) return Promise.reject(this.erro);
+    this.eventos.push({ topico: 'rota.atualizada', payload: rota });
+    return Promise.resolve();
+  }
+  publicarRecolhaRegistada(evento: RecolhaRegistadaEvento) {
+    if (this.erro) return Promise.reject(this.erro);
+    this.eventos.push({ topico: 'recolha.registada', payload: evento });
+    return Promise.resolve();
+  }
+}
+
+const estado = async (promessa: Promise<unknown>): Promise<number> => {
+  try {
+    await promessa;
+  } catch (erro) {
+    if (erro instanceof HttpException) return erro.getStatus();
+    throw erro;
+  }
+  throw new Error('expected an HttpException');
+};
+
+describe('CicloVidaRotas', () => {
+  let cliente: ClienteEmMemoria;
+  let publicador: PublicadorFalso;
+  let ciclo: CicloVidaRotas;
+  let agora: Date;
+
+  beforeAll(() => {
+    Logger.overrideLogger(false);
+  });
+  afterAll(() => {
+    Logger.overrideLogger(['log', 'error', 'warn']);
+  });
+
+  beforeEach(() => {
+    cliente = new ClienteEmMemoria();
+    publicador = new PublicadorFalso();
+    agora = AGORA;
+    ciclo = new CicloVidaRotas(cliente, publicador, () => agora);
+  });
+
+  describe('aprovar', () => {
+    it('approves a GERADA route for the operator, records the supervisor and announces it', async () => {
+      cliente.guardar(rotaBase());
+
+      const rota = await ciclo.aprovar(18, { operadorId: 12, supervisorId: 3 });
+
+      expect(rota).toMatchObject({
+        id: 18,
+        estado: RotaEstado.APROVADA,
+        operador_id: 12,
+        supervisor_id: 3,
+      });
+      expect(publicador.eventos).toEqual([
+        { topico: 'rota.atualizada', payload: rota },
+      ]);
+    });
+
+    it('answers 404 for a route that does not exist', async () => {
+      expect(
+        await estado(ciclo.aprovar(99, { operadorId: 12, supervisorId: 3 })),
+      ).toBe(404);
+    });
+
+    it.each([RotaEstado.APROVADA, RotaEstado.EM_CURSO, RotaEstado.CONCLUIDA])(
+      'answers 422 for a route that is %s, without writing or announcing',
+      async (atual) => {
+        cliente.guardar(rotaBase({ estado: atual, operador_id: 7 }));
+
+        expect(
+          await estado(ciclo.aprovar(18, { operadorId: 12, supervisorId: 3 })),
+        ).toBe(422);
+        expect(cliente.atualizacoes).toEqual([]);
+        expect(publicador.eventos).toEqual([]);
+      },
+    );
+
+    it.each([409, 422])(
+      'passes on System refusing the approval with %i, without announcing',
+      async (codigo) => {
+        // 409: approved meanwhile; 422: not an active OPERADOR.
+        cliente.guardar(rotaBase());
+        cliente.erroAoEscrever = new HttpException('System', codigo);
+
+        expect(
+          await estado(ciclo.aprovar(18, { operadorId: 12, supervisorId: 3 })),
+        ).toBe(codigo);
+        expect(publicador.eventos).toEqual([]);
+      },
+    );
+
+    it('still returns the approved route when the announcement fails', async () => {
+      cliente.guardar(rotaBase());
+      publicador.erro = new Error('broker down');
+
+      const rota = await ciclo.aprovar(18, { operadorId: 12, supervisorId: 3 });
+
+      expect(rota.estado).toBe(RotaEstado.APROVADA);
+    });
+  });
+
+  describe('iniciar', () => {
+    const aprovada = (alteracoes: Partial<RotaDto> = {}) =>
+      rotaBase({
+        estado: RotaEstado.APROVADA,
+        operador_id: 12,
+        supervisor_id: 3,
+        ...alteracoes,
+      });
+
+    it("starts the operator's approved route today, stamps hora_inicio and announces it", async () => {
+      cliente.guardar(aprovada());
+
+      const rota = await ciclo.iniciar(18, { operadorId: 12 });
+
+      expect(rota).toMatchObject({
+        estado: RotaEstado.EM_CURSO,
+        hora_inicio: '2026-12-08T09:00:00.000Z',
+      });
+      expect(publicador.eventos).toEqual([
+        { topico: 'rota.atualizada', payload: rota },
+      ]);
+    });
+
+    it('answers 422 when the operator is not the one assigned, without writing', async () => {
+      cliente.guardar(aprovada());
+
+      expect(await estado(ciclo.iniciar(18, { operadorId: 13 }))).toBe(422);
+      expect(cliente.atualizacoes).toEqual([]);
+    });
+
+    it.each([RotaEstado.EM_CURSO, RotaEstado.CONCLUIDA])(
+      'answers 422 for a route that is %s',
+      async (atual) => {
+        cliente.guardar(aprovada({ estado: atual }));
+
+        expect(await estado(ciclo.iniciar(18, { operadorId: 12 }))).toBe(422);
+        expect(cliente.atualizacoes).toEqual([]);
+      },
+    );
+
+    it.each(['2026-12-07', '2026-12-09'])(
+      'answers 422 for a route dated %s when today in the Azores is 2026-12-08',
+      async (data) => {
+        cliente.guardar(aprovada({ data }));
+
+        expect(await estado(ciclo.iniciar(18, { operadorId: 12 }))).toBe(422);
+        expect(cliente.atualizacoes).toEqual([]);
+      },
+    );
+
+    it('uses the Azores day: at 23:30 in winter (00:30 UTC next day) the route of the 8th still starts', async () => {
+      agora = new Date('2026-12-09T00:30:00Z');
+      cliente.guardar(aprovada({ data: '2026-12-08' }));
+
+      const rota = await ciclo.iniciar(18, { operadorId: 12 });
+
+      expect(rota.estado).toBe(RotaEstado.EM_CURSO);
+    });
+
+    it('answers 422 when the operator already has a route EM_CURSO', async () => {
+      cliente.guardar(aprovada());
+      cliente.guardar(
+        aprovada({ id: 17, data: '2026-12-07', estado: RotaEstado.EM_CURSO }),
+      );
+
+      expect(await estado(ciclo.iniciar(18, { operadorId: 12 }))).toBe(422);
+      expect(cliente.atualizacoes).toEqual([]);
+    });
+
+    it.each([409, 422])(
+      'passes on System refusing the start with %i, without announcing',
+      async (codigo) => {
+        // 409: started meanwhile; 422: another start won the operator's lock.
+        cliente.guardar(aprovada());
+        cliente.erroAoEscrever = new HttpException('System', codigo);
+
+        expect(await estado(ciclo.iniciar(18, { operadorId: 12 }))).toBe(
+          codigo,
+        );
+        expect(publicador.eventos).toEqual([]);
+      },
+    );
+  });
+});
