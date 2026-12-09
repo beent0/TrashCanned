@@ -1,17 +1,26 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma, RotaEstado } from '@prisma/client';
+import { Prisma, Role, RotaEstado } from '@prisma/client';
+import { isPrismaErrorCode } from '../prisma/erros-prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
-import { diaUtc, eDataValida } from './rotas-util';
-import { PaginaRotasDto, RotaCreateDto, RotaDto } from './rotas.types';
-
-const ESTADOS_ATIVOS = [RotaEstado.APROVADA, RotaEstado.EM_CURSO];
+import { RELOGIO } from './relogio';
+import { dataAcores, diaUtc, eDataValida } from './rotas-util';
+import {
+  AtualizacaoRotaDto,
+  NovaRecolhaDto,
+  PaginaRotasDto,
+  RecolhaInseridaDto,
+  RotaCreateDto,
+  RotaDto,
+  SubstituicaoParagensDto,
+} from './rotas.types';
 
 const rotaComParagens = {
   paragens: { orderBy: { ordem: 'asc' }, include: { recolha: true } },
@@ -62,6 +71,77 @@ function validar(body: Partial<RotaCreateDto>): RotaCreateDto {
   return body as RotaCreateDto;
 }
 
+function validarAtualizacao(body: unknown): AtualizacaoRotaDto {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const { operador_id, supervisor_id, hora_inicio } = b;
+  if (
+    b.estado === RotaEstado.APROVADA &&
+    typeof operador_id === 'number' &&
+    Number.isInteger(operador_id) &&
+    typeof supervisor_id === 'number' &&
+    Number.isInteger(supervisor_id)
+  ) {
+    return { estado: RotaEstado.APROVADA, operador_id, supervisor_id };
+  }
+  if (
+    b.estado === RotaEstado.EM_CURSO &&
+    typeof hora_inicio === 'string' &&
+    !Number.isNaN(new Date(hora_inicio).getTime())
+  ) {
+    return { estado: RotaEstado.EM_CURSO, hora_inicio };
+  }
+  throw new BadRequestException(
+    'estado APROVADA exige operador_id e supervisor_id; EM_CURSO exige hora_inicio.',
+  );
+}
+
+function validarSubstituicao(body: unknown): SubstituicaoParagensDto {
+  const b = (body ?? {}) as Partial<SubstituicaoParagensDto>;
+  const ok =
+    Array.isArray(b.paragens) &&
+    b.paragens.length > 0 &&
+    b.paragens.every(
+      (p) => typeof p?.contentor_id === 'string' && Number.isInteger(p.ordem),
+    ) &&
+    typeof b.distancia_estimada_km === 'number' &&
+    b.distancia_estimada_km >= 0 &&
+    typeof b.otimizada === 'boolean' &&
+    (b.duracao_estimada_min == null ||
+      Number.isInteger(b.duracao_estimada_min));
+  if (!ok) {
+    throw new BadRequestException(
+      'paragens[], distancia_estimada_km e otimizada são obrigatórios.',
+    );
+  }
+  return b as SubstituicaoParagensDto;
+}
+
+function validarRecolha(body: unknown): NovaRecolhaDto & { quando: Date } {
+  const { data_hora, operador_id, observacoes } = (body ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const quando = typeof data_hora === 'string' ? new Date(data_hora) : null;
+  if (
+    typeof data_hora !== 'string' ||
+    !quando ||
+    Number.isNaN(quando.getTime()) ||
+    typeof operador_id !== 'number' ||
+    !Number.isInteger(operador_id) ||
+    (observacoes != null && typeof observacoes !== 'string')
+  ) {
+    throw new BadRequestException(
+      'data_hora (data-hora) e operador_id (inteiro) são obrigatórios.',
+    );
+  }
+  return {
+    data_hora,
+    operador_id,
+    observacoes: observacoes ?? null,
+    quando,
+  };
+}
+
 export interface FiltrosListaRotas {
   estado?: RotaEstado;
   operadorId?: number;
@@ -72,7 +152,10 @@ export interface FiltrosListaRotas {
 
 @Injectable()
 export class SystemRotasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(RELOGIO) private readonly agora: () => Date,
+  ) {}
 
   async listar(filtros: FiltrosListaRotas): Promise<PaginaRotasDto> {
     const where: Prisma.RotaWhereInput = {
@@ -113,12 +196,24 @@ export class SystemRotasService {
     return paraDto(rota);
   }
 
-  // Bins with an uncollected stop on an APROVADA or EM_CURSO route (any date or depot).
+  // Bins with an uncollected stop on an EM_CURSO route, or on an APROVADA one
+  // from today or later (any depot).
   async contentoresPendentes(
     tx: Prisma.TransactionClient = this.prisma,
   ): Promise<string[]> {
+    // An APROVADA route can only start on its day (KAN-57): once that day has
+    // passed in the Azores, its bins are free for the next route.
+    const hoje = diaUtc(dataAcores(this.agora()));
     const paragens = await tx.paragem.findMany({
-      where: { recolha: null, rota: { estado: { in: ESTADOS_ATIVOS } } },
+      where: {
+        recolha: null,
+        rota: {
+          OR: [
+            { estado: RotaEstado.EM_CURSO },
+            { estado: RotaEstado.APROVADA, data: { gte: hoje } },
+          ],
+        },
+      },
       select: { contentorId: true },
       distinct: ['contentorId'],
     });
@@ -204,5 +299,220 @@ export class SystemRotasService {
       }
       throw erro;
     }
+  }
+  // Moves a route one lifecycle step, only from the state that step starts
+  // from: a route changed meanwhile answers 409 (KAN-57).
+  async atualizar(id: number, body: unknown): Promise<RotaDto> {
+    const pedido = validarAtualizacao(body);
+    return this.prisma.$transaction(async (tx) => {
+      if (pedido.estado === RotaEstado.APROVADA) {
+        await this.aprovarEm(tx, id, pedido);
+      } else {
+        await this.iniciarEm(tx, id, new Date(pedido.hora_inicio));
+      }
+      return this.obterEm(tx, id);
+    });
+  }
+
+  private async aprovarEm(
+    tx: Prisma.TransactionClient,
+    id: number,
+    pedido: Extract<AtualizacaoRotaDto, { estado: 'APROVADA' }>,
+  ): Promise<void> {
+    const operador = await tx.utilizador.findUnique({
+      where: { id: pedido.operador_id },
+      select: { role: true, ativo: true },
+    });
+    if (!operador?.ativo || operador.role !== Role.OPERADOR) {
+      throw new UnprocessableEntityException(
+        `O utilizador ${pedido.operador_id} não é um operador ativo.`,
+      );
+    }
+    const { count } = await tx.rota.updateMany({
+      where: { id, estado: RotaEstado.GERADA },
+      data: {
+        estado: RotaEstado.APROVADA,
+        operadorId: pedido.operador_id,
+        supervisorId: pedido.supervisor_id,
+      },
+    });
+    if (count === 0) throw await this.semTransicao(tx, id);
+  }
+
+  // The operator's row is locked first, so two starts by the same operator
+  // queue and the second sees the first route EM_CURSO.
+  private async iniciarEm(
+    tx: Prisma.TransactionClient,
+    id: number,
+    horaInicio: Date,
+  ): Promise<void> {
+    const rota = await tx.rota.findUnique({
+      where: { id },
+      select: { operadorId: true },
+    });
+    if (!rota) throw new NotFoundException('Rota inexistente.');
+    if (rota.operadorId === null) throw await this.semTransicao(tx, id);
+    await tx.$queryRaw`SELECT id FROM core.utilizadores WHERE id = ${rota.operadorId} FOR UPDATE`;
+    const emCurso = await tx.rota.findFirst({
+      where: {
+        id: { not: id },
+        operadorId: rota.operadorId,
+        estado: RotaEstado.EM_CURSO,
+      },
+      select: { id: true },
+    });
+    if (emCurso) {
+      throw new UnprocessableEntityException(
+        `O operador já tem a rota ${emCurso.id} em curso.`,
+      );
+    }
+    const { count } = await tx.rota.updateMany({
+      where: { id, estado: RotaEstado.APROVADA },
+      data: { estado: RotaEstado.EM_CURSO, horaInicio },
+    });
+    if (count === 0) throw await this.semTransicao(tx, id);
+  }
+
+  // UC11: only while the route is GERADA; the route row is locked so an
+  // approval cannot slip in between the check and the new stops.
+  async substituirParagens(id: number, body: unknown): Promise<RotaDto> {
+    const pedido = validarSubstituicao(body);
+    const ordenadas = [...pedido.paragens].sort((a, b) => a.ordem - b.ordem);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const estado = await this.bloquearRota(tx, id);
+        if (estado !== RotaEstado.GERADA) {
+          throw new ConflictException(
+            `A rota ${id} já não está GERADA (está ${estado}).`,
+          );
+        }
+        await tx.paragem.deleteMany({ where: { rotaId: id } });
+        await tx.rota.update({
+          where: { id },
+          data: {
+            otimizada: pedido.otimizada,
+            distanciaEstimadaKm: pedido.distancia_estimada_km,
+            duracaoEstimadaMin: pedido.duracao_estimada_min ?? null,
+            paragens: {
+              create: ordenadas.map((p, i) => ({
+                contentorId: p.contentor_id,
+                ordem: i + 1,
+              })),
+            },
+          },
+        });
+        return this.obterEm(tx, id);
+      });
+    } catch (erro) {
+      if (isPrismaErrorCode(erro, 'P2003')) {
+        throw new UnprocessableEntityException('Contentor inexistente.');
+      }
+      throw erro;
+    }
+  }
+
+  // UC13 in one transaction: the route row is locked first, so the last two
+  // pickups queue and the second one sees the first and finishes the route.
+  async inserirRecolha(
+    rotaId: number,
+    paragemId: number,
+    body: unknown,
+  ): Promise<RecolhaInseridaDto> {
+    const pedido = validarRecolha(body);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const estado = await this.bloquearRota(tx, rotaId);
+        const paragem = await tx.paragem.findFirst({
+          where: { id: paragemId, rotaId },
+          select: {
+            contentorId: true,
+            contentor: { select: { sensor: { select: { id: true } } } },
+          },
+        });
+        if (!paragem) {
+          throw new NotFoundException('Paragem inexistente nesta rota.');
+        }
+        if (estado !== RotaEstado.EM_CURSO) {
+          throw new ConflictException(
+            `A rota ${rotaId} não está em curso (está ${estado}).`,
+          );
+        }
+        const recolha = await tx.recolha.create({
+          data: {
+            paragemId,
+            operadorId: pedido.operador_id,
+            dataHora: pedido.quando,
+            observacoes: pedido.observacoes ?? null,
+          },
+        });
+        await tx.contentor.update({
+          where: { id: paragem.contentorId },
+          data: { ultimaRecolha: pedido.quando },
+        });
+        const porRecolher = await tx.paragem.count({
+          where: { rotaId, recolha: null },
+        });
+        if (porRecolher === 0) {
+          await tx.rota.update({
+            where: { id: rotaId },
+            data: { estado: RotaEstado.CONCLUIDA, horaFim: pedido.quando },
+          });
+        }
+        return {
+          id: recolha.id,
+          paragem_id: recolha.paragemId,
+          operador_id: recolha.operadorId,
+          data_hora: recolha.dataHora.toISOString(),
+          observacoes: recolha.observacoes,
+          rota_concluida: porRecolher === 0,
+          sensor_id: paragem.contentor.sensor?.id ?? null,
+        };
+      });
+    } catch (erro) {
+      // The stop already has a pickup (recolhas.paragem_id is unique).
+      if (isPrismaErrorCode(erro, 'P2002')) {
+        throw new ConflictException('Esta paragem já foi recolhida.');
+      }
+      throw erro;
+    }
+  }
+
+  // Locks the route row until the transaction ends and returns its state;
+  // 404 when there is no such route.
+  private async bloquearRota(
+    tx: Prisma.TransactionClient,
+    id: number,
+  ): Promise<RotaEstado> {
+    const [rota] = await tx.$queryRaw<{ estado: RotaEstado }[]>`
+      SELECT estado FROM core.rotas WHERE id = ${id} FOR UPDATE`;
+    if (!rota) throw new NotFoundException('Rota inexistente.');
+    return rota.estado;
+  }
+
+  private async semTransicao(
+    tx: Prisma.TransactionClient,
+    id: number,
+  ): Promise<ConflictException | NotFoundException> {
+    const atual = await tx.rota.findUnique({
+      where: { id },
+      select: { estado: true },
+    });
+    return atual
+      ? new ConflictException(
+          `A rota ${id} foi alterada entretanto (está ${atual.estado}).`,
+        )
+      : new NotFoundException('Rota inexistente.');
+  }
+
+  private async obterEm(
+    tx: Prisma.TransactionClient,
+    id: number,
+  ): Promise<RotaDto> {
+    return paraDto(
+      await tx.rota.findUniqueOrThrow({
+        where: { id },
+        include: rotaComParagens,
+      }),
+    );
   }
 }
