@@ -66,7 +66,10 @@ describe('Leitura de rotas (System + Process)', () => {
           findUnique: jest.fn().mockResolvedValue(registoExemplo),
         },
       };
-      service = new SystemRotasService(prismaFalso as unknown as PrismaService);
+      service = new SystemRotasService(
+        prismaFalso as unknown as PrismaService,
+        () => new Date(),
+      );
       controller = new SystemRotasController(service);
     });
 
