@@ -10,15 +10,13 @@ import { Prisma, Role, RotaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RELOGIO } from './geracao-rotas';
 import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
-import { diaUtc, eDataValida } from './rotas-util';
+import { dataAcores, diaUtc, eDataValida } from './rotas-util';
 import {
   PaginaRotasDto,
   RecolhaDto,
   RotaCreateDto,
   RotaDto,
 } from './rotas.types';
-
-const ESTADOS_ATIVOS = [RotaEstado.APROVADA, RotaEstado.EM_CURSO];
 
 const rotaComParagens = {
   paragens: { orderBy: { ordem: 'asc' }, include: { recolha: true } },
@@ -99,6 +97,35 @@ function validarAtualizacao(body: unknown): AtualizacaoRotaPedido {
   );
 }
 
+// Body of PUT /system/rotas/{id}/paragens (UC11, KAN-57).
+export interface SubstituicaoParagensPedido {
+  paragens: { contentor_id: string; ordem: number }[];
+  distancia_estimada_km: number;
+  otimizada: boolean;
+  duracao_estimada_min?: number | null;
+}
+
+function validarSubstituicao(body: unknown): SubstituicaoParagensPedido {
+  const b = (body ?? {}) as Partial<SubstituicaoParagensPedido>;
+  const ok =
+    Array.isArray(b.paragens) &&
+    b.paragens.length > 0 &&
+    b.paragens.every(
+      (p) => typeof p?.contentor_id === 'string' && Number.isInteger(p.ordem),
+    ) &&
+    typeof b.distancia_estimada_km === 'number' &&
+    b.distancia_estimada_km >= 0 &&
+    typeof b.otimizada === 'boolean' &&
+    (b.duracao_estimada_min == null ||
+      Number.isInteger(b.duracao_estimada_min));
+  if (!ok) {
+    throw new BadRequestException(
+      'paragens[], distancia_estimada_km e otimizada são obrigatórios.',
+    );
+  }
+  return b as SubstituicaoParagensPedido;
+}
+
 // Body of POST /system/rotas/{id}/paragens/{paragemId}/recolhas.
 export interface NovaRecolhaPedido {
   data_hora: string;
@@ -177,12 +204,24 @@ export class SystemRotasService {
     return paraDto(rota);
   }
 
-  // Bins with an uncollected stop on an APROVADA or EM_CURSO route (any date or depot).
+  // Bins with an uncollected stop on an EM_CURSO route, or on an APROVADA one
+  // from today or later (any depot).
   async contentoresPendentes(
     tx: Prisma.TransactionClient = this.prisma,
   ): Promise<string[]> {
+    // An APROVADA route can only start on its day (KAN-57): once that day has
+    // passed in the Azores, its bins are free for the next route.
+    const hoje = diaUtc(dataAcores(this.agora()));
     const paragens = await tx.paragem.findMany({
-      where: { recolha: null, rota: { estado: { in: ESTADOS_ATIVOS } } },
+      where: {
+        recolha: null,
+        rota: {
+          OR: [
+            { estado: RotaEstado.EM_CURSO },
+            { estado: RotaEstado.APROVADA, data: { gte: hoje } },
+          ],
+        },
+      },
       select: { contentorId: true },
       distinct: ['contentorId'],
     });
@@ -340,6 +379,49 @@ export class SystemRotasService {
       data: { estado: RotaEstado.EM_CURSO, horaInicio },
     });
     if (count === 0) throw await this.semTransicao(tx, id);
+  }
+
+  // UC11: only while the route is GERADA; the route row is locked so an
+  // approval cannot slip in between the check and the new stops.
+  async substituirParagens(id: number, body: unknown): Promise<RotaDto> {
+    const pedido = validarSubstituicao(body);
+    const ordenadas = [...pedido.paragens].sort((a, b) => a.ordem - b.ordem);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const [rota] = await tx.$queryRaw<{ estado: RotaEstado }[]>`
+          SELECT estado FROM core.rotas WHERE id = ${id} FOR UPDATE`;
+        if (!rota) throw new NotFoundException('Rota inexistente.');
+        if (rota.estado !== RotaEstado.GERADA) {
+          throw new ConflictException(
+            `A rota ${id} já não está GERADA (está ${rota.estado}).`,
+          );
+        }
+        await tx.paragem.deleteMany({ where: { rotaId: id } });
+        await tx.rota.update({
+          where: { id },
+          data: {
+            otimizada: pedido.otimizada,
+            distanciaEstimadaKm: pedido.distancia_estimada_km,
+            duracaoEstimadaMin: pedido.duracao_estimada_min ?? null,
+            paragens: {
+              create: ordenadas.map((p, i) => ({
+                contentorId: p.contentor_id,
+                ordem: i + 1,
+              })),
+            },
+          },
+        });
+        return this.obterEm(tx, id);
+      });
+    } catch (erro) {
+      if (
+        erro instanceof Prisma.PrismaClientKnownRequestError &&
+        erro.code === 'P2003'
+      ) {
+        throw new UnprocessableEntityException('Contentor inexistente.');
+      }
+      throw erro;
+    }
   }
 
   // UC13 in one transaction: the route row is locked first, so the last two

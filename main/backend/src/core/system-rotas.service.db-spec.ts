@@ -250,6 +250,84 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
     });
   });
 
+  describe('replacing the stops', () => {
+    const substituir = (id: number, contentores: string[]) =>
+      rotas.substituirParagens(id, {
+        paragens: contentores.map((contentor_id, i) => ({
+          contentor_id,
+          ordem: i + 1,
+        })),
+        distancia_estimada_km: 4.21,
+        otimizada: false,
+        duracao_estimada_min: null,
+      });
+
+    it('replaces the stops of a GERADA route and its estimate', async () => {
+      const id = await rota(RotaEstado.GERADA, ['C1', 'C2']);
+
+      const ajustada = await substituir(id, ['C3', 'C1']);
+
+      expect(ajustada).toMatchObject({
+        estado: RotaEstado.GERADA,
+        otimizada: false,
+        distancia_estimada_km: 4.21,
+        duracao_estimada_min: null,
+      });
+      expect(ajustada.paragens.map((p) => [p.ordem, p.contentor_id])).toEqual([
+        [1, 'C3'],
+        [2, 'C1'],
+      ]);
+    });
+
+    it('answers 409 for a route that is no longer GERADA and keeps its stops', async () => {
+      const id = await rota(RotaEstado.APROVADA, ['C1'], {
+        operadorId: OPERADOR,
+      });
+
+      expect(await estado(substituir(id, ['C2']))).toBe(409);
+      expect(
+        (await rotas.obter(id)).paragens.map((p) => p.contentor_id),
+      ).toEqual(['C1']);
+    });
+
+    it('answers 422 for a container that does not exist', async () => {
+      const id = await rota(RotaEstado.GERADA, ['C1']);
+
+      expect(await estado(substituir(id, ['C1', 'NAO-EXISTE']))).toBe(422);
+    });
+
+    it('answers 404 for a route that does not exist', async () => {
+      expect(await estado(substituir(999, ['C1']))).toBe(404);
+    });
+  });
+
+  describe('pending containers', () => {
+    it('frees the containers of an APROVADA route from a past day, but not of one EM_CURSO', async () => {
+      await rota(RotaEstado.APROVADA, ['C1'], {
+        operadorId: OPERADOR,
+        data: '2026-12-07',
+      });
+      await rota(RotaEstado.EM_CURSO, ['C2'], {
+        operadorId: OUTRO_OPERADOR,
+        data: '2026-12-07',
+        depositoId: 2,
+      });
+      await rota(RotaEstado.APROVADA, ['C3'], { operadorId: OPERADOR });
+
+      expect((await rotas.contentoresPendentes()).sort()).toEqual(['C2', 'C3']);
+    });
+
+    it('uses the Azores day: at 23:30 in winter yesterday is still today', async () => {
+      const tarde = new SystemRotasService(
+        prisma,
+        () => new Date('2026-12-09T00:30:00Z'),
+      );
+      await rota(RotaEstado.APROVADA, ['C1'], { operadorId: OPERADOR });
+
+      expect(await tarde.contentoresPendentes()).toEqual(['C1']);
+    });
+  });
+
   describe('registering a pickup', () => {
     const INICIO = new Date('2026-12-08T08:00:00Z');
     const emCurso = (contentores = ['C1', 'C2']) =>
