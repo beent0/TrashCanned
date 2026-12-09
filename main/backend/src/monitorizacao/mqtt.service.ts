@@ -23,6 +23,9 @@ import {
 
 // Cap on waiting for handlers at shutdown: a hanging database must not hold the pod past its 30 s grace period.
 const ESPERA_MAXIMA_PROCESSAMENTO_MS = 10_000;
+// Cap on each exchange with the broker at shutdown (unsubscribe, end): one that seems connected but no longer
+// answers must not hold the pod either. 5 s unready + HTTP drain + 2 + 10 + 2 s stays inside the 30 s.
+const ESPERA_MAXIMA_BROKER_MS = 2_000;
 
 // Until the database first answers, readings would only fail and sit un-acked: wait and retry this often.
 const INTERVALO_VERIFICACAO_BASE_DADOS_MS = 2_000;
@@ -125,7 +128,10 @@ export class MqttService
     // Leave the $share groups first: new messages go to the live replicas while this one finishes its own.
     if (ligado) {
       try {
-        await this.cliente.unsubscribeAsync(SUBSCRICOES);
+        await comTimeout(
+          this.cliente.unsubscribeAsync(SUBSCRICOES),
+          ESPERA_MAXIMA_BROKER_MS,
+        );
       } catch (erro) {
         this.logger.warn(
           JSON.stringify({ evento: 'erro_unsubscribe', erro: String(erro) }),
@@ -135,9 +141,18 @@ export class MqttService
     // Finish and ack what was already delivered, or it is dropped with the session below.
     await this.esperarProcessamento();
     // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance.
-    await this.cliente.endAsync(!ligado, {
-      properties: { sessionExpiryInterval: 0 },
-    });
+    const fim = { properties: { sessionExpiryInterval: 0 } };
+    try {
+      await comTimeout(
+        this.cliente.endAsync(!ligado, fim),
+        ESPERA_MAXIMA_BROKER_MS,
+      );
+    } catch (erro) {
+      this.logger.warn(
+        JSON.stringify({ evento: 'erro_fim_mqtt', erro: String(erro) }),
+      );
+      await this.cliente.endAsync(true, fim);
+    }
   }
 
   // Joins the $share groups only once the database answers (KAN-74): readings taken before that (fresh install,

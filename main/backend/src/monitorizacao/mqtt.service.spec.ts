@@ -276,6 +276,28 @@ describe('MqttService', () => {
     }
   });
 
+  it('com um broker que parece ligado mas não responde, o encerramento desiste ao fim de 2 s por passo e força o fim', async () => {
+    jest.useFakeTimers();
+    try {
+      cliente.unsubscribeAsync.mockReturnValue(new Promise(() => {}));
+      cliente.endAsync
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockResolvedValue(undefined);
+      servico.onModuleInit();
+
+      let terminou = false;
+      void servico.onApplicationShutdown().then(() => (terminou = true));
+      await jest.advanceTimersByTimeAsync(4_100);
+
+      expect(terminou).toBe(true);
+      expect(cliente.endAsync).toHaveBeenLastCalledWith(true, {
+        properties: { sessionExpiryInterval: 0 },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {
     delete process.env.MQTT_URL;
 
