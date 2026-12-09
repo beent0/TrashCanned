@@ -13,6 +13,11 @@ jest.mock('mqtt', () => ({ connect: jest.fn() }));
 
 const connectMock = connect as jest.MockedFunction<typeof connect>;
 
+function restaurar(chave: string, valor: string | undefined): void {
+  if (valor === undefined) delete process.env[chave];
+  else process.env[chave] = valor;
+}
+
 describe.each<[string, Type, string]>([
   ['core', CoreModule, '/api/v1/process/contentores'],
   ['experience', ExperienceModule, '/api/v1/exp/me'],
@@ -195,7 +200,7 @@ describe.each<[string, Type]>([
   ['core', CoreModule],
   ['monitorizacao', MonitorizacaoModule],
 ])('%s sem base de dados no arranque (e2e)', (_name, root) => {
-  const ambienteOriginal = { ...process.env };
+  const { DATABASE_URL, MQTT_URL } = process.env;
   let app: INestApplication<App>;
 
   beforeEach(async () => {
@@ -221,7 +226,9 @@ describe.each<[string, Type]>([
 
   afterEach(async () => {
     if ((app.getHttpServer() as unknown as Server).listening) await app.close();
-    process.env = ambienteOriginal;
+    // Restore the two keys rather than swapping process.env for a plain object.
+    restaurar('DATABASE_URL', DATABASE_URL);
+    restaurar('MQTT_URL', MQTT_URL);
   });
 
   it('no SIGTERM só desliga o Prisma depois do servidor HTTP fechar', async () => {
