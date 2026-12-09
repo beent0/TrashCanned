@@ -160,6 +160,13 @@ describe.each<[string, Type, boolean]>([
     expect(ouviaAoFecharMqtt).toBe(false);
   }, 15_000);
 
+  it('com o broker em baixo, o encerramento força o fim do cliente mqtt em vez de esperar por ele', async () => {
+    clienteMqtt.connected = false;
+    await app.close();
+    const [forcar] = clienteMqtt.endAsync.mock.calls[0] as [boolean];
+    expect(forcar).toBe(true);
+  });
+
   if (usaBaseDados) {
     it('GET /api/v1/health/ready desiste da base de dados pendurada em cerca de 2 s e responde 503', async () => {
       baseDados.$queryRaw.mockReturnValue(new Promise(() => {}));

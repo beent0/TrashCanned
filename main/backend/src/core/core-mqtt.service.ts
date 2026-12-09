@@ -95,7 +95,8 @@ export class CoreMqttService
       req.reject(new Error('Serviço MQTT encerrado.'));
       this.pending.delete(id);
     }
-    await this.cliente?.endAsync();
+    // Disconnected, a graceful end waits for queued packets until a reconnect that may never come: force it.
+    await this.cliente?.endAsync(!this.cliente.connected);
   }
 
   ligado(): boolean {

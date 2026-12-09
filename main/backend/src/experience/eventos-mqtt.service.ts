@@ -65,7 +65,8 @@ export class EventosMqttService
 
   // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
   async onApplicationShutdown(): Promise<void> {
-    await this.cliente?.endAsync();
+    // Disconnected, a graceful end waits for queued packets until a reconnect that may never come: force it.
+    await this.cliente?.endAsync(!this.cliente.connected);
   }
 
   ligado(): boolean {
