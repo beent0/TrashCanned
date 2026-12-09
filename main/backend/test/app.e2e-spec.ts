@@ -68,7 +68,7 @@ describe.each<[string, Type, boolean]>([
   ['experience', ExperienceModule, false],
   ['monitorizacao', MonitorizacaoModule, true],
 ])('%s prontidão (e2e)', (_name, root, usaBaseDados) => {
-  const mqttUrlOriginal = process.env.MQTT_URL;
+  const { MQTT_URL } = process.env;
   let app: INestApplication<App>;
   let clienteMqtt: {
     connected: boolean;
@@ -104,7 +104,7 @@ describe.each<[string, Type, boolean]>([
   afterEach(async () => {
     // The SIGTERM test already closed it; closing twice is harmless only if the server is still up.
     if ((app.getHttpServer() as unknown as Server).listening) await app.close();
-    process.env.MQTT_URL = mqttUrlOriginal;
+    restaurar('MQTT_URL', MQTT_URL);
   });
 
   it('GET /api/v1/health/ready responde 200 com a base de dados e o broker a responder', () => {
