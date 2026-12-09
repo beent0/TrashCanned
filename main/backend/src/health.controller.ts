@@ -28,6 +28,9 @@ export class HealthController {
     @Optional() private readonly prisma?: PrismaService,
   ) {}
 
+  // The SELECT 1 still running, if any.
+  private consultaPendente?: Promise<unknown>;
+
   // Liveness checks nothing external: a dependency outage must not restart the pod.
   // Not a terminus check, which answers 503 to every check once shutdown starts: only ready should flip.
   @Get(['', 'live'])
@@ -50,8 +53,22 @@ export class HealthController {
   // Logs in as this service's own DB user, which only has a password once the migrate Job ran (KAN-85).
   private async verificarPostgres(prisma: PrismaService) {
     const indicador = this.indicadores.check('postgres');
+    // The timeout does not cancel the query, which keeps its pool connection: while one hangs, the next
+    // probes answer down at once instead of tying up another connection each.
+    if (this.consultaPendente) {
+      return indicador.down({
+        erro: 'Verificação anterior ainda sem resposta',
+      });
+    }
+    // A plain promise, so the Prisma thenable is subscribed to (and the query sent) exactly once.
+    const consulta = Promise.resolve(prisma.$queryRaw`SELECT 1`);
+    this.consultaPendente = consulta;
+    void consulta.then(
+      () => (this.consultaPendente = undefined),
+      () => (this.consultaPendente = undefined),
+    );
     try {
-      await comTimeout(prisma.$queryRaw`SELECT 1`, TIMEOUT_VERIFICACAO_MS);
+      await comTimeout(consulta, TIMEOUT_VERIFICACAO_MS);
       return indicador.up();
     } catch (erro) {
       return indicador.down({ erro: String(erro) });

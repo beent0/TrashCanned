@@ -169,6 +169,23 @@ describe.each<[string, Type, boolean]>([
         );
       expect(Date.now() - inicio).toBeLessThan(3000);
     });
+
+    it('GET /api/v1/health/ready não abre outra consulta enquanto a anterior está pendurada', async () => {
+      baseDados.$queryRaw.mockReturnValue(new Promise(() => {}));
+      const servidor = app.getHttpServer();
+      await request(servidor).get('/api/v1/health/ready').expect(503);
+      const inicio = Date.now();
+      await request(servidor)
+        .get('/api/v1/health/ready')
+        .expect(503)
+        .expect((res) =>
+          expect(res.body).toMatchObject({
+            error: { postgres: { status: 'down' } },
+          }),
+        );
+      expect(Date.now() - inicio).toBeLessThan(1000);
+      expect(baseDados.$queryRaw).toHaveBeenCalledTimes(1);
+    }, 10_000);
   }
 });
 
