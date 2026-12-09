@@ -3,6 +3,7 @@ import type { Alerta, Contentor, EstadoRota, ParagemRota, PerfilUtilizador, Rota
 import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
 import { VistaRotas } from './components/VistaRotas';
+import { VistaTecnico } from './components/VistaTecnico';
 import {
   type AlertaEvento,
   type NivelAtualizadoEvento,
@@ -195,6 +196,7 @@ export function App() {
   const [aGerarRota, setAGerarRota] = useState(false);
   const [erroRotas, setErroRotas] = useState<string | null>(null);
   const [rotaSelecionadaId, setRotaSelecionadaId] = useState<string>('');
+  const [sensorParaCalibrar, setSensorParaCalibrar] = useState<string | null>(null);
 
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
   const podeVerRotas =
@@ -808,6 +810,20 @@ export function App() {
               <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>
                 Sensor associado · {selecionado.sensor_id ?? 'Sem sensor'}
               </div>
+              {selecionado.sensor_id && (perfil === 'TECNICO' || perfil === 'ADMIN') && (
+                <div style={{ marginTop: '12px' }}>
+                  <button
+                    type="button"
+                    className="tc-btn-primary"
+                    onClick={() => {
+                      setSensorParaCalibrar(selecionado.sensor_id);
+                      setSecao('TECNICO');
+                    }}
+                  >
+                    Dispositivos e calibração
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Cartão Localização e Zona */}
@@ -927,8 +943,19 @@ export function App() {
           />
         )}
 
-        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-60, KAN-61) */}
-        {(secao === 'ADMIN' || secao === 'TECNICO' || secao === 'RELATORIOS') && (
+        {/* ECRÃS 21 e 22: TÉCNICO — DISPOSITIVOS E CALIBRAÇÃO (KAN-60) */}
+        {secao === 'TECNICO' && (
+          <VistaTecnico
+            token={token}
+            contentores={contentores}
+            sensorInicialId={sensorParaCalibrar}
+            onLimparSensorInicial={() => setSensorParaCalibrar(null)}
+            onSessaoExpirada={sessaoExpirada}
+          />
+        )}
+
+        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-61) */}
+        {(secao === 'ADMIN' || secao === 'RELATORIOS') && (
           <div className="tc-card">
             <h2 style={{ marginTop: 0 }}>Secção: {secao}</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: 0 }}>
