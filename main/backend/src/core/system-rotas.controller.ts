@@ -5,12 +5,19 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { inteiro, inteiroOpcional, lerEstadoRota } from '../consultas';
 import { eDataValida } from './rotas-util';
-import { PaginaRotasDto, RotaCreateDto, RotaDto } from './rotas.types';
+import {
+  PaginaRotasDto,
+  RecolhaInseridaDto,
+  RotaCreateDto,
+  RotaDto,
+} from './rotas.types';
 import { SystemRotasService } from './system-rotas.service';
 
 @Controller('system/rotas')
@@ -53,5 +60,31 @@ export class SystemRotasController {
   @Post()
   gravar(@Body() body: Partial<RotaCreateDto>): Promise<RotaDto> {
     return this.rotas.gravar(body);
+  }
+
+  // Next lifecycle step only; 409 when the route moved on meanwhile (KAN-57).
+  @Patch(':rotaId')
+  atualizar(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+    @Body() body: unknown,
+  ): Promise<RotaDto> {
+    return this.rotas.atualizar(rotaId, body);
+  }
+
+  @Put(':rotaId/paragens')
+  substituirParagens(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+    @Body() body: unknown,
+  ): Promise<RotaDto> {
+    return this.rotas.substituirParagens(rotaId, body);
+  }
+
+  @Post(':rotaId/paragens/:paragemId/recolhas')
+  inserirRecolha(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+    @Param('paragemId', ParseIntPipe) paragemId: number,
+    @Body() body: unknown,
+  ): Promise<RecolhaInseridaDto> {
+    return this.rotas.inserirRecolha(rotaId, paragemId, body);
   }
 }

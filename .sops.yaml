@@ -1,0 +1,7 @@
+# KAN-77: homelab Secrets. Recipients: the homelab cluster key, then one key per maintainer.
+creation_rules:
+  - path_regex: \.sops\.yaml$
+    encrypted_regex: ^(data|stringData)$
+    age: >-
+      age1z5r99mwhkk6xuphha8wrhxjugzd93gyhequea5p6dkxanmm73alsu8fp8x,
+      age1wuhsyydnpjnr3es0tavccfmaqy0fuchkwztjzla233awe28peahswhu8kp

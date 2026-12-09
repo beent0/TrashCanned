@@ -12,6 +12,7 @@ import {
   SensorEstado,
   SensorTipo,
 } from '@prisma/client';
+import { isPrismaErrorCode } from '../prisma/erros-prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ContentorCreateDto,
@@ -31,15 +32,6 @@ const ROTAS_ATIVAS: RotaEstado[] = [
 ];
 
 type ContentorComSensor = Contentor & { sensor?: { id: string } | null };
-
-function isPrismaErrorCode(err: unknown, code: string): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    (err as { code?: unknown }).code === code
-  );
-}
 
 @Injectable()
 export class SystemInventarioService {

@@ -837,7 +837,8 @@ paths:
     patch:
       tags:
       - System - Rotas, paragens e depósitos
-      summary: Atualizar estado, atribuição ou horários
+      summary: Avançar a rota um passo (GERADA → APROVADA → EM_CURSO)
+      description: 'APROVADA exige operador_id (OPERADOR ativo, senão 422) e supervisor_id; EM_CURSO exige hora_inicio e falha com 422 se o operador já tiver outra rota EM_CURSO. Responde 409 se a rota já não estiver no estado de partida.'
       security:
       - serviceAuth: []
       parameters:
@@ -866,11 +867,15 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /system/rotas/{rotaId}/paragens:
     put:
       tags:
       - System - Rotas, paragens e depósitos
-      summary: Substituir paragens da rota
+      summary: Substituir paragens da rota (só em GERADA; 409 caso contrário)
       security:
       - serviceAuth: []
       parameters:
@@ -896,6 +901,9 @@ paths:
                   type: number
                 otimizada:
                   type: boolean
+                duracao_estimada_min:
+                  type: integer
+                  nullable: true
               required:
               - paragens
       responses:
@@ -911,11 +919,16 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /system/rotas/{rotaId}/paragens/{paragemId}/recolhas:
     post:
       tags:
       - System - Rotas, paragens e depósitos
-      summary: Inserir recolha
+      summary: Inserir recolha; conclui a rota na última paragem
+      description: 'Numa só transação: bloqueia a rota, insere a recolha, atualiza ultima_recolha do contentor e passa a rota a CONCLUIDA (hora_fim = data_hora) quando já não há paragens por recolher. 409 se a rota não estiver EM_CURSO ou a paragem já tiver recolha.'
       security:
       - serviceAuth: []
       parameters:
@@ -950,7 +963,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Recolha'
+                allOf:
+                - $ref: '#/components/schemas/Recolha'
+                - type: object
+                  properties:
+                    sensor_id:
+                      type: string
+                      nullable: true
+                      description: Sensor associado ao contentor no momento da recolha, lido na mesma transação (para o RecolhaRegistadaEvento)
+                  required:
+                  - sensor_id
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1152,6 +1174,69 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Empresa'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Process - Contas e acessos
+      summary: Criar empresa externa de recolha
+      security:
+      - serviceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmpresaInput'
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /process/auditoria:
+    get:
+      tags:
+      - Process - Contas e acessos
+      summary: Consultar registo de auditoria
+      security:
+      - serviceAuth: []
+      parameters:
+      - name: entidade
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: utilizador_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Pagina'
+                - type: object
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Auditoria'
+                  required:
+                  - items
         '401':
           $ref: '#/components/responses/Unauthorized'
   /process/contentores:
@@ -1387,7 +1472,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Sensor'
+                $ref: '#/components/schemas/SensorCriado'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1891,7 +1976,15 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AprovarRotaRequest'
+              allOf:
+              - $ref: '#/components/schemas/AprovarRotaRequest'
+              - type: object
+                properties:
+                  supervisor_id:
+                    type: integer
+                    description: Supervisor que aprova (o utilizador autenticado na Experience)
+                required:
+                - supervisor_id
       responses:
         '200':
           description: OK
@@ -1899,17 +1992,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /process/rotas/{rotaId}/ajustar:
     put:
       tags:
       - Process - Rotas
-      summary: Ajustar paragens; recalcula distância; volta a GERADA
+      summary: Ajustar paragens (só em GERADA); recalcula distância
       description: 'Publica no Mosquitto (MQTT): rota.atualizada.'
       x-eventos-publicados:
       - rota.atualizada
@@ -1941,6 +2038,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /process/rotas/{rotaId}/iniciar:
@@ -1978,10 +2077,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /process/rotas/{rotaId}/paragens/{paragemId}/recolhas:
@@ -2478,7 +2581,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Sensor'
+                $ref: '#/components/schemas/SensorCriado'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2913,12 +3016,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /exp/rotas/{rotaId}/ajustar:
@@ -2959,6 +3066,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /exp/rotas/{rotaId}/iniciar:
@@ -2991,6 +3100,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Unprocessable'
   /exp/rotas/{rotaId}/paragens/{paragemId}/recolhas:
@@ -3119,6 +3230,11 @@ paths:
           type: string
       - $ref: '#/components/parameters/PageParam'
       - $ref: '#/components/parameters/LimitParam'
+      - name: ativo
+        in: query
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: OK
@@ -3226,6 +3342,79 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Empresa'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Experience - Web App
+      summary: Criar empresa externa de recolha (inline na gestão de operadores)
+      description: 'Perfis: ADMIN.'
+      x-roles:
+      - ADMIN
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmpresaInput'
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /exp/auditoria:
+    get:
+      tags:
+      - Experience - Web App
+      summary: Listar registo de auditoria administrativa
+      description: 'Perfis: ADMIN.'
+      x-roles:
+      - ADMIN
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: entidade
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: utilizador_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Pagina'
+                - type: object
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Auditoria'
+                  required:
+                  - items
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3566,6 +3755,13 @@ components:
       properties:
         nome:
           type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 8
         role:
           type: string
           enum:
@@ -3770,6 +3966,18 @@ components:
       - id
       - tipo
       - estado
+    SensorCriado:
+      description: Resposta única de criação de sensor com a credencial MQTT gerada no Mosquitto Dynamic Security
+      allOf:
+      - $ref: '#/components/schemas/Sensor'
+      - type: object
+        properties:
+          mqtt_password:
+            type: string
+            example: xK9mP2vL8qR4tW7zN1bC5fHj
+            description: Palavra-passe MQTT gerada no Mosquitto (exibida apenas na criação; nunca persistida em texto limpo)
+        required:
+        - mqtt_password
     SensorCreate:
       type: object
       properties:
@@ -4434,6 +4642,10 @@ components:
           type: integer
         utilizador_id:
           type: integer
+        utilizador_nome:
+          type: string
+          nullable: true
+          example: Administrador TrashCanned
         acao:
           type: string
           example: UTILIZADOR_DESATIVADO
@@ -4480,3 +4692,4 @@ components:
           type: integer
         taxa_ocupacao_media:
           type: number
+          

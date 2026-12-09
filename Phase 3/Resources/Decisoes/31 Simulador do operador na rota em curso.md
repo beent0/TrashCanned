@@ -1,11 +1,11 @@
 ---
-decisao: 30
+decisao: 31
 data: 2026-12-09
 tickets:
   - KAN-72
 ---
 
-# 30. Simulador do operador na rota em curso
+# 31. Simulador do operador na rota em curso
 
 *KAN-72 · 2026-12-09*
 

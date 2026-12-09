@@ -38,10 +38,14 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 26. [[26 Validacao Kustomize e smoke test kind no CI|Validação de manifestos Kustomize e smoke test em kind no CI]] — *KAN-76 · 2026-12-08*
 27. [[27 Testes dos repositórios contra PostgreSQL no CI|Testes dos repositórios contra PostgreSQL no CI]] — *KAN-86 · 2026-12-08*
 28. [[28 Imagens publicas puxadas pelo kind no smoke test|Imagens públicas puxadas pelo próprio kind no smoke test]] — *KAN-89 · 2026-12-08*
+29. [[29 Segredos do homelab cifrados com SOPS e age|Segredos do homelab cifrados com SOPS e age]] — *KAN-77 · 2026-12-08*
 
 25. [[25 Hardening Kubernetes TLS Ingress 8883 e NetworkPolicy|Hardening Kubernetes: TLS no Ingress, Service 8883 e NetworkPolicy na 1883]] — *KAN-79 · 2026-12-08*
 29. [[29 Leitura de rotas e vista em tempo real no dashboard|Leitura de rotas na API e vista de rotas em tempo real]] — *KAN-87 · 2026-12-08*
-30. [[30 Simulador do operador na rota em curso|Simulador do operador na rota em curso]] — *KAN-72 · 2026-12-09*
+30. [[30 Ciclo de vida das rotas aprovar, ajustar, iniciar e registar recolhas|Ciclo de vida das rotas: aprovar, ajustar, iniciar e registar recolhas]] — *KAN-57 · 2026-12-08*
+
+30  [[Desativação lógica de utilizadores (sem `DELETE`), trilha de auditoria e credenciais MQTT únicas de sensores *KAN-59  · 2026-12-09*.]]
+31. [[31 Simulador do operador na rota em curso|Simulador do operador na rota em curso]] — *KAN-72 · 2026-12-09*
 
 ## Temas
 
@@ -57,3 +61,4 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 - [[Simulador]]
 - [[Rotas]]
 - [[Requisitos e âmbito]]
+
