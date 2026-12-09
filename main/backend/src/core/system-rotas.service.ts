@@ -8,8 +8,8 @@ import {
 } from '@nestjs/common';
 import { Prisma, Role, RotaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { RELOGIO } from './geracao-rotas';
 import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
+import { RELOGIO } from './relogio';
 import { dataAcores, diaUtc, eDataValida } from './rotas-util';
 import {
   PaginaRotasDto,

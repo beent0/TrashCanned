@@ -15,13 +15,9 @@ import {
 import { ClienteCicloVidaRotasHttp } from './cliente-ciclo-vida-rotas.http';
 import { ClienteRotasHttp } from './cliente-rotas.http';
 import { CoreMqttService } from './core-mqtt.service';
-import {
-  ClienteRotas,
-  GeracaoRotas,
-  PublicadorRotas,
-  RELOGIO,
-} from './geracao-rotas';
+import { ClienteRotas, GeracaoRotas, PublicadorRotas } from './geracao-rotas';
 import { OtimizacaoOrs } from './otimizacao-ors';
+import { RELOGIO } from './relogio';
 import { ProcessContentoresController } from './process-contentores.controller';
 import { ProcessInventarioService } from './process-inventario.service';
 import { ProcessRotasController } from './process-rotas.controller';

@@ -8,7 +8,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
-import { RELOGIO } from './geracao-rotas';
+import { RELOGIO } from './relogio';
 import {
   Coordenadas,
   dataAcores,

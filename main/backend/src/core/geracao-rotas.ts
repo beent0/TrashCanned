@@ -9,6 +9,7 @@ import { RotaEstado } from '@prisma/client';
 import { rotaNaoSubstituivel } from './gravacao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { Coordenadas, dataAcores, distanciaKm } from './rotas-util';
+import { RELOGIO } from './relogio';
 import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
 
 export interface ContentorElegivel {
@@ -40,8 +41,6 @@ export abstract class ClienteRotas {
 export abstract class PublicadorRotas {
   abstract publicarRotaGerada(rota: RotaDto): Promise<void>;
 }
-
-export const RELOGIO = Symbol('RELOGIO');
 
 export interface PedidoGeracao {
   data?: string;
