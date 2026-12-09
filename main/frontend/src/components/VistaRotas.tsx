@@ -139,7 +139,12 @@ export function VistaRotas({
   }, [rotaAtiva, modoAjustar]);
 
   // Where the demo truck is now, per route; never sent to the backend.
-  const camiaoRef = useRef<{ rotaId: string; ponto: Ponto } | null>(null);
+  // The leg lives here too: live sensor events rebuild rotaAtiva and re-run the effect, which must not restart it.
+  const camiaoRef = useRef<{
+    rotaId: string;
+    ponto: Ponto;
+    trecho?: { alvo: string; de: Ponto; inicio: number };
+  } | null>(null);
   const comCamiao =
     simuladorOperador && perfil === 'OPERADOR' && rotaAtiva?.estado === 'EM_CURSO' && !modoAjustar;
 
@@ -170,8 +175,11 @@ export function VistaRotas({
     // No next stop: the truck stays at the last one.
     if (!proxima) return () => void marcador.remove();
 
-    const trecho: Ponto[] = [camiao.ponto, [proxima.latitude, proxima.longitude]];
-    const inicio = performance.now();
+    if (camiao.trecho?.alvo !== proxima.contentor_id) {
+      camiao.trecho = { alvo: proxima.contentor_id, de: camiao.ponto, inicio: performance.now() };
+    }
+    const { de, inicio } = camiao.trecho;
+    const trecho: Ponto[] = [de, [proxima.latitude, proxima.longitude]];
     let frame = 0;
     const avancar = (agora: number) => {
       const fracao = Math.min(1, (agora - inicio) / DURACAO_TRECHO_MS);
