@@ -32,7 +32,7 @@ export class HealthController {
   // Not a terminus check, which answers 503 to every check once shutdown starts: only ready should flip.
   @Get(['', 'live'])
   live() {
-    return { status: 'ok' };
+    return { status: 'ok', service: process.env.SERVICE ?? 'core' };
   }
 
   // Readiness checks only this service's own dependencies, never another of our services.

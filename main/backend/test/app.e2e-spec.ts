@@ -45,6 +45,21 @@ describe.each<[string, Type, string]>([
       .expect((res) => expect(res.body).toMatchObject({ status: 'ok' }));
   });
 
+  it('GET /api/v1/health responde como antes, com o serviço que está a correr', async () => {
+    const { SERVICE } = process.env;
+    process.env.SERVICE = 'monitorizacao';
+    try {
+      await request(app.getHttpServer())
+        .get('/api/v1/health')
+        .expect(200)
+        .expect((res) =>
+          expect(res.body).toEqual({ status: 'ok', service: 'monitorizacao' }),
+        );
+    } finally {
+      restaurar('SERVICE', SERVICE);
+    }
+  });
+
   it('GET /api/v1/health/live responde 200 sem dependências ligadas', () => {
     return request(app.getHttpServer())
       .get('/api/v1/health/live')
