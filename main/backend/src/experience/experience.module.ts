@@ -8,6 +8,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { HealthController } from '../health.controller';
 import { AlertasController } from './alertas.controller';
 import { ExperienceAuthController } from './auth.controller';
+import { ConfigController } from './config.controller';
 import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
 import { ExperienceInventarioService } from './experience-inventario.service';
@@ -32,6 +33,7 @@ import { EventosMqttService } from './eventos-mqtt.service';
     ExperienceSensoresController,
     ExperienceAuthController,
     ExperienceRotasController,
+    ConfigController,
   ],
   providers: [
     ExperienceAuthService,
