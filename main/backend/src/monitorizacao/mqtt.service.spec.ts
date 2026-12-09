@@ -186,6 +186,18 @@ describe('MqttService', () => {
     });
   });
 
+  it('uma religação durante o encerramento não volta a entrar nos grupos $share', async () => {
+    servico.onModuleInit();
+    const chamadas = cliente.on.mock.calls as [string, () => void][];
+    const aoLigar = chamadas.find(([e]) => e === 'connect')![1];
+
+    const encerramento = servico.onApplicationShutdown();
+    aoLigar();
+    await encerramento;
+
+    expect(cliente.subscribe).not.toHaveBeenCalled();
+  });
+
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {
     delete process.env.MQTT_URL;
 

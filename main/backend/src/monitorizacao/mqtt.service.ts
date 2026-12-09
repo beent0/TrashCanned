@@ -37,6 +37,8 @@ export class MqttService
   private cliente?: MqttClient;
   // Handlers still processing a message, each up to its ack: shutdown waits for them (KAN-74).
   private readonly emProcessamento = new Set<Promise<void>>();
+  // Set once shutdown starts: a reconnect while draining must not rejoin the $share groups.
+  private encerrando = false;
 
   // IngestaoLeituras depends on Publicador (this class), so it is resolved lazily to avoid a cycle.
   constructor(private readonly moduleRef: ModuleRef) {
@@ -97,6 +99,7 @@ export class MqttService
       ),
     );
     cliente.on('connect', () => {
+      if (this.encerrando) return;
       cliente.subscribe(SUBSCRICOES, { qos: 1 }, (erro) => {
         if (erro)
           this.logger.error(
@@ -110,6 +113,7 @@ export class MqttService
   // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
   async onApplicationShutdown(): Promise<void> {
     if (!this.cliente) return;
+    this.encerrando = true;
     // Disconnected, mqtt.js would queue the unsubscribe (and a graceful end would wait on it) until a reconnect
     // that may never come: skip it and force the end. The session then expires on its own (sessionExpiryInterval).
     const ligado = this.cliente.connected;
