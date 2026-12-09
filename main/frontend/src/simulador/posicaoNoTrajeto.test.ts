@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { posicaoNoTrajeto } from './posicaoNoTrajeto';
+import { type Ponto, posicaoNoTrajeto } from './posicaoNoTrajeto';
 
 describe('posicaoNoTrajeto', () => {
-  const linha: [number, number][] = [
+  const linha: Ponto[] = [
     [0, 0],
     [0, 10],
   ];
@@ -18,7 +18,7 @@ describe('posicaoNoTrajeto', () => {
 
   it('reparte a fração pelo comprimento, não pelo número de segmentos', () => {
     // 2 + 6 = 8 de comprimento: metade (4) fica 2 unidades dentro do segundo segmento.
-    const desigual: [number, number][] = [
+    const desigual: Ponto[] = [
       [0, 0],
       [0, 2],
       [6, 2],
