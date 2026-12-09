@@ -69,7 +69,7 @@ describe.each<[string, Type, boolean]>([
     connected: boolean;
     on: jest.Mock;
     subscribe: jest.Mock;
-    unsubscribe: jest.Mock;
+    unsubscribeAsync: jest.Mock;
     endAsync: jest.Mock;
   };
   let baseDados: { $queryRaw: jest.Mock };
@@ -80,7 +80,7 @@ describe.each<[string, Type, boolean]>([
       connected: true,
       on: jest.fn(),
       subscribe: jest.fn(),
-      unsubscribe: jest.fn(),
+      unsubscribeAsync: jest.fn().mockResolvedValue(undefined),
       endAsync: jest.fn().mockResolvedValue(undefined),
     };
     connectMock.mockReset().mockReturnValue(clienteMqtt as never);
@@ -189,7 +189,7 @@ describe.each<[string, Type]>([
       connected: true,
       on: jest.fn(),
       subscribe: jest.fn(),
-      unsubscribe: jest.fn(),
+      unsubscribeAsync: jest.fn().mockResolvedValue(undefined),
       endAsync: jest.fn().mockResolvedValue(undefined),
     } as never);
 

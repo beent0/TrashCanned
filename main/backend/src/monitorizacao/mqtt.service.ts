@@ -19,6 +19,15 @@ import {
   TOPICO_RECOLHA_REGISTADA,
 } from './topicos';
 
+// Cap on waiting for handlers at shutdown: a hanging database must not hold the pod past its 30 s grace period.
+const ESPERA_MAXIMA_PROCESSAMENTO_MS = 10_000;
+
+const SUBSCRICOES = [
+  SUBSCRICAO_LEITURAS,
+  SUBSCRICAO_RECOLHAS,
+  SUBSCRICAO_CONTENTORES,
+];
+
 @Injectable()
 export class MqttService
   extends Publicador
@@ -26,6 +35,8 @@ export class MqttService
 {
   private readonly logger = new Logger(MqttService.name);
   private cliente?: MqttClient;
+  // Handlers still processing a message, each up to its ack: shutdown waits for them (KAN-74).
+  private readonly emProcessamento = new Set<Promise<void>>();
 
   // IngestaoLeituras depends on Publicador (this class), so it is resolved lazily to avoid a cycle.
   constructor(private readonly moduleRef: ModuleRef) {
@@ -58,11 +69,11 @@ export class MqttService
       clean: false,
       // Covers reconnects of the same client id: network blips and crash restarts in the same pod (a graceful stop deletes the session).
       properties: { sessionExpiryInterval: 300 },
-      // shortcut: a new pod or container gets a new HOSTNAME, so its session is deleted on graceful shutdown; a hard kill (node loss, SIGKILL) leaves an orphan session that takes part of the $share messages until the session expiry above; readings still being processed at shutdown are never acked and are dropped with the session. Use stable client IDs (StatefulSet) and drain in-flight handlers before ending if that loss matters.
+      // shortcut: a new pod or container gets a new HOSTNAME, so its session is deleted on graceful shutdown (after draining, see onApplicationShutdown); a hard kill (node loss, SIGKILL) leaves an orphan session that takes part of the $share messages until the session expiry above, and the readings it was processing are never acked and are dropped with it. Use stable client IDs (StatefulSet) if that loss matters.
       clientId: `svc-monitorizacao-${process.env.HOSTNAME ?? 'local'}`,
       // Acks are sent only after the message is processed: a crash or DB error leaves it un-acked for redelivery.
       customHandleAcks: (topico, mensagem, _pacote, done) => {
-        processar(topico, mensagem).then(
+        const tratamento = processar(topico, mensagem).then(
           () => done(0),
           (erro: unknown) => {
             this.logger.error(
@@ -76,6 +87,8 @@ export class MqttService
             done(erro instanceof Error ? erro : new Error(String(erro)));
           },
         );
+        this.emProcessamento.add(tratamento);
+        void tratamento.finally(() => this.emProcessamento.delete(tratamento));
       },
     });
     cliente.on('error', (erro) =>
@@ -84,26 +97,56 @@ export class MqttService
       ),
     );
     cliente.on('connect', () => {
-      cliente.subscribe(
-        [SUBSCRICAO_LEITURAS, SUBSCRICAO_RECOLHAS, SUBSCRICAO_CONTENTORES],
-        { qos: 1 },
-        (erro) => {
-          if (erro)
-            this.logger.error(
-              JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
-            );
-        },
-      );
+      cliente.subscribe(SUBSCRICOES, { qos: 1 }, (erro) => {
+        if (erro)
+          this.logger.error(
+            JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
+          );
+      });
     });
     this.cliente = cliente;
   }
 
   // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
   async onApplicationShutdown(): Promise<void> {
+    if (!this.cliente) return;
+    // Leave the $share groups first: new messages go to the live replicas while this one finishes its own.
+    try {
+      await this.cliente.unsubscribeAsync(SUBSCRICOES);
+    } catch (erro) {
+      this.logger.warn(
+        JSON.stringify({ evento: 'erro_unsubscribe', erro: String(erro) }),
+      );
+    }
+    // Finish and ack what was already delivered, or it is dropped with the session below.
+    await this.esperarProcessamento();
     // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance.
-    await this.cliente?.endAsync(false, {
+    await this.cliente.endAsync(false, {
       properties: { sessionExpiryInterval: 0 },
     });
+  }
+
+  private async esperarProcessamento(): Promise<void> {
+    let temporizador: NodeJS.Timeout | undefined;
+    const limite = new Promise<'limite'>((r) => {
+      temporizador = setTimeout(
+        () => r('limite'),
+        ESPERA_MAXIMA_PROCESSAMENTO_MS,
+      );
+    });
+    const resultado = await Promise.race([
+      Promise.allSettled([...this.emProcessamento]),
+      limite,
+    ]);
+    clearTimeout(temporizador);
+    if (resultado === 'limite') {
+      this.logger.warn(
+        JSON.stringify({
+          evento: 'encerramento_com_leituras_pendentes',
+          pendentes: this.emProcessamento.size,
+        }),
+      );
+    }
   }
 
   ligado(): boolean {

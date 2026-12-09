@@ -1,6 +1,7 @@
 import { ModuleRef } from '@nestjs/core';
 import { connect } from 'mqtt';
 import { MqttService } from './mqtt.service';
+import { IngestaoLeituras } from './ingestao-leituras';
 import { SincronizacaoContentores } from './sincronizacao-contentores';
 
 jest.mock('mqtt', () => ({ connect: jest.fn() }));
@@ -9,7 +10,12 @@ const connectMock = connect as jest.MockedFunction<typeof connect>;
 
 describe('MqttService', () => {
   const urlOriginal = process.env.MQTT_URL;
-  let cliente: { on: jest.Mock; subscribe: jest.Mock; endAsync: jest.Mock };
+  let cliente: {
+    on: jest.Mock;
+    subscribe: jest.Mock;
+    unsubscribeAsync: jest.Mock;
+    endAsync: jest.Mock;
+  };
   let servico: MqttService;
 
   beforeEach(() => {
@@ -17,6 +23,7 @@ describe('MqttService', () => {
     cliente = {
       on: jest.fn(),
       subscribe: jest.fn(),
+      unsubscribeAsync: jest.fn().mockResolvedValue(undefined),
       endAsync: jest.fn().mockResolvedValue(undefined),
     };
     connectMock.mockReset().mockReturnValue(cliente as never);
@@ -79,6 +86,90 @@ describe('MqttService', () => {
     );
     await Promise.resolve();
     expect(done).toHaveBeenCalledWith(0);
+  });
+
+  it('ao encerrar deixa as subscrições partilhadas antes de terminar a sessão', async () => {
+    const ordem: string[] = [];
+    cliente.unsubscribeAsync.mockImplementation(() => {
+      ordem.push('unsubscribe');
+      return Promise.resolve();
+    });
+    cliente.endAsync.mockImplementation(() => {
+      ordem.push('end');
+      return Promise.resolve();
+    });
+
+    servico.onModuleInit();
+    await servico.onApplicationShutdown();
+
+    expect(cliente.unsubscribeAsync).toHaveBeenCalledWith([
+      '$share/monitorizacao/sensores/+/leitura',
+      '$share/monitorizacao/eventos/recolha/registada',
+      '$share/monitorizacao/eventos/contentor/#',
+    ]);
+    expect(ordem).toEqual(['unsubscribe', 'end']);
+  });
+
+  it('ao encerrar espera pela leitura em processamento e confirma-a antes de terminar a sessão', async () => {
+    let terminarLeitura!: () => void;
+    const processarLeitura = jest.fn(
+      () => new Promise<void>((r) => (terminarLeitura = r)),
+    );
+    const modulo = {
+      get: jest.fn((tipo: unknown) =>
+        tipo === IngestaoLeituras ? { processarLeitura } : {},
+      ),
+    };
+    const comLeitura = new MqttService(modulo as unknown as ModuleRef);
+    comLeitura.onModuleInit();
+    const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
+      customHandleAcks: (...a: unknown[]) => void;
+    };
+    const ordem: string[] = [];
+    const done = jest.fn(() => ordem.push('puback'));
+    cliente.endAsync.mockImplementation(() => {
+      ordem.push('end');
+      return Promise.resolve();
+    });
+    customHandleAcks('sensores/s1/leitura', Buffer.from('{}'), {}, done);
+
+    const encerramento = comLeitura.onApplicationShutdown();
+    await new Promise((r) => setImmediate(r));
+    expect(cliente.endAsync).not.toHaveBeenCalled();
+
+    terminarLeitura();
+    await encerramento;
+    expect(ordem).toEqual(['puback', 'end']);
+  });
+
+  it('ao encerrar desiste de uma leitura pendurada ao fim de 10 s e termina a sessão', async () => {
+    jest.useFakeTimers();
+    try {
+      const processarLeitura = jest.fn(() => new Promise<void>(() => {}));
+      const modulo = {
+        get: jest.fn((tipo: unknown) =>
+          tipo === IngestaoLeituras ? { processarLeitura } : {},
+        ),
+      };
+      const comLeitura = new MqttService(modulo as unknown as ModuleRef);
+      comLeitura.onModuleInit();
+      const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
+        customHandleAcks: (...a: unknown[]) => void;
+      };
+      customHandleAcks('sensores/s1/leitura', Buffer.from('{}'), {}, jest.fn());
+
+      const encerramento = comLeitura.onApplicationShutdown();
+      await jest.advanceTimersByTimeAsync(9_900);
+      expect(cliente.endAsync).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(200);
+      await encerramento;
+      expect(cliente.endAsync).toHaveBeenCalledWith(false, {
+        properties: { sessionExpiryInterval: 0 },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {
