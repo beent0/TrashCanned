@@ -23,18 +23,6 @@ spec:
       labels:
         app: core
     spec:
-      initContainers:
-        # The role has no password until db:roles ran, which is after migrate deploy, so a login means the schema exists.
-        # shortcut: on later upgrades the login already works, so new pods may start briefly before new migrations finish; upgrade to an image-version check if that matters.
-        - name: wait-db
-          image: postgres:16-alpine
-          command: ["sh", "-c", "until psql \"$DATABASE_URL\" -c 'select 1' >/dev/null 2>&1; do sleep 2; done"]
-          envFrom:
-            - secretRef:
-                name: trashcanned-db
-          env:
-            - name: DATABASE_URL
-              value: postgresql://trashcanned_core:$(CORE_DB_PASSWORD)@postgres:5432/$(POSTGRES_DB)
       containers:
         - name: core
           # shortcut: :latest is not reproducible; overlays (KAN-75) pin sha-<short> with kustomize images:.
@@ -68,13 +56,15 @@ spec:
             - name: http
               containerPort: 3000
           readinessProbe:
+            # Postgres (as this service's own user, which only logs in once the migrate Job ran) and the broker (KAN-74).
+            # shortcut: on later upgrades the login already works, so new pods may turn ready briefly before new migrations finish; upgrade to an image-version check if that matters.
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/ready
               port: http
             periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/live
               port: http
             initialDelaySeconds: 10
             periodSeconds: 10
