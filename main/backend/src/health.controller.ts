@@ -6,6 +6,7 @@ import {
   HealthIndicatorService,
 } from '@nestjs/terminus';
 import { Public } from './auth/decorators';
+import { comTimeout } from './com-timeout';
 import { EstadoMqtt } from './estado-mqtt';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -60,20 +61,5 @@ export class HealthController {
   private verificarMqtt() {
     const indicador = this.indicadores.check('mqtt');
     return this.mqtt.ligado() ? indicador.up() : indicador.down();
-  }
-}
-
-async function comTimeout<T>(promessa: Promise<T>, ms: number): Promise<T> {
-  let temporizador: NodeJS.Timeout | undefined;
-  const expirado = new Promise<never>((_, rejeitar) => {
-    temporizador = setTimeout(
-      () => rejeitar(new Error(`Sem resposta em ${ms} ms`)),
-      ms,
-    );
-  });
-  try {
-    return await Promise.race([promessa, expirado]);
-  } finally {
-    clearTimeout(temporizador);
   }
 }

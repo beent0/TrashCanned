@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { connect, MqttClient } from 'mqtt';
+import { comTimeout } from '../com-timeout';
 import { EstadoMqtt } from '../estado-mqtt';
+import { PrismaService } from '../prisma/prisma.service';
 import { IngestaoLeituras } from './ingestao-leituras';
 import { Publicador } from './publicador';
 import { ProcessamentoRecolhas } from './processamento-recolhas';
@@ -21,6 +23,10 @@ import {
 
 // Cap on waiting for handlers at shutdown: a hanging database must not hold the pod past its 30 s grace period.
 const ESPERA_MAXIMA_PROCESSAMENTO_MS = 10_000;
+
+// Until the database first answers, readings would only fail and sit un-acked: wait and retry this often.
+const INTERVALO_VERIFICACAO_BASE_DADOS_MS = 2_000;
+const TIMEOUT_VERIFICACAO_BASE_DADOS_MS = 2_000;
 
 const SUBSCRICOES = [
   SUBSCRICAO_LEITURAS,
@@ -39,9 +45,15 @@ export class MqttService
   private readonly emProcessamento = new Set<Promise<void>>();
   // Set once shutdown starts: a reconnect while draining must not rejoin the $share groups.
   private encerrando = false;
+  // The database answered once: later reconnects subscribe straight away.
+  private baseDadosConfirmada = false;
+  private temporizadorBaseDados?: NodeJS.Timeout;
 
   // IngestaoLeituras depends on Publicador (this class), so it is resolved lazily to avoid a cycle.
-  constructor(private readonly moduleRef: ModuleRef) {
+  constructor(
+    private readonly moduleRef: ModuleRef,
+    private readonly prisma: PrismaService,
+  ) {
     super();
   }
 
@@ -98,20 +110,13 @@ export class MqttService
         JSON.stringify({ evento: 'erro_mqtt', erro: erro.message }),
       ),
     );
-    cliente.on('connect', () => {
-      if (this.encerrando) return;
-      cliente.subscribe(SUBSCRICOES, { qos: 1 }, (erro) => {
-        if (erro)
-          this.logger.error(
-            JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
-          );
-      });
-    });
+    cliente.on('connect', () => void this.subscreverComBaseDados(cliente));
     this.cliente = cliente;
   }
 
   // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
   async onApplicationShutdown(): Promise<void> {
+    clearTimeout(this.temporizadorBaseDados);
     if (!this.cliente) return;
     this.encerrando = true;
     // Disconnected, mqtt.js would queue the unsubscribe (and a graceful end would wait on it) until a reconnect
@@ -132,6 +137,44 @@ export class MqttService
     // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance.
     await this.cliente.endAsync(!ligado, {
       properties: { sessionExpiryInterval: 0 },
+    });
+  }
+
+  // Joins the $share groups only once the database answers (KAN-74): readings taken before that (fresh install,
+  // migrations still running) would fail and stay un-acked on this session until a reconnect.
+  // shortcut: only the first check gates; a database outage later behaves as before (see done(error) above).
+  private async subscreverComBaseDados(cliente: MqttClient): Promise<void> {
+    clearTimeout(this.temporizadorBaseDados);
+    if (this.encerrando) return;
+    if (!this.baseDadosConfirmada) {
+      try {
+        await comTimeout(
+          this.prisma.$queryRaw`SELECT 1`,
+          TIMEOUT_VERIFICACAO_BASE_DADOS_MS,
+        );
+        this.baseDadosConfirmada = true;
+      } catch (erro) {
+        this.logger.warn(
+          JSON.stringify({
+            evento: 'base_dados_indisponivel_subscricao_adiada',
+            erro: String(erro),
+          }),
+        );
+        if (this.encerrando) return;
+        this.temporizadorBaseDados = setTimeout(
+          () => void this.subscreverComBaseDados(cliente),
+          INTERVALO_VERIFICACAO_BASE_DADOS_MS,
+        );
+        return;
+      }
+    }
+    // Disconnected meanwhile: the next connect event subscribes.
+    if (this.encerrando || !cliente.connected) return;
+    cliente.subscribe(SUBSCRICOES, { qos: 1 }, (erro) => {
+      if (erro)
+        this.logger.error(
+          JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
+        );
     });
   }
 

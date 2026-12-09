@@ -2,6 +2,7 @@ import { ModuleRef } from '@nestjs/core';
 import { connect } from 'mqtt';
 import { MqttService } from './mqtt.service';
 import { IngestaoLeituras } from './ingestao-leituras';
+import { PrismaService } from '../prisma/prisma.service';
 import { SincronizacaoContentores } from './sincronizacao-contentores';
 
 jest.mock('mqtt', () => ({ connect: jest.fn() }));
@@ -18,6 +19,7 @@ describe('MqttService', () => {
     endAsync: jest.Mock;
   };
   let servico: MqttService;
+  let baseDados: { $queryRaw: jest.Mock };
 
   beforeEach(() => {
     process.env.MQTT_URL = 'mqtt://broker:1883';
@@ -29,7 +31,11 @@ describe('MqttService', () => {
       endAsync: jest.fn().mockResolvedValue(undefined),
     };
     connectMock.mockReset().mockReturnValue(cliente as never);
-    servico = new MqttService({ get: jest.fn() } as unknown as ModuleRef);
+    baseDados = { $queryRaw: jest.fn().mockResolvedValue([]) };
+    servico = new MqttService(
+      { get: jest.fn() } as unknown as ModuleRef,
+      baseDados as unknown as PrismaService,
+    );
   });
 
   afterEach(() => {
@@ -64,11 +70,15 @@ describe('MqttService', () => {
         tipo === SincronizacaoContentores ? { processarContentor } : {},
       ),
     };
-    new MqttService(modulo as unknown as ModuleRef).onModuleInit();
+    new MqttService(
+      modulo as unknown as ModuleRef,
+      baseDados as unknown as PrismaService,
+    ).onModuleInit();
 
     const chamadas = cliente.on.mock.calls as [string, () => void][];
     const aoLigar = chamadas.find(([e]) => e === 'connect')![1];
     aoLigar();
+    await new Promise((r) => setImmediate(r));
     expect(cliente.subscribe).toHaveBeenCalledWith(
       expect.arrayContaining(['$share/monitorizacao/eventos/contentor/#']),
       { qos: 1 },
@@ -122,7 +132,10 @@ describe('MqttService', () => {
         tipo === IngestaoLeituras ? { processarLeitura } : {},
       ),
     };
-    const comLeitura = new MqttService(modulo as unknown as ModuleRef);
+    const comLeitura = new MqttService(
+      modulo as unknown as ModuleRef,
+      baseDados as unknown as PrismaService,
+    );
     comLeitura.onModuleInit();
     const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
       customHandleAcks: (...a: unknown[]) => void;
@@ -153,7 +166,10 @@ describe('MqttService', () => {
           tipo === IngestaoLeituras ? { processarLeitura } : {},
         ),
       };
-      const comLeitura = new MqttService(modulo as unknown as ModuleRef);
+      const comLeitura = new MqttService(
+        modulo as unknown as ModuleRef,
+        baseDados as unknown as PrismaService,
+      );
       comLeitura.onModuleInit();
       const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
         customHandleAcks: (...a: unknown[]) => void;
@@ -208,7 +224,10 @@ describe('MqttService', () => {
         tipo === IngestaoLeituras ? { processarLeitura } : {},
       ),
     };
-    const comLeitura = new MqttService(modulo as unknown as ModuleRef);
+    const comLeitura = new MqttService(
+      modulo as unknown as ModuleRef,
+      baseDados as unknown as PrismaService,
+    );
     comLeitura.onModuleInit();
     const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
       customHandleAcks: (...a: unknown[]) => void;
@@ -235,6 +254,26 @@ describe('MqttService', () => {
     terminar[1]();
     await encerramento;
     expect(ordem).toEqual(['puback s1', 'puback s2', 'end']);
+  });
+
+  it('só entra nos grupos $share depois de a base de dados responder, tentando de novo a cada 2 s', async () => {
+    jest.useFakeTimers();
+    try {
+      baseDados.$queryRaw
+        .mockRejectedValueOnce(new Error('connection refused'))
+        .mockResolvedValue([]);
+      servico.onModuleInit();
+      const chamadas = cliente.on.mock.calls as [string, () => void][];
+      chamadas.find(([e]) => e === 'connect')![1]();
+
+      await jest.advanceTimersByTimeAsync(1_900);
+      expect(cliente.subscribe).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(200);
+      expect(cliente.subscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {
