@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
+import { TerminusModule } from '@nestjs/terminus';
 import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
+import { EstadoMqtt } from '../estado-mqtt';
 import { HealthController } from '../health.controller';
 import { AlertasController } from './alertas.controller';
 import { ExperienceAuthController } from './auth.controller';
@@ -19,6 +21,7 @@ import { EventosMqttService } from './eventos-mqtt.service';
 // Web Experience API + WebSocket gateway; also serves the React build (copied to /app/public in the image).
 @Module({
   imports: [
+    TerminusModule,
     AuthModule,
     ServeStaticModule.forRoot({
       rootPath: join(__dirname, '..', '..', 'public'),
@@ -38,6 +41,7 @@ import { EventosMqttService } from './eventos-mqtt.service';
     ExperienceInventarioService,
     EventosGateway,
     EventosMqttService,
+    { provide: EstadoMqtt, useExisting: EventosMqttService },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

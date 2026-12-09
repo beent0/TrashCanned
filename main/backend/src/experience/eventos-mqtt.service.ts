@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { connect, MqttClient } from 'mqtt';
+import { EstadoMqtt } from '../estado-mqtt';
 import {
   TOPICO_NIVEL_ATUALIZADO,
   TOPICO_RECOLHA_REGISTADA,
@@ -20,7 +21,9 @@ const SUBSCRICOES = [
 ];
 
 @Injectable()
-export class EventosMqttService implements OnModuleInit, OnModuleDestroy {
+export class EventosMqttService
+  implements OnModuleInit, OnModuleDestroy, EstadoMqtt
+{
   private readonly logger = new Logger(EventosMqttService.name);
   private cliente?: MqttClient;
 
@@ -62,5 +65,9 @@ export class EventosMqttService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     await this.cliente?.endAsync();
+  }
+
+  ligado(): boolean {
+    return this.cliente?.connected ?? false;
   }
 }

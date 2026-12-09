@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { connect, MqttClient } from 'mqtt';
+import { EstadoMqtt } from '../estado-mqtt';
 import { IngestaoLeituras } from './ingestao-leituras';
 import { Publicador } from './publicador';
 import { ProcessamentoRecolhas } from './processamento-recolhas';
@@ -21,7 +22,7 @@ import {
 @Injectable()
 export class MqttService
   extends Publicador
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleInit, OnModuleDestroy, EstadoMqtt
 {
   private readonly logger = new Logger(MqttService.name);
   private cliente?: MqttClient;
@@ -102,6 +103,10 @@ export class MqttService
     await this.cliente?.endAsync(false, {
       properties: { sessionExpiryInterval: 0 },
     });
+  }
+
+  ligado(): boolean {
+    return this.cliente?.connected ?? false;
   }
 
   publicar(topico: string, objeto: unknown): Promise<void> {

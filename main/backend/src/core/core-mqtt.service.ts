@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { connect, MqttClient } from 'mqtt';
+import { EstadoMqtt } from '../estado-mqtt';
 import { PublicadorRotas } from './geracao-rotas';
 import { ContentorAtualizadoEvento } from './inventario.types';
 import { RotaDto } from './rotas.types';
@@ -37,7 +38,7 @@ interface PendingDynsecRequest {
 
 @Injectable()
 export class CoreMqttService
-  implements OnModuleInit, OnModuleDestroy, PublicadorRotas
+  implements OnModuleInit, OnModuleDestroy, PublicadorRotas, EstadoMqtt
 {
   private readonly logger = new Logger(CoreMqttService.name);
   private cliente?: MqttClient;
@@ -94,6 +95,10 @@ export class CoreMqttService
       this.pending.delete(id);
     }
     await this.cliente?.endAsync();
+  }
+
+  ligado(): boolean {
+    return this.cliente?.connected ?? false;
   }
 
   gerarPasswordSensor(): string {

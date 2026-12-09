@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
+import { TerminusModule } from '@nestjs/terminus';
 import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from '../auth/auth.module';
 import { ServiceAuthGuard } from '../auth/service-auth.guard';
+import { EstadoMqtt } from '../estado-mqtt';
 import { HealthController } from '../health.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { CoreAuthController } from './auth.controller';
@@ -31,7 +33,7 @@ import { TemporizadorRotas } from './temporizador-rotas';
 
 // Process APIs (Contas e acessos, Inventário, Rotas, Relatórios) + System APIs.
 @Module({
-  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot()],
+  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot(), TerminusModule],
   controllers: [
     HealthController,
     CoreAuthController,
@@ -55,6 +57,7 @@ import { TemporizadorRotas } from './temporizador-rotas';
     TemporizadorRotas,
     { provide: ClienteRotas, useClass: ClienteRotasHttp },
     { provide: PublicadorRotas, useExisting: CoreMqttService },
+    { provide: EstadoMqtt, useExisting: CoreMqttService },
     { provide: RELOGIO, useValue: () => new Date() },
     { provide: APP_GUARD, useClass: ServiceAuthGuard },
   ],

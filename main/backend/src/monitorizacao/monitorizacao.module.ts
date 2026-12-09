@@ -1,9 +1,11 @@
 import { AlertasController } from './alertas.controller';
 import { Module } from '@nestjs/common';
+import { TerminusModule } from '@nestjs/terminus';
 import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from '../auth/auth.module';
 import { ServiceAuthGuard } from '../auth/service-auth.guard';
+import { EstadoMqtt } from '../estado-mqtt';
 import { HealthController } from '../health.controller';
 import { ContentoresController } from './contentores.controller';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -35,7 +37,7 @@ import {
 
 // Monitorização e Alertas: leituras MQTT, limiares, alertas, sensores sem comunicação.
 @Module({
-  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot()],
+  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot(), TerminusModule],
   controllers: [
     HealthController,
     LeiturasController,
@@ -47,6 +49,7 @@ import {
     IngestaoLeituras,
     MqttService,
     { provide: Publicador, useExisting: MqttService },
+    { provide: EstadoMqtt, useExisting: MqttService },
     { provide: LeiturasRepository, useClass: LeiturasPrismaRepository },
     ProcessamentoRecolhas,
     { provide: RecolhasRepository, useClass: RecolhasPrismaRepository },
