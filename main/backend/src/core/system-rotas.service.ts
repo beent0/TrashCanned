@@ -73,19 +73,22 @@ function validar(body: Partial<RotaCreateDto>): RotaCreateDto {
 
 function validarAtualizacao(body: unknown): AtualizacaoRotaDto {
   const b = (body ?? {}) as Record<string, unknown>;
+  const { operador_id, supervisor_id, hora_inicio } = b;
   if (
     b.estado === RotaEstado.APROVADA &&
-    Number.isInteger(b.operador_id) &&
-    Number.isInteger(b.supervisor_id)
+    typeof operador_id === 'number' &&
+    Number.isInteger(operador_id) &&
+    typeof supervisor_id === 'number' &&
+    Number.isInteger(supervisor_id)
   ) {
-    return b as AtualizacaoRotaDto;
+    return { estado: RotaEstado.APROVADA, operador_id, supervisor_id };
   }
   if (
     b.estado === RotaEstado.EM_CURSO &&
-    typeof b.hora_inicio === 'string' &&
-    !Number.isNaN(new Date(b.hora_inicio).getTime())
+    typeof hora_inicio === 'string' &&
+    !Number.isNaN(new Date(hora_inicio).getTime())
   ) {
-    return b as AtualizacaoRotaDto;
+    return { estado: RotaEstado.EM_CURSO, hora_inicio };
   }
   throw new BadRequestException(
     'estado APROVADA exige operador_id e supervisor_id; EM_CURSO exige hora_inicio.',
@@ -114,20 +117,29 @@ function validarSubstituicao(body: unknown): SubstituicaoParagensDto {
 }
 
 function validarRecolha(body: unknown): NovaRecolhaDto & { quando: Date } {
-  const b = (body ?? {}) as Record<string, unknown>;
-  const quando =
-    typeof b.data_hora === 'string' ? new Date(b.data_hora) : undefined;
+  const { data_hora, operador_id, observacoes } = (body ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const quando = typeof data_hora === 'string' ? new Date(data_hora) : null;
   if (
+    typeof data_hora !== 'string' ||
     !quando ||
     Number.isNaN(quando.getTime()) ||
-    !Number.isInteger(b.operador_id) ||
-    (b.observacoes != null && typeof b.observacoes !== 'string')
+    typeof operador_id !== 'number' ||
+    !Number.isInteger(operador_id) ||
+    (observacoes != null && typeof observacoes !== 'string')
   ) {
     throw new BadRequestException(
       'data_hora (data-hora) e operador_id (inteiro) são obrigatórios.',
     );
   }
-  return { ...(b as unknown as NovaRecolhaDto), quando };
+  return {
+    data_hora,
+    operador_id,
+    observacoes: observacoes ?? null,
+    quando,
+  };
 }
 
 export interface FiltrosListaRotas {
