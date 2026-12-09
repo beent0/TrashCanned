@@ -1154,6 +1154,69 @@ paths:
                   $ref: '#/components/schemas/Empresa'
         '401':
           $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Process - Contas e acessos
+      summary: Criar empresa externa de recolha
+      security:
+      - serviceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmpresaInput'
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /process/auditoria:
+    get:
+      tags:
+      - Process - Contas e acessos
+      summary: Consultar registo de auditoria
+      security:
+      - serviceAuth: []
+      parameters:
+      - name: entidade
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: utilizador_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Pagina'
+                - type: object
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Auditoria'
+                  required:
+                  - items
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /process/contentores:
     get:
       tags:
@@ -1387,7 +1450,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Sensor'
+                $ref: '#/components/schemas/SensorCriado'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2478,7 +2541,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Sensor'
+                $ref: '#/components/schemas/SensorCriado'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -3119,6 +3182,11 @@ paths:
           type: string
       - $ref: '#/components/parameters/PageParam'
       - $ref: '#/components/parameters/LimitParam'
+      - name: ativo
+        in: query
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: OK
@@ -3226,6 +3294,79 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Empresa'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Experience - Web App
+      summary: Criar empresa externa de recolha (inline na gestão de operadores)
+      description: 'Perfis: ADMIN.'
+      x-roles:
+      - ADMIN
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmpresaInput'
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /exp/auditoria:
+    get:
+      tags:
+      - Experience - Web App
+      summary: Listar registo de auditoria administrativa
+      description: 'Perfis: ADMIN.'
+      x-roles:
+      - ADMIN
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: entidade
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: utilizador_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Pagina'
+                - type: object
+                  properties:
+                    items:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Auditoria'
+                  required:
+                  - items
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3566,6 +3707,13 @@ components:
       properties:
         nome:
           type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 8
         role:
           type: string
           enum:
@@ -3770,6 +3918,18 @@ components:
       - id
       - tipo
       - estado
+    SensorCriado:
+      description: Resposta única de criação de sensor com a credencial MQTT gerada no Mosquitto Dynamic Security
+      allOf:
+      - $ref: '#/components/schemas/Sensor'
+      - type: object
+        properties:
+          mqtt_password:
+            type: string
+            example: xK9mP2vL8qR4tW7zN1bC5fHj
+            description: Palavra-passe MQTT gerada no Mosquitto (exibida apenas na criação; nunca persistida em texto limpo)
+        required:
+        - mqtt_password
     SensorCreate:
       type: object
       properties:
@@ -4434,6 +4594,10 @@ components:
           type: integer
         utilizador_id:
           type: integer
+        utilizador_nome:
+          type: string
+          nullable: true
+          example: Administrador TrashCanned
         acao:
           type: string
           example: UTILIZADOR_DESATIVADO
@@ -4480,3 +4644,4 @@ components:
           type: integer
         taxa_ocupacao_media:
           type: number
+          
