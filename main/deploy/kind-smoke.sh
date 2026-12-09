@@ -110,12 +110,13 @@ echo "OK: simulator reading stored in monitorizacao.leituras ($before -> $after)
 # Start in any order (KAN-74): without Postgres core and monitorizacao go unready instead of restarting,
 # and turn ready again once it is back. Scaled to 0 rather than deleted: a deleted pod can be back before
 # the readiness probe has failed three times, and the unready state would not be seen.
-restarts() {
+# One "<pod> <restarts>" line per pod: a pod replaced rather than restarted changes the list too.
+pods_and_restarts() {
   kubectl -n "$NS" get pods -l 'app in (core,monitorizacao)' \
-    -o jsonpath='{range .items[*]}{range .status.containerStatuses[*]}{.restartCount}{"\n"}{end}{end}' |
-    awk '{ s += $1 } END { print s + 0 }'
+    -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.containerStatuses[*]}{.restartCount}{end}{"\n"}{end}' |
+    sort
 }
-restarts_before=$(restarts)
+pods_before=$(pods_and_restarts)
 
 kubectl -n "$NS" scale statefulset/postgres --replicas=0
 for app in core monitorizacao; do
@@ -130,10 +131,12 @@ for app in core monitorizacao; do
   kubectl -n "$NS" wait --for=condition=Ready pod -l "app=$app" --timeout=180s ||
     fail "$app did not turn ready again after Postgres came back"
 done
-restarts_after=$(restarts)
-[ "$restarts_after" = "$restarts_before" ] ||
-  fail "core/monitorizacao restarted while Postgres was away ($restarts_before -> $restarts_after)"
-echo "OK: core and monitorizacao ready again with no restarts"
+pods_after=$(pods_and_restarts)
+[ "$pods_after" = "$pods_before" ] || {
+  printf 'before:\n%s\nafter:\n%s\n' "$pods_before" "$pods_after" >&2
+  fail "core/monitorizacao pods restarted or were replaced while Postgres was away"
+}
+echo "OK: core and monitorizacao ready again, same pods, no restarts"
 
 # Graceful shutdown (KAN-74): a request loop on experience through its Service while the deployment rolls;
 # every request must answer 2xx. The loop runs from core, which is not restarted.
