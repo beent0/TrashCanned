@@ -30,6 +30,10 @@ import { SystemRotasController } from './system-rotas.controller';
 import { SystemRotasService } from './system-rotas.service';
 import { SystemSensoresController } from './system-sensores.controller';
 import { TemporizadorRotas } from './temporizador-rotas';
+import { SystemUtilizadoresController } from './system-utilizadores.controller';
+import { ProcessUtilizadoresController } from './process-utilizadores.controller';
+import { ProcessUtilizadoresService } from './process-utilizadores.service';
+import { SystemUtilizadoresService } from './system-utilizadores.service';
 
 // Process APIs (Contas e acessos, Inventário, Rotas, Relatórios) + System APIs.
 @Module({
@@ -42,6 +46,8 @@ import { TemporizadorRotas } from './temporizador-rotas';
     SystemDepositosController,
     SystemOtimizacaoController,
     SystemRotasController,
+    SystemUtilizadoresController,
+    ProcessUtilizadoresController,
     ProcessContentoresController,
     ProcessSensoresController,
     ProcessRotasController,
@@ -55,6 +61,8 @@ import { TemporizadorRotas } from './temporizador-rotas';
     SystemRotasService,
     GeracaoRotas,
     TemporizadorRotas,
+    SystemUtilizadoresService,
+    ProcessUtilizadoresService,
     { provide: ClienteRotas, useClass: ClienteRotasHttp },
     { provide: PublicadorRotas, useExisting: CoreMqttService },
     CicloVidaRotas,

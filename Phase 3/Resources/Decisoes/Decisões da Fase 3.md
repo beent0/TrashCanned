@@ -44,6 +44,8 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 29. [[29 Leitura de rotas e vista em tempo real no dashboard|Leitura de rotas na API e vista de rotas em tempo real]] — *KAN-87 · 2026-12-08*
 30. [[30 Ciclo de vida das rotas aprovar, ajustar, iniciar e registar recolhas|Ciclo de vida das rotas: aprovar, ajustar, iniciar e registar recolhas]] — *KAN-57 · 2026-12-08*
 
+30  [[Desativação lógica de utilizadores (sem `DELETE`), trilha de auditoria e credenciais MQTT únicas de sensores *KAN-59  · 2026-12-09*.]]
+
 ## Temas
 
 - [[MQTT]]
@@ -58,3 +60,4 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 - [[Simulador]]
 - [[Rotas]]
 - [[Requisitos e âmbito]]
+
