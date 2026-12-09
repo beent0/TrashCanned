@@ -1,5 +1,13 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import type { Alerta, Contentor, EstadoRota, ParagemRota, PerfilUtilizador, Rota } from './types/trashcanned';
+import type {
+  Alerta,
+  Contentor,
+  EstadoRota,
+  OperadorResumo,
+  ParagemRota,
+  PerfilUtilizador,
+  Rota,
+} from './types/trashcanned';
 import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
 import { VistaRotas } from './components/VistaRotas';
@@ -56,13 +64,21 @@ interface RotaApi {
   paragens: ParagemRotaApi[];
 }
 
-function mapearRotaApi(r: RotaApi, contentores: Contentor[]): Rota {
+
+
+function mapearRotaApi(
+  r: RotaApi,
+  contentores: Contentor[],
+  operadores: OperadorResumo[],
+  utilizadorAtual: Utilizador | null,
+): Rota {
   const porId = new Map(contentores.map((c) => [c.id, c]));
   const paragens = [...r.paragens]
     .sort((a, b) => a.ordem - b.ordem)
     .map((p) => {
       const c = porId.get(p.contentor_id);
       return {
+        id: p.id,
         ordem: p.ordem,
         contentor_id: p.contentor_id,
         zona: c?.zona ?? 'Zona indisponível',
@@ -73,6 +89,18 @@ function mapearRotaApi(r: RotaApi, contentores: Contentor[]): Rota {
       };
     });
 
+  let operadorNome = 'Por atribuir';
+  if (r.operador_id !== null) {
+    const op = operadores.find((o) => o.id === r.operador_id);
+    if (op) {
+      operadorNome = op.nome;
+    } else if (utilizadorAtual && utilizadorAtual.id === r.operador_id) {
+      operadorNome = utilizadorAtual.nome;
+    } else {
+      operadorNome = `Operador #${r.operador_id}`;
+    }
+  }
+
   return {
     id: String(r.id),
     data: r.data,
@@ -81,8 +109,7 @@ function mapearRotaApi(r: RotaApi, contentores: Contentor[]): Rota {
     distancia_estimada_km: r.distancia_estimada_km,
     duracao_estimada_min: r.duracao_estimada_min,
     operador_id: r.operador_id !== null ? String(r.operador_id) : '',
-    operador_nome:
-      r.operador_id !== null ? `Operador #${r.operador_id}` : 'Por atribuir',
+    operador_nome: operadorNome,
     deposito: DEPOSITO_PADRAO,
     paragens,
   };
@@ -197,6 +224,10 @@ export function App() {
   const [erroRotas, setErroRotas] = useState<string | null>(null);
   const [rotaSelecionadaId, setRotaSelecionadaId] = useState<string>('');
 
+  const [operadores, setOperadores] = useState<OperadorResumo[]>([]);
+  const [aSubmeterRota, setASubmeterRota] = useState(false);
+  const [sucessoRotas, setSucessoRotas] = useState<string | null>(null);
+
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
   const podeVerRotas =
     utilizador?.role === 'SUPERVISOR' || utilizador?.role === 'OPERADOR';
@@ -205,8 +236,8 @@ export function App() {
     () =>
       token === 'modo-offline'
         ? rotasMock
-        : rotasApi.map((r) => mapearRotaApi(r, contentores)),
-    [token, rotasMock, rotasApi, contentores],
+        : rotasApi.map((r) => mapearRotaApi(r, contentores, operadores, utilizador)),
+    [token, rotasMock, rotasApi, contentores, operadores, utilizador],
   );
 
   const sessaoExpirada = useCallback(() => {
@@ -276,22 +307,26 @@ export function App() {
   }, [token, sessaoExpirada]);
 
   useEffect(() => {
-    if (!token || token === 'modo-offline') {
-      if (!token) setUtilizador(null);
-      return;
-    }
-
-    fetch('/api/v1/exp/me', {
-      headers: { Authorization: `Bearer ${token}` },
+  if (!token || token === 'modo-offline' || utilizador?.role !== 'SUPERVISOR') {
+    setOperadores([]);
+    return;
+  }
+  fetch('/api/v1/exp/utilizadores?role=OPERADOR&ativo=true&limit=100', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+    .then(async (res) => {
+      if (res.status === 401) {
+        sessaoExpirada();
+        return;
+      }
+      if (!res.ok) return;
+      const pagina = (await res.json()) as { items: OperadorResumo[] };
+      setOperadores(pagina.items);
     })
-      .then(async (res) => {
-        if (res.status === 401) return sessaoExpirada();
-        if (res.ok) setUtilizador((await res.json()) as Utilizador);
-      })
-      .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
-
-    carregarContentores();
-  }, [token, sessaoExpirada, carregarContentores]);
+    .catch(() => {
+      // Em caso de falha de rede, o campo numérico funciona como fallback.
+    });
+}, [token, utilizador?.role, sessaoExpirada]);
 
   useEffect(() => {
     if (!token || token === 'modo-offline' || !podeVerRotas) return;
@@ -317,6 +352,10 @@ export function App() {
       ]);
     },
     rota: () => {
+    if (podeVerRotas) void carregarRotas();
+    },
+    recolhaRegistada: () => {
+      carregarContentores();
       if (podeVerRotas) void carregarRotas();
     },
     religado: () => {
@@ -379,7 +418,11 @@ export function App() {
         body: JSON.stringify({ email, password }),
       });
 
-      const dados = (await res.json()) as { access_token?: string; message?: string | string[] };
+      const dados = (await res.json()) as {
+        access_token?: string;
+        utilizador?: Utilizador;
+        message?: string | string[];
+      };
 
       if (!res.ok || !dados.access_token) {
         const msg = Array.isArray(dados.message) ? dados.message.join(', ') : dados.message;
@@ -388,6 +431,9 @@ export function App() {
       }
 
       localStorage.setItem(TOKEN_KEY, dados.access_token);
+      if (dados.utilizador) {
+        setUtilizador(dados.utilizador);
+      }
       setToken(dados.access_token);
     } catch {
       setErro('Servidor indisponível. Podes entrar em modo de simulação abaixo.');
@@ -427,43 +473,251 @@ export function App() {
     setAlertas((prev) => prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a)));
   }
 
-  function aprovarRota(rotaId: string) {
-    setRotasMock((prev) => prev.map((r) => (r.id === rotaId ? { ...r, estado: 'APROVADA' } : r)));
+  async function aprovarRota(rotaId: string, operadorId: number): Promise<boolean> {
+  if (!token) return false;
+  setErroRotas(null);
+  setSucessoRotas(null);
+
+  if (token === 'modo-offline') {
+    const op = operadores.find((o) => o.id === operadorId);
+    setRotasMock((prev) =>
+      prev.map((r) =>
+        r.id === rotaId
+          ? {
+              ...r,
+              estado: 'APROVADA',
+              operador_id: String(operadorId),
+              operador_nome: op?.nome ?? `Operador #${operadorId}`,
+            }
+          : r,
+      ),
+    );
+    setSucessoRotas('Rota aprovada e atribuída (simulação).');
+    return true;
   }
 
-  function ajustarParagensRota(rotaId: string, novasParagens: ParagemRota[]) {
-    setRotasMock((prev) => prev.map((r) => (r.id === rotaId ? { ...r, paragens: novasParagens } : r)));
+  setASubmeterRota(true);
+  try {
+    const res = await fetch(`/api/v1/exp/rotas/${rotaId}/aprovar`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ operador_id: operadorId }),
+    });
+    if (res.status === 401) {
+      sessaoExpirada();
+      return false;
+    }
+    if (!res.ok) {
+      const padrao =
+        res.status === 409
+          ? 'Conflito ao aprovar a rota.'
+          : res.status === 422
+          ? 'Só uma rota GERADA pode ser aprovada com um operador válido.'
+          : 'Erro ao aprovar a rota.';
+      setErroRotas(await lerMensagemErro(res, padrao));
+      return false;
+    }
+    const atualizada = (await res.json()) as RotaApi;
+    setRotasApi((prev) => prev.map((r) => (r.id === atualizada.id ? atualizada : r)));
+    setSucessoRotas('Rota aprovada e atribuída ao operador.');
+    return true;
+  } catch {
+    setErroRotas('Sem ligação à API ao aprovar a rota.');
+    return false;
+  } finally {
+    setASubmeterRota(false);
+  }
+}
+
+async function ajustarParagensRota(
+  rotaId: string,
+  novasParagens: ParagemRota[],
+): Promise<boolean> {
+  if (!token) return false;
+  setErroRotas(null);
+  setSucessoRotas(null);
+
+  if (token === 'modo-offline') {
+    setRotasMock((prev) =>
+      prev.map((r) => (r.id === rotaId ? { ...r, paragens: novasParagens } : r)),
+    );
+    setSucessoRotas('Ordem das paragens atualizada (simulação).');
+    return true;
   }
 
-  function iniciarRota(rotaId: string) {
-    setRotasMock((prev) => prev.map((r) => (r.id === rotaId ? { ...r, estado: 'EM_CURSO' } : r)));
+  setASubmeterRota(true);
+  try {
+    const res = await fetch(`/api/v1/exp/rotas/${rotaId}/ajustar`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        paragens: novasParagens.map((p, idx) => ({
+          contentor_id: p.contentor_id,
+          ordem: idx + 1,
+        })),
+      }),
+    });
+    if (res.status === 401) {
+      sessaoExpirada();
+      return false;
+    }
+    if (!res.ok) {
+      const padrao =
+        res.status === 409
+          ? 'Conflito ao ajustar paragens.'
+          : res.status === 422
+          ? 'Só uma rota GERADA pode ter as paragens ajustadas.'
+          : 'Erro ao ajustar paragens da rota.';
+      setErroRotas(await lerMensagemErro(res, padrao));
+      return false;
+    }
+    const atualizada = (await res.json()) as RotaApi;
+    setRotasApi((prev) => prev.map((r) => (r.id === atualizada.id ? atualizada : r)));
+    setSucessoRotas('Paragens ajustadas e distância recalculada.');
+    return true;
+  } catch {
+    setErroRotas('Sem ligação à API ao ajustar a rota.');
+    return false;
+  } finally {
+    setASubmeterRota(false);
+  }
+}
+
+async function iniciarRota(rotaId: string): Promise<boolean> {
+  if (!token) return false;
+  setErroRotas(null);
+  setSucessoRotas(null);
+
+  if (token === 'modo-offline') {
+    setRotasMock((prev) =>
+      prev.map((r) => (r.id === rotaId ? { ...r, estado: 'EM_CURSO' } : r)),
+    );
+    setSucessoRotas('Rota iniciada (simulação).');
+    return true;
   }
 
-  function registarRecolha(rotaId: string, contentorId: string) {
+  setASubmeterRota(true);
+  try {
+    const res = await fetch(`/api/v1/exp/rotas/${rotaId}/iniciar`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 401) {
+      sessaoExpirada();
+      return false;
+    }
+    if (!res.ok) {
+      const padrao =
+        res.status === 409
+          ? 'Conflito ao iniciar a rota.'
+          : res.status === 422
+          ? 'Só uma rota APROVADA para hoje pode ser iniciada.'
+          : 'Erro ao iniciar a rota.';
+      setErroRotas(await lerMensagemErro(res, padrao));
+      return false;
+    }
+    const atualizada = (await res.json()) as RotaApi;
+    setRotasApi((prev) => prev.map((r) => (r.id === atualizada.id ? atualizada : r)));
+    setSucessoRotas('Rota iniciada.');
+    return true;
+  } catch {
+    setErroRotas('Sem ligação à API ao iniciar a rota.');
+    return false;
+  } finally {
+    setASubmeterRota(false);
+  }
+}
+
+async function registarRecolha(
+  rotaId: string,
+  paragemId: number,
+  contentorId: string,
+  observacoes?: string,
+): Promise<boolean> {
+  if (!token) return false;
+  setErroRotas(null);
+  setSucessoRotas(null);
+
+  if (token === 'modo-offline') {
     setRotasMock((prev) =>
       prev.map((r) => {
         if (r.id !== rotaId) return r;
         const atualizadas = r.paragens.map((p) =>
-          p.contentor_id === contentorId ? { ...p, recolhido: true } : p
+          p.contentor_id === contentorId ? { ...p, recolhido: true } : p,
         );
         return {
           ...r,
           paragens: atualizadas,
           estado: atualizadas.every((p) => p.recolhido) ? 'CONCLUIDA' : r.estado,
         };
-      })
+      }),
     );
-
     setContentores((prev) =>
-      prev.map((c) => (c.id === contentorId ? { ...c, nivel_enchimento: 0 } : c))
+      prev.map((c) => (c.id === contentorId ? { ...c, nivel_enchimento: 0 } : c)),
     );
-
     setAlertas((prev) =>
       prev.map((a) =>
-        a.contentor_id === contentorId && a.estado !== 'RESOLVIDO' ? { ...a, estado: 'RESOLVIDO' } : a
-      )
+        a.contentor_id === contentorId && a.estado !== 'RESOLVIDO'
+          ? { ...a, estado: 'RESOLVIDO' }
+          : a,
+      ),
     );
+    setSucessoRotas(`Recolha de ${contentorId} registada (simulação).`);
+    return true;
   }
+
+  setASubmeterRota(true);
+  try {
+    const res = await fetch(
+      `/api/v1/exp/rotas/${rotaId}/paragens/${paragemId}/recolhas`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          data_hora: new Date().toISOString(),
+          ...(observacoes ? { observacoes } : {}),
+        }),
+      },
+    );
+    if (res.status === 401) {
+      sessaoExpirada();
+      return false;
+    }
+    if (!res.ok) {
+      const padrao =
+        res.status === 409
+          ? 'Esta paragem já foi recolhida.'
+          : res.status === 422
+          ? 'Só se registam recolhas numa rota EM_CURSO.'
+          : 'Erro ao registar recolha.';
+      setErroRotas(await lerMensagemErro(res, padrao));
+      return false;
+    }
+    const recolha = (await res.json()) as { rota_concluida?: boolean };
+    setSucessoRotas(
+      recolha.rota_concluida
+        ? `Recolha de ${contentorId} registada. Rota concluída!`
+        : `Recolha de ${contentorId} registada.`,
+    );
+    void carregarRotas();
+    carregarContentores();
+    return true;
+  } catch {
+    setErroRotas('Sem ligação à API ao registar a recolha.');
+    return false;
+  } finally {
+    setASubmeterRota(false);
+  }
+}
 
   // --- ECRÃ 01: ENTRAR (Portátil · 01 · Entrar.png) ---
   if (!token) {
@@ -912,21 +1166,24 @@ export function App() {
 
         {/* ECRÃS 14, 15, 17 e 18: ROTAS */}
         {secao === 'ROTAS' && (
-          <VistaRotas
-            rotas={rotas}
-            perfil={perfil}
-            aCarregar={token !== 'modo-offline' && aCarregarRotas}
-            aGerar={aGerarRota}
-            erro={erroRotas}
-            selecionadaId={rotaSelecionadaId || undefined}
-            onSelecionarRota={setRotaSelecionadaId}
-            onGerarRota={token && token !== 'modo-offline' ? gerarRota : undefined}
-            onAprovarRota={aprovarRota}
-            onAjustarParagens={ajustarParagensRota}
-            onIniciarRota={iniciarRota}
-            onRegistarRecolha={registarRecolha}
-          />
-        )}
+  <VistaRotas
+    rotas={rotas}
+    perfil={perfil}
+    operadores={operadores}
+    aCarregar={token !== 'modo-offline' && aCarregarRotas}
+    aGerar={aGerarRota}
+    aSubmeter={aSubmeterRota}
+    erro={erroRotas}
+    sucesso={sucessoRotas}
+    selecionadaId={rotaSelecionadaId || undefined}
+    onSelecionarRota={setRotaSelecionadaId}
+    onGerarRota={token && token !== 'modo-offline' ? gerarRota : undefined}
+    onAprovarRota={aprovarRota}
+    onAjustarParagens={ajustarParagensRota}
+    onIniciarRota={iniciarRota}
+    onRegistarRecolha={registarRecolha}
+  />
+)}
 
         {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-60, KAN-61) */}
         {secao === 'ADMIN' && (
