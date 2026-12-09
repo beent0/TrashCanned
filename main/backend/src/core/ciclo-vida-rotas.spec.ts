@@ -301,14 +301,12 @@ describe('CicloVidaRotas', () => {
 
     const recusaAjuste = async (paragens: unknown, rota = rotaBase()) => {
       cliente.guardar(rota);
-      const erro = await ciclo
-        .ajustar(18, paragens as { contentor_id: string; ordem: number }[])
-        .then(
-          () => {
-            throw new Error('expected an HttpException');
-          },
-          (e: unknown) => e,
-        );
+      const erro = await ciclo.ajustar(18, paragens).then(
+        () => {
+          throw new Error('expected an HttpException');
+        },
+        (e: unknown) => e,
+      );
       expect(cliente.substituicoes).toEqual([]);
       expect(publicador.eventos).toEqual([]);
       if (!(erro instanceof HttpException)) throw erro;

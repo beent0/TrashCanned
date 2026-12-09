@@ -80,18 +80,17 @@ const DATA_HORA_ISO =
 
 // An ISO 8601 date-time with a real calendar day and an offset.
 function lerDataHora(valor: unknown): Date {
-  const data = typeof valor === 'string' ? new Date(valor) : null;
   if (
-    !data ||
-    !DATA_HORA_ISO.test(valor as string) ||
-    !eDataValida((valor as string).slice(0, 10)) ||
-    Number.isNaN(data.getTime())
+    typeof valor === 'string' &&
+    DATA_HORA_ISO.test(valor) &&
+    eDataValida(valor.slice(0, 10))
   ) {
-    throw new BadRequestException(
-      'data_hora tem de ser uma data-hora ISO 8601 (ex.: 2026-11-19T14:25:00Z).',
-    );
+    const data = new Date(valor);
+    if (!Number.isNaN(data.getTime())) return data;
   }
-  return data;
+  throw new BadRequestException(
+    'data_hora tem de ser uma data-hora ISO 8601 (ex.: 2026-11-19T14:25:00Z).',
+  );
 }
 
 // The stops as sent, sorted by ordem: 1+ stops, each container once.
@@ -158,10 +157,7 @@ export class CicloVidaRotas {
 
   // UC11: the supervisor's order is kept; the distance is the straight-line
   // loop from the depot until KAN-91 asks ORS for the road distance.
-  async ajustar(
-    rotaId: number,
-    paragens: ParagemPedidoDto[],
-  ): Promise<RotaDto> {
+  async ajustar(rotaId: number, paragens: unknown): Promise<RotaDto> {
     const ordenadas = lerParagens(paragens);
     const rota = await this.obterRota(rotaId);
     if (rota.estado !== RotaEstado.GERADA) {
@@ -254,7 +250,7 @@ export class CicloVidaRotas {
     paragemId: number,
     pedido: {
       operadorId: number;
-      dataHora: string;
+      dataHora: unknown;
       observacoes?: string | null;
     },
   ): Promise<RecolhaDto> {
@@ -288,7 +284,7 @@ export class CicloVidaRotas {
       rotaId,
       paragemId,
       {
-        data_hora: pedido.dataHora,
+        data_hora: dataHora.toISOString(),
         observacoes: pedido.observacoes ?? null,
         operador_id: pedido.operadorId,
       },

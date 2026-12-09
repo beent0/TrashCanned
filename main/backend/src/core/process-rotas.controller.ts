@@ -122,10 +122,7 @@ export class ProcessRotasController {
     @Param('rotaId', ParseIntPipe) rotaId: number,
     @Body() body: { paragens?: unknown } = {},
   ): Promise<RotaDto> {
-    return this.ciclo.ajustar(
-      rotaId,
-      body?.paragens as { contentor_id: string; ordem: number }[],
-    );
+    return this.ciclo.ajustar(rotaId, body?.paragens);
   }
 
   @Patch(':rotaId/iniciar')
@@ -154,7 +151,7 @@ export class ProcessRotasController {
     }
     return this.ciclo.registarRecolha(rotaId, paragemId, {
       operadorId: idObrigatorio('operador_id', body?.operador_id),
-      dataHora: body?.data_hora as string,
+      dataHora: body?.data_hora,
       observacoes: body?.observacoes ?? null,
     });
   }

@@ -223,4 +223,74 @@ describe('Leitura de rotas (System + Process)', () => {
       await expect(controller.obter(14)).rejects.toThrow(BadGatewayException);
     });
   });
+
+  describe('ProcessRotasController lifecycle input (KAN-57)', () => {
+    const ciclo = {
+      aprovar: jest.fn().mockResolvedValue({ id: 14 }),
+      ajustar: jest.fn().mockResolvedValue({ id: 14 }),
+      iniciar: jest.fn().mockResolvedValue({ id: 14 }),
+      registarRecolha: jest.fn().mockResolvedValue({ id: 88 }),
+    };
+    const controller = new ProcessRotasController(
+      {} as GeracaoRotas,
+      ciclo as unknown as CicloVidaRotas,
+    );
+
+    beforeEach(() => jest.clearAllMocks());
+
+    it('aprovar passes the operator and supervisor ids on', async () => {
+      await controller.aprovar(14, { operador_id: 12, supervisor_id: 3 });
+      expect(ciclo.aprovar).toHaveBeenCalledWith(14, {
+        operadorId: 12,
+        supervisorId: 3,
+      });
+    });
+
+    it.each([
+      ['no operador_id', { supervisor_id: 3 }],
+      ['no supervisor_id', { operador_id: 12 }],
+      ['a text operador_id', { operador_id: '12', supervisor_id: 3 }],
+      ['a zero supervisor_id', { operador_id: 12, supervisor_id: 0 }],
+    ])('aprovar answers 400 for %s', (_caso, body) => {
+      expect(() => controller.aprovar(14, body)).toThrow(BadRequestException);
+      expect(ciclo.aprovar).not.toHaveBeenCalled();
+    });
+
+    it('iniciar answers 400 without an integer operador_id', () => {
+      expect(() => controller.iniciar(14, { operador_id: 1.5 })).toThrow(
+        BadRequestException,
+      );
+      expect(ciclo.iniciar).not.toHaveBeenCalled();
+    });
+
+    it('ajustar hands the raw paragens to the lifecycle, which validates them', async () => {
+      await controller.ajustar(14, { paragens: 'nada' });
+      expect(ciclo.ajustar).toHaveBeenCalledWith(14, 'nada');
+    });
+
+    it('registarRecolha passes the pickup on, with observacoes defaulting to null', async () => {
+      await controller.registarRecolha(14, 51, {
+        data_hora: '2026-12-08T08:40:00Z',
+        operador_id: 12,
+      });
+      expect(ciclo.registarRecolha).toHaveBeenCalledWith(14, 51, {
+        operadorId: 12,
+        dataHora: '2026-12-08T08:40:00Z',
+        observacoes: null,
+      });
+    });
+
+    it.each([
+      ['no operador_id', { data_hora: '2026-12-08T08:40:00Z' }],
+      [
+        'observacoes that are not text',
+        { data_hora: '2026-12-08T08:40:00Z', operador_id: 12, observacoes: 7 },
+      ],
+    ])('registarRecolha answers 400 for %s', (_caso, body) => {
+      expect(() => controller.registarRecolha(14, 51, body)).toThrow(
+        BadRequestException,
+      );
+      expect(ciclo.registarRecolha).not.toHaveBeenCalled();
+    });
+  });
 });
