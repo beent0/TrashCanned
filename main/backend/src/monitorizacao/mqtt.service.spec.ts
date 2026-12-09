@@ -11,6 +11,7 @@ const connectMock = connect as jest.MockedFunction<typeof connect>;
 describe('MqttService', () => {
   const urlOriginal = process.env.MQTT_URL;
   let cliente: {
+    connected: boolean;
     on: jest.Mock;
     subscribe: jest.Mock;
     unsubscribeAsync: jest.Mock;
@@ -21,6 +22,7 @@ describe('MqttService', () => {
   beforeEach(() => {
     process.env.MQTT_URL = 'mqtt://broker:1883';
     cliente = {
+      connected: true,
       on: jest.fn(),
       subscribe: jest.fn(),
       unsubscribeAsync: jest.fn().mockResolvedValue(undefined),
@@ -170,6 +172,18 @@ describe('MqttService', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('com o broker em baixo ao encerrar não espera por ele: não deixa as subscrições e força o fim', async () => {
+    cliente.connected = false;
+
+    servico.onModuleInit();
+    await servico.onApplicationShutdown();
+
+    expect(cliente.unsubscribeAsync).not.toHaveBeenCalled();
+    expect(cliente.endAsync).toHaveBeenCalledWith(true, {
+      properties: { sessionExpiryInterval: 0 },
+    });
   });
 
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {

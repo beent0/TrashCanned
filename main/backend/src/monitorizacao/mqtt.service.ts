@@ -110,18 +110,23 @@ export class MqttService
   // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
   async onApplicationShutdown(): Promise<void> {
     if (!this.cliente) return;
+    // Disconnected, mqtt.js would queue the unsubscribe (and a graceful end would wait on it) until a reconnect
+    // that may never come: skip it and force the end. The session then expires on its own (sessionExpiryInterval).
+    const ligado = this.cliente.connected;
     // Leave the $share groups first: new messages go to the live replicas while this one finishes its own.
-    try {
-      await this.cliente.unsubscribeAsync(SUBSCRICOES);
-    } catch (erro) {
-      this.logger.warn(
-        JSON.stringify({ evento: 'erro_unsubscribe', erro: String(erro) }),
-      );
+    if (ligado) {
+      try {
+        await this.cliente.unsubscribeAsync(SUBSCRICOES);
+      } catch (erro) {
+        this.logger.warn(
+          JSON.stringify({ evento: 'erro_unsubscribe', erro: String(erro) }),
+        );
+      }
     }
     // Finish and ack what was already delivered, or it is dropped with the session below.
     await this.esperarProcessamento();
     // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance.
-    await this.cliente.endAsync(false, {
+    await this.cliente.endAsync(!ligado, {
       properties: { sessionExpiryInterval: 0 },
     });
   }
