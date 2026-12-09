@@ -8,7 +8,12 @@ import {
 import { RotaEstado } from '@prisma/client';
 import { rotaNaoSubstituivel } from './gravacao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
-import { Coordenadas, dataAcores, distanciaKm } from './rotas-util';
+import {
+  Coordenadas,
+  dataAcores,
+  distanciaCircuitoKm,
+  distanciaKm,
+} from './rotas-util';
 import { RELOGIO } from './relogio';
 import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
 
@@ -65,7 +70,6 @@ function vizinhoMaisProximo(
   );
   const ordem: ContentorElegivel[] = [];
   let posicao = deposito;
-  let distancia = 0;
   while (porVisitar.length > 0) {
     let melhor = 0;
     for (let i = 1; i < porVisitar.length; i++) {
@@ -77,14 +81,15 @@ function vizinhoMaisProximo(
       }
     }
     const [proximo] = porVisitar.splice(melhor, 1);
-    distancia += distanciaKm(posicao, proximo.localizacao);
     posicao = proximo.localizacao;
     ordem.push(proximo);
   }
-  distancia += distanciaKm(posicao, deposito);
   return {
     otimizada: false,
-    distancia_estimada_km: Math.round(distancia * 100) / 100,
+    distancia_estimada_km: distanciaCircuitoKm(
+      deposito,
+      ordem.map((c) => c.localizacao),
+    ),
     duracao_estimada_min: null,
     paragens: ordem.map((c, i) => ({ contentor_id: c.id, ordem: i + 1 })),
   };

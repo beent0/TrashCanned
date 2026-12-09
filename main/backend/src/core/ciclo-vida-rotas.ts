@@ -12,7 +12,7 @@ import { RELOGIO } from './relogio';
 import {
   Coordenadas,
   dataAcores,
-  distanciaKm,
+  distanciaCircuitoKm,
   eDataValida,
 } from './rotas-util';
 import {
@@ -189,19 +189,15 @@ export class CicloVidaRotas {
     if (!deposito) {
       throw new UnprocessableEntityException('O depósito da rota não existe.');
     }
-    let posicao = deposito.localizacao;
-    let distancia = 0;
-    for (const contentor of contentores as ContentorRota[]) {
-      distancia += distanciaKm(posicao, contentor.localizacao);
-      posicao = contentor.localizacao;
-    }
-    distancia += distanciaKm(posicao, deposito.localizacao);
     const ajustada = await this.cliente.substituirParagens(rotaId, {
       paragens: ordenadas.map((p, i) => ({
         contentor_id: p.contentor_id,
         ordem: i + 1,
       })),
-      distancia_estimada_km: Math.round(distancia * 100) / 100,
+      distancia_estimada_km: distanciaCircuitoKm(
+        deposito.localizacao,
+        (contentores as ContentorRota[]).map((c) => c.localizacao),
+      ),
       otimizada: false,
       duracao_estimada_min: null,
     });
