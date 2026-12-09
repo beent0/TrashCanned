@@ -179,24 +179,17 @@ export class MqttService
   }
 
   private async esperarProcessamento(): Promise<void> {
-    let temporizador: NodeJS.Timeout | undefined;
-    const limite = new Promise<'limite'>((r) => {
-      temporizador = setTimeout(
-        () => r('limite'),
-        ESPERA_MAXIMA_PROCESSAMENTO_MS,
-      );
-    });
-    // Re-read the set until it is empty: QoS 1 messages the broker sent before handling the unsubscribe
-    // arrive after the wait started.
-    let resultado: unknown;
-    while (this.emProcessamento.size > 0 && resultado !== 'limite') {
-      resultado = await Promise.race([
-        Promise.allSettled([...this.emProcessamento]),
-        limite,
-      ]);
-    }
-    clearTimeout(temporizador);
-    if (resultado === 'limite') {
+    const prazo = Date.now() + ESPERA_MAXIMA_PROCESSAMENTO_MS;
+    try {
+      // Re-read the set until it is empty: QoS 1 messages the broker sent before handling the unsubscribe
+      // arrive after the wait started.
+      while (this.emProcessamento.size > 0) {
+        await comTimeout(
+          Promise.allSettled([...this.emProcessamento]),
+          Math.max(0, prazo - Date.now()),
+        );
+      }
+    } catch {
       this.logger.warn(
         JSON.stringify({
           evento: 'encerramento_com_leituras_pendentes',
