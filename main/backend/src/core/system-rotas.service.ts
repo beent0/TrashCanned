@@ -367,12 +367,10 @@ export class SystemRotasService {
     const ordenadas = [...pedido.paragens].sort((a, b) => a.ordem - b.ordem);
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const [rota] = await tx.$queryRaw<{ estado: RotaEstado }[]>`
-          SELECT estado FROM core.rotas WHERE id = ${id} FOR UPDATE`;
-        if (!rota) throw new NotFoundException('Rota inexistente.');
-        if (rota.estado !== RotaEstado.GERADA) {
+        const estado = await this.bloquearRota(tx, id);
+        if (estado !== RotaEstado.GERADA) {
           throw new ConflictException(
-            `A rota ${id} já não está GERADA (está ${rota.estado}).`,
+            `A rota ${id} já não está GERADA (está ${estado}).`,
           );
         }
         await tx.paragem.deleteMany({ where: { rotaId: id } });
@@ -413,9 +411,7 @@ export class SystemRotasService {
     const pedido = validarRecolha(body);
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const [rota] = await tx.$queryRaw<{ estado: RotaEstado }[]>`
-          SELECT estado FROM core.rotas WHERE id = ${rotaId} FOR UPDATE`;
-        if (!rota) throw new NotFoundException('Rota inexistente.');
+        const estado = await this.bloquearRota(tx, rotaId);
         const paragem = await tx.paragem.findFirst({
           where: { id: paragemId, rotaId },
           select: {
@@ -426,9 +422,9 @@ export class SystemRotasService {
         if (!paragem) {
           throw new NotFoundException('Paragem inexistente nesta rota.');
         }
-        if (rota.estado !== RotaEstado.EM_CURSO) {
+        if (estado !== RotaEstado.EM_CURSO) {
           throw new ConflictException(
-            `A rota ${rotaId} não está em curso (está ${rota.estado}).`,
+            `A rota ${rotaId} não está em curso (está ${estado}).`,
           );
         }
         const recolha = await tx.recolha.create({
@@ -472,6 +468,18 @@ export class SystemRotasService {
       }
       throw erro;
     }
+  }
+
+  // Locks the route row until the transaction ends and returns its state;
+  // 404 when there is no such route.
+  private async bloquearRota(
+    tx: Prisma.TransactionClient,
+    id: number,
+  ): Promise<RotaEstado> {
+    const [rota] = await tx.$queryRaw<{ estado: RotaEstado }[]>`
+      SELECT estado FROM core.rotas WHERE id = ${id} FOR UPDATE`;
+    if (!rota) throw new NotFoundException('Rota inexistente.');
+    return rota.estado;
   }
 
   private async semTransicao(
