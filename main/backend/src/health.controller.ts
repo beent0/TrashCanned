@@ -12,6 +12,9 @@ import { PrismaService } from './prisma/prisma.service';
 // A hanging dependency answers 503 instead of hanging the probe.
 const TIMEOUT_VERIFICACAO_MS = 2_000;
 
+// On SIGTERM ready answers 503 and the app keeps serving this long while Kubernetes stops routing to it.
+export const ESPERA_ENCERRAMENTO_MS = 5_000;
+
 // Kubernetes probes (KAN-74). /health stays as an alias of live for compose and older callers.
 @Public()
 @Controller('health')
@@ -25,10 +28,10 @@ export class HealthController {
   ) {}
 
   // Liveness checks nothing external: a dependency outage must not restart the pod.
+  // Not a terminus check, which answers 503 to every check once shutdown starts: only ready should flip.
   @Get(['', 'live'])
-  @HealthCheck()
   live() {
-    return this.health.check([]);
+    return { status: 'ok' };
   }
 
   // Readiness checks only this service's own dependencies, never another of our services.

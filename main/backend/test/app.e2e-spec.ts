@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication, Type } from '@nestjs/common';
+import { Server } from 'http';
 import { connect } from 'mqtt';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -91,11 +92,13 @@ describe.each<[string, Type, boolean]>([
       .compile();
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    // Listening for real, so the shutdown tests can see when the HTTP server stops.
+    await app.listen(0);
   });
 
   afterEach(async () => {
-    await app.close();
+    // The SIGTERM test already closed it; closing twice is harmless only if the server is still up.
+    if ((app.getHttpServer() as unknown as Server).listening) await app.close();
     process.env.MQTT_URL = mqttUrlOriginal;
   });
 
@@ -130,6 +133,27 @@ describe.each<[string, Type, boolean]>([
       }),
     );
   });
+
+  it('no SIGTERM fica não pronto mas vivo durante a espera e só fecha o mqtt depois do servidor HTTP', async () => {
+    const servidor = app.getHttpServer() as unknown as Server;
+    let ouviaAoFecharMqtt: boolean | undefined;
+    clienteMqtt.endAsync.mockImplementation(() => {
+      ouviaAoFecharMqtt = servidor.listening;
+      return Promise.resolve();
+    });
+
+    // close(signal) runs the same hooks as a real SIGTERM; Nest's typings leave the parameter out.
+    const encerramento = (
+      app as unknown as { close(signal: string): Promise<void> }
+    ).close('SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+    await request(servidor).get('/api/v1/health/ready').expect(503);
+    await request(servidor).get('/api/v1/health/live').expect(200);
+    expect(clienteMqtt.endAsync).not.toHaveBeenCalled();
+
+    await encerramento;
+    expect(ouviaAoFecharMqtt).toBe(false);
+  }, 15_000);
 
   if (usaBaseDados) {
     it('GET /api/v1/health/ready desiste da base de dados pendurada em cerca de 2 s e responde 503', async () => {
@@ -174,13 +198,31 @@ describe.each<[string, Type]>([
     }).compile();
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
-    await app.init();
+    // Listening for real, so the shutdown tests can see when the HTTP server stops.
+    await app.listen(0);
   });
 
   afterEach(async () => {
-    await app.close();
+    if ((app.getHttpServer() as unknown as Server).listening) await app.close();
     process.env = ambienteOriginal;
   });
+
+  it('no SIGTERM só desliga o Prisma depois do servidor HTTP fechar', async () => {
+    const servidor = app.getHttpServer() as unknown as Server;
+    const prisma = app.get(PrismaService);
+    let ouviaAoDesligar: boolean | undefined;
+    const desligar = prisma.$disconnect.bind(prisma);
+    jest.spyOn(prisma, '$disconnect').mockImplementation(() => {
+      ouviaAoDesligar = servidor.listening;
+      return desligar();
+    });
+
+    await (app as unknown as { close(signal: string): Promise<void> }).close(
+      'SIGTERM',
+    );
+
+    expect(ouviaAoDesligar).toBe(false);
+  }, 15_000);
 
   it('arranca, responde a live e fica não pronto a nomear o postgres', async () => {
     await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);

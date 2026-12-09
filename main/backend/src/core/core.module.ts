@@ -5,7 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from '../auth/auth.module';
 import { ServiceAuthGuard } from '../auth/service-auth.guard';
 import { EstadoMqtt } from '../estado-mqtt';
-import { HealthController } from '../health.controller';
+import { ESPERA_ENCERRAMENTO_MS, HealthController } from '../health.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { CoreAuthController } from './auth.controller';
 import { CoreAuthService } from './auth.service';
@@ -33,7 +33,14 @@ import { TemporizadorRotas } from './temporizador-rotas';
 
 // Process APIs (Contas e acessos, Inventário, Rotas, Relatórios) + System APIs.
 @Module({
-  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot(), TerminusModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    ScheduleModule.forRoot(),
+    TerminusModule.forRoot({
+      gracefulShutdownTimeoutMs: ESPERA_ENCERRAMENTO_MS,
+    }),
+  ],
   controllers: [
     HealthController,
     CoreAuthController,

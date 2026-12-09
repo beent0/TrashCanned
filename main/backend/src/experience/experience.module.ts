@@ -7,7 +7,7 @@ import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { EstadoMqtt } from '../estado-mqtt';
-import { HealthController } from '../health.controller';
+import { ESPERA_ENCERRAMENTO_MS, HealthController } from '../health.controller';
 import { AlertasController } from './alertas.controller';
 import { ExperienceAuthController } from './auth.controller';
 import { ExperienceAuthService } from './auth.service';
@@ -21,7 +21,9 @@ import { EventosMqttService } from './eventos-mqtt.service';
 // Web Experience API + WebSocket gateway; also serves the React build (copied to /app/public in the image).
 @Module({
   imports: [
-    TerminusModule,
+    TerminusModule.forRoot({
+      gracefulShutdownTimeoutMs: ESPERA_ENCERRAMENTO_MS,
+    }),
     AuthModule,
     ServeStaticModule.forRoot({
       rootPath: join(__dirname, '..', '..', 'public'),

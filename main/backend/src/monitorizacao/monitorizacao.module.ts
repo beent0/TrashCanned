@@ -6,7 +6,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from '../auth/auth.module';
 import { ServiceAuthGuard } from '../auth/service-auth.guard';
 import { EstadoMqtt } from '../estado-mqtt';
-import { HealthController } from '../health.controller';
+import { ESPERA_ENCERRAMENTO_MS, HealthController } from '../health.controller';
 import { ContentoresController } from './contentores.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { IngestaoLeituras, LeiturasRepository } from './ingestao-leituras';
@@ -37,7 +37,14 @@ import {
 
 // Monitorização e Alertas: leituras MQTT, limiares, alertas, sensores sem comunicação.
 @Module({
-  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot(), TerminusModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    ScheduleModule.forRoot(),
+    TerminusModule.forRoot({
+      gracefulShutdownTimeoutMs: ESPERA_ENCERRAMENTO_MS,
+    }),
+  ],
   controllers: [
     HealthController,
     LeiturasController,

@@ -1,7 +1,7 @@
 import {
   Injectable,
   Logger,
-  OnModuleDestroy,
+  OnApplicationShutdown,
   OnModuleInit,
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
@@ -22,7 +22,7 @@ import {
 @Injectable()
 export class MqttService
   extends Publicador
-  implements OnModuleInit, OnModuleDestroy, EstadoMqtt
+  implements OnModuleInit, OnApplicationShutdown, EstadoMqtt
 {
   private readonly logger = new Logger(MqttService.name);
   private cliente?: MqttClient;
@@ -98,7 +98,8 @@ export class MqttService
     this.cliente = cliente;
   }
 
-  async onModuleDestroy(): Promise<void> {
+  // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
+  async onApplicationShutdown(): Promise<void> {
     // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance.
     await this.cliente?.endAsync(false, {
       properties: { sessionExpiryInterval: 0 },

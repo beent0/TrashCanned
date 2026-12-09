@@ -1,7 +1,7 @@
 import {
   Injectable,
   Logger,
-  OnModuleDestroy,
+  OnApplicationShutdown,
   OnModuleInit,
 } from '@nestjs/common';
 import { connect, MqttClient } from 'mqtt';
@@ -22,7 +22,7 @@ const SUBSCRICOES = [
 
 @Injectable()
 export class EventosMqttService
-  implements OnModuleInit, OnModuleDestroy, EstadoMqtt
+  implements OnModuleInit, OnApplicationShutdown, EstadoMqtt
 {
   private readonly logger = new Logger(EventosMqttService.name);
   private cliente?: MqttClient;
@@ -63,7 +63,8 @@ export class EventosMqttService
     this.cliente = cliente;
   }
 
-  async onModuleDestroy(): Promise<void> {
+  // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
+  async onApplicationShutdown(): Promise<void> {
     await this.cliente?.endAsync();
   }
 

@@ -41,7 +41,7 @@ describe('MqttService', () => {
 
   it('apaga a sessão no broker ao encerrar, para sair logo do grupo $share', async () => {
     servico.onModuleInit();
-    await servico.onModuleDestroy();
+    await servico.onApplicationShutdown();
 
     expect(cliente.endAsync).toHaveBeenCalledWith(false, {
       properties: { sessionExpiryInterval: 0 },
@@ -85,7 +85,7 @@ describe('MqttService', () => {
     delete process.env.MQTT_URL;
 
     servico.onModuleInit();
-    await expect(servico.onModuleDestroy()).resolves.toBeUndefined();
+    await expect(servico.onApplicationShutdown()).resolves.toBeUndefined();
 
     expect(connectMock).not.toHaveBeenCalled();
     expect(cliente.endAsync).not.toHaveBeenCalled();

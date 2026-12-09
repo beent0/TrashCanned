@@ -1,13 +1,17 @@
 // Dev only: loads backend/.env for `npm run start:dev`. Images exclude .env and dotenv never overrides a variable already set, so in containers all config comes from the environment (KAN-74).
 import 'dotenv/config';
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  OnApplicationShutdown,
+  OnModuleInit,
+} from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleInit, OnApplicationShutdown
 {
   constructor() {
     const adapter = new PrismaPg({
@@ -23,7 +27,8 @@ export class PrismaService
     }
   }
 
-  async onModuleDestroy(): Promise<void> {
+  // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
+  async onApplicationShutdown(): Promise<void> {
     await this.$disconnect();
   }
 }
