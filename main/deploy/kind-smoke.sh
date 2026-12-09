@@ -1,7 +1,9 @@
 #!/bin/sh
 # Kubernetes smoke test for kind / CI (KAN-76):
 # Applies deploy/overlays/local with locally built ci-smoke images, waits until all workloads are ready,
-# checks GET /api/v1/health on experience, and confirms a simulator reading reaches PostgreSQL.
+# checks GET /api/v1/health/ready on every backend service, and confirms a simulator reading reaches PostgreSQL.
+# Then (KAN-74): Postgres goes away and comes back without the services restarting, and a rollout of
+# experience under a request loop answers every request.
 set -eu
 
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -51,17 +53,22 @@ for w in $(kubectl -n "$NS" get statefulset,deployment -o name); do
   kubectl -n "$NS" rollout status "$w" --timeout=300s
 done
 
-# Verify experience health endpoint over Service port-forward.
-kubectl -n "$NS" port-forward svc/experience 18080:3000 >/tmp/pf-experience.log 2>&1 &
-PIDS="$PIDS $!"
+# Requests go from inside the cluster with node (in every app image): a port-forward to a Service is pinned
+# to one pod, so it would break when that pod is replaced. agent:false opens a new connection per request.
+http_status() { # <deployment to run from> <url>
+  kubectl -n "$NS" exec "deploy/$1" -- node -e '
+    require("http")
+      .get(process.argv[1], { agent: false }, (r) => { console.log(r.statusCode); r.resume(); })
+      .on("error", () => console.log(0));
+  ' "$2"
+}
 
-i=0
-until curl -fsS "http://127.0.0.1:18080/api/v1/health" | grep -q '"status":"ok"'; do
-  i=$((i + 1))
-  [ "$i" -lt 30 ] || fail "experience /api/v1/health did not respond"
-  sleep 1
+# Readiness (KAN-74): each service answers 200 on its own /health/ready.
+for svc in core monitorizacao experience; do
+  status=$(http_status "$svc" "http://127.0.0.1:3000/api/v1/health/ready")
+  [ "$status" = "200" ] || fail "$svc /api/v1/health/ready answered $status"
+  echo "OK: $svc /api/v1/health/ready returned 200"
 done
-echo "OK: experience /api/v1/health returned 200"
 
 # Forward Mosquitto TLS 8883 and run the simulator until at least one reading is persisted in PostgreSQL.
 kubectl -n "$NS" port-forward svc/mosquitto 18883:8883 >/tmp/pf-mosquitto.log 2>&1 &
@@ -99,3 +106,69 @@ while [ "$after" -le "$before" ]; do
 done
 
 echo "OK: simulator reading stored in monitorizacao.leituras ($before -> $after)"
+
+# Start in any order (KAN-74): without Postgres core and monitorizacao go unready instead of restarting,
+# and turn ready again once it is back. Scaled to 0 rather than deleted: a deleted pod can be back before
+# the readiness probe has failed three times, and the unready state would not be seen.
+restarts() {
+  kubectl -n "$NS" get pods -l 'app in (core,monitorizacao)' \
+    -o jsonpath='{range .items[*]}{range .status.containerStatuses[*]}{.restartCount}{"\n"}{end}{end}' |
+    awk '{ s += $1 } END { print s + 0 }'
+}
+restarts_before=$(restarts)
+
+kubectl -n "$NS" scale statefulset/postgres --replicas=0
+for app in core monitorizacao; do
+  kubectl -n "$NS" wait --for=condition=Ready=false pod -l "app=$app" --timeout=120s ||
+    fail "$app did not turn unready without Postgres"
+done
+echo "OK: core and monitorizacao unready without Postgres"
+
+kubectl -n "$NS" scale statefulset/postgres --replicas=1
+kubectl -n "$NS" rollout status statefulset/postgres --timeout=300s
+for app in core monitorizacao; do
+  kubectl -n "$NS" wait --for=condition=Ready pod -l "app=$app" --timeout=180s ||
+    fail "$app did not turn ready again after Postgres came back"
+done
+restarts_after=$(restarts)
+[ "$restarts_after" = "$restarts_before" ] ||
+  fail "core/monitorizacao restarted while Postgres was away ($restarts_before -> $restarts_after)"
+echo "OK: core and monitorizacao ready again with no restarts"
+
+# Graceful shutdown (KAN-74): a request loop on experience through its Service while the deployment rolls;
+# every request must answer 2xx. The loop runs from core, which is not restarted.
+old_pods=$(kubectl -n "$NS" get pods -l app=experience -o name)
+kubectl -n "$NS" exec deploy/core -- node -e '
+  const http = require("http");
+  const end = Date.now() + 90000;
+  let ok = 0, failed = 0;
+  (function next() {
+    if (Date.now() > end) { console.log(`ok=${ok} failed=${failed}`); return; }
+    http.get("http://experience:3000/api/v1/health/live", { agent: false }, (r) => {
+      r.statusCode >= 200 && r.statusCode < 300 ? ok++ : (failed++, console.error(`status ${r.statusCode}`));
+      r.resume();
+      setTimeout(next, 50);
+    }).on("error", (e) => { failed++; console.error(`error ${e.code || e.message}`); setTimeout(next, 50); });
+  })();
+' >/tmp/rollout-loop.log 2>&1 &
+loop_pid=$!
+PIDS="$PIDS $loop_pid"
+sleep 3
+
+kubectl -n "$NS" rollout restart deploy/experience
+kubectl -n "$NS" rollout status deploy/experience --timeout=180s
+for pod in $old_pods; do
+  kubectl -n "$NS" wait --for=delete "$pod" --timeout=120s
+done
+kill -0 "$loop_pid" 2>/dev/null || {
+  cat /tmp/rollout-loop.log >&2
+  fail "request loop ended before the old experience pod was gone; lengthen its window"
+}
+
+wait "$loop_pid" || { cat /tmp/rollout-loop.log >&2; fail "request loop crashed"; }
+summary=$(tail -n 1 /tmp/rollout-loop.log)
+case "$summary" in
+  ok=*" failed=0") [ "${summary#ok=}" != "0 failed=0" ] || fail "request loop sent no requests" ;;
+  *) cat /tmp/rollout-loop.log >&2; fail "requests failed during the experience rollout: $summary" ;;
+esac
+echo "OK: experience rollout answered every request ($summary)"
