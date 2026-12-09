@@ -237,6 +237,142 @@ describe('CicloVidaRotas', () => {
     });
   });
 
+  describe('ajustar', () => {
+    // On the equator one degree of longitude is 2π·6371/360 = 111.19 km.
+    beforeEach(() => {
+      cliente.depositos = [{ ...DEPOSITO_PD, localizacao: [0, 0] }];
+      for (const [id, longitude] of [
+        ['A', 1],
+        ['B', 2],
+        ['C', 3],
+      ] as const) {
+        cliente.contentores.set(id, {
+          id,
+          localizacao: [0, longitude],
+          sensor_id: null,
+        });
+      }
+    });
+
+    it("keeps the supervisor's order, renumbers it 1…n, re-estimates in a straight line and announces it", async () => {
+      cliente.guardar(rotaBase());
+
+      const rota = await ciclo.ajustar(18, [
+        { contentor_id: 'B', ordem: 9 },
+        { contentor_id: 'C', ordem: 5 },
+        { contentor_id: 'A', ordem: 7 },
+      ]);
+
+      // Depot → C → A → B → depot: 3 + 2 + 1 + 2 = 8 degrees = 889.56 km.
+      expect(cliente.substituicoes).toEqual([
+        {
+          id: 18,
+          pedido: {
+            paragens: [
+              { contentor_id: 'C', ordem: 1 },
+              { contentor_id: 'A', ordem: 2 },
+              { contentor_id: 'B', ordem: 3 },
+            ],
+            distancia_estimada_km: 889.56,
+            otimizada: false,
+            duracao_estimada_min: null,
+          },
+        },
+      ]);
+      expect(rota).toMatchObject({
+        estado: RotaEstado.GERADA,
+        otimizada: false,
+        duracao_estimada_min: null,
+      });
+      expect(publicador.eventos).toEqual([
+        { topico: 'rota.atualizada', payload: rota },
+      ]);
+    });
+
+    const recusaAjuste = async (paragens: unknown, rota = rotaBase()) => {
+      cliente.guardar(rota);
+      const erro = await ciclo
+        .ajustar(18, paragens as { contentor_id: string; ordem: number }[])
+        .then(
+          () => {
+            throw new Error('expected an HttpException');
+          },
+          (e: unknown) => e,
+        );
+      expect(cliente.substituicoes).toEqual([]);
+      expect(publicador.eventos).toEqual([]);
+      if (!(erro instanceof HttpException)) throw erro;
+      return erro;
+    };
+
+    it('answers 404 for a route that does not exist', async () => {
+      expect(
+        await estado(ciclo.ajustar(99, [{ contentor_id: 'A', ordem: 1 }])),
+      ).toBe(404);
+    });
+
+    it.each([RotaEstado.APROVADA, RotaEstado.EM_CURSO, RotaEstado.CONCLUIDA])(
+      'answers 422 for a route that is %s',
+      async (atual) => {
+        const erro = await recusaAjuste(
+          [{ contentor_id: 'A', ordem: 1 }],
+          rotaBase({ estado: atual, operador_id: 12 }),
+        );
+        expect(erro.getStatus()).toBe(422);
+      },
+    );
+
+    it.each([
+      ['no stops', []],
+      ['not a list', { contentor_id: 'A', ordem: 1 }],
+      [
+        'a container twice',
+        [
+          { contentor_id: 'A', ordem: 1 },
+          { contentor_id: 'A', ordem: 2 },
+        ],
+      ],
+      [
+        'an ordem that is not a positive integer',
+        [{ contentor_id: 'A', ordem: 0 }],
+      ],
+      ['a contentor_id that is not text', [{ contentor_id: 7, ordem: 1 }]],
+    ])('answers 400 for %s', async (_caso, paragens) => {
+      expect((await recusaAjuste(paragens)).getStatus()).toBe(400);
+    });
+
+    it('answers 422 naming the containers that do not exist', async () => {
+      const erro = await recusaAjuste([
+        { contentor_id: 'A', ordem: 1 },
+        { contentor_id: 'X', ordem: 2 },
+        { contentor_id: 'Y', ordem: 3 },
+      ]);
+      expect(erro.getStatus()).toBe(422);
+      expect(erro.message).toContain('X, Y');
+    });
+
+    it('answers 422 naming the containers already on another active route', async () => {
+      cliente.pendentes = ['B', 'C', 'Z'];
+      const erro = await recusaAjuste([
+        { contentor_id: 'A', ordem: 1 },
+        { contentor_id: 'B', ordem: 2 },
+        { contentor_id: 'C', ordem: 3 },
+      ]);
+      expect(erro.getStatus()).toBe(422);
+      expect(erro.message).toContain('B, C');
+    });
+
+    it('passes on 409 when System finds the route no longer GERADA', async () => {
+      cliente.guardar(rotaBase());
+      cliente.erroAoEscrever = new HttpException('System', 409);
+
+      expect(
+        await estado(ciclo.ajustar(18, [{ contentor_id: 'A', ordem: 1 }])),
+      ).toBe(409);
+      expect(publicador.eventos).toEqual([]);
+    });
+  });
+
   describe('iniciar', () => {
     const aprovada = (alteracoes: Partial<RotaDto> = {}) =>
       rotaBase({

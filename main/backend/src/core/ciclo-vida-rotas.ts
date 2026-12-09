@@ -9,7 +9,12 @@ import {
 } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 import { RELOGIO } from './geracao-rotas';
-import { Coordenadas, dataAcores, eDataValida } from './rotas-util';
+import {
+  Coordenadas,
+  dataAcores,
+  distanciaKm,
+  eDataValida,
+} from './rotas-util';
 import { DepositoDto, RotaDto } from './rotas.types';
 
 export interface ContentorRota {
@@ -110,6 +115,40 @@ function lerDataHora(valor: unknown): Date {
   return data;
 }
 
+// The stops as sent, sorted by ordem: 1+ stops, each container once.
+function lerParagens(
+  valor: unknown,
+): { contentor_id: string; ordem: number }[] {
+  if (!Array.isArray(valor) || valor.length === 0) {
+    throw new BadRequestException(
+      'paragens tem de ter pelo menos uma paragem.',
+    );
+  }
+  const paragens = valor.map((p: unknown) => {
+    const { contentor_id, ordem } = (p ?? {}) as Record<string, unknown>;
+    if (
+      typeof contentor_id !== 'string' ||
+      contentor_id === '' ||
+      typeof ordem !== 'number' ||
+      !Number.isInteger(ordem) ||
+      ordem < 1
+    ) {
+      throw new BadRequestException(
+        'Cada paragem tem de ter contentor_id (texto) e ordem (inteiro ≥ 1).',
+      );
+    }
+    return { contentor_id, ordem };
+  });
+  const ids = paragens.map((p) => p.contentor_id);
+  const repetidos = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+  if (repetidos.length > 0) {
+    throw new BadRequestException(
+      `Contentores repetidos: ${repetidos.join(', ')}.`,
+    );
+  }
+  return paragens.sort((a, b) => a.ordem - b.ordem);
+}
+
 // UC10–UC13: approve, adjust, start a route and register pickups (KAN-57).
 @Injectable()
 export class CicloVidaRotas {
@@ -138,6 +177,63 @@ export class CicloVidaRotas {
     });
     await this.anunciarRota(aprovada);
     return aprovada;
+  }
+
+  // UC11: the supervisor's order is kept; the distance is the straight-line
+  // loop from the depot until KAN-91 asks ORS for the road distance.
+  async ajustar(
+    rotaId: number,
+    paragens: { contentor_id: string; ordem: number }[],
+  ): Promise<RotaDto> {
+    const ordenadas = lerParagens(paragens);
+    const rota = await this.obterRota(rotaId);
+    if (rota.estado !== RotaEstado.GERADA) {
+      throw new UnprocessableEntityException(
+        `Só uma rota GERADA pode ser ajustada (está ${rota.estado}).`,
+      );
+    }
+    const [deposito, contentores, pendentes] = await Promise.all([
+      this.cliente.deposito(rota.deposito_id),
+      Promise.all(ordenadas.map((p) => this.cliente.contentor(p.contentor_id))),
+      this.cliente.contentoresPendentes(),
+    ]);
+    const inexistentes = ordenadas
+      .filter((_, i) => !contentores[i])
+      .map((p) => p.contentor_id);
+    if (inexistentes.length > 0) {
+      throw new UnprocessableEntityException(
+        `Contentores inexistentes: ${inexistentes.join(', ')}.`,
+      );
+    }
+    const ocupados = ordenadas
+      .map((p) => p.contentor_id)
+      .filter((id) => pendentes.includes(id));
+    if (ocupados.length > 0) {
+      throw new UnprocessableEntityException(
+        `Contentores já numa rota ativa: ${ocupados.join(', ')}.`,
+      );
+    }
+    if (!deposito) {
+      throw new UnprocessableEntityException('O depósito da rota não existe.');
+    }
+    let posicao = deposito.localizacao;
+    let distancia = 0;
+    for (const contentor of contentores as ContentorRota[]) {
+      distancia += distanciaKm(posicao, contentor.localizacao);
+      posicao = contentor.localizacao;
+    }
+    distancia += distanciaKm(posicao, deposito.localizacao);
+    const ajustada = await this.cliente.substituirParagens(rotaId, {
+      paragens: ordenadas.map((p, i) => ({
+        contentor_id: p.contentor_id,
+        ordem: i + 1,
+      })),
+      distancia_estimada_km: Math.round(distancia * 100) / 100,
+      otimizada: false,
+      duracao_estimada_min: null,
+    });
+    await this.anunciarRota(ajustada);
+    return ajustada;
   }
 
   async iniciar(
