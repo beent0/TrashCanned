@@ -1,19 +1,16 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 import { chamarServicoInterno, urlSystem } from '../servicos-internos';
-import {
-  AtualizacaoRota,
-  ClienteCicloVidaRotas,
-  ContentorRota,
-  NovaRecolha,
-  SubstituicaoParagens,
-} from './ciclo-vida-rotas';
+import { ClienteCicloVidaRotas, ContentorRota } from './ciclo-vida-rotas';
 import { ContentorDto } from './inventario.types';
 import {
+  AtualizacaoRotaDto,
   DepositoDto,
+  NovaRecolhaDto,
   PaginaRotasDto,
   RecolhaInseridaDto,
   RotaDto,
+  SubstituicaoParagensDto,
 } from './rotas.types';
 
 // null when System answers 404; any other error keeps its status.
@@ -82,7 +79,7 @@ export class ClienteCicloVidaRotasHttp implements ClienteCicloVidaRotas {
     );
   }
 
-  atualizarRota(id: number, alteracao: AtualizacaoRota): Promise<RotaDto> {
+  atualizarRota(id: number, alteracao: AtualizacaoRotaDto): Promise<RotaDto> {
     return chamarServicoInterno<RotaDto>(urlSystem(), `/system/rotas/${id}`, {
       method: 'PATCH',
       body: alteracao,
@@ -91,7 +88,7 @@ export class ClienteCicloVidaRotasHttp implements ClienteCicloVidaRotas {
 
   substituirParagens(
     id: number,
-    pedido: SubstituicaoParagens,
+    pedido: SubstituicaoParagensDto,
   ): Promise<RotaDto> {
     return chamarServicoInterno<RotaDto>(
       urlSystem(),
@@ -103,7 +100,7 @@ export class ClienteCicloVidaRotasHttp implements ClienteCicloVidaRotas {
   inserirRecolha(
     rotaId: number,
     paragemId: number,
-    pedido: NovaRecolha,
+    pedido: NovaRecolhaDto,
   ): Promise<RecolhaInseridaDto> {
     return chamarServicoInterno<RecolhaInseridaDto>(
       urlSystem(),

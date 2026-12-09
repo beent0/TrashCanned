@@ -12,10 +12,13 @@ import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
 import { RELOGIO } from './relogio';
 import { dataAcores, diaUtc, eDataValida } from './rotas-util';
 import {
+  AtualizacaoRotaDto,
+  NovaRecolhaDto,
   PaginaRotasDto,
   RecolhaInseridaDto,
   RotaCreateDto,
   RotaDto,
+  SubstituicaoParagensDto,
 } from './rotas.types';
 
 const rotaComParagens = {
@@ -67,46 +70,29 @@ function validar(body: Partial<RotaCreateDto>): RotaCreateDto {
   return body as RotaCreateDto;
 }
 
-// Body of PATCH /system/rotas/{id}: the next lifecycle step only (KAN-57).
-export type AtualizacaoRotaPedido =
-  | {
-      estado: typeof RotaEstado.APROVADA;
-      operador_id: number;
-      supervisor_id: number;
-    }
-  | { estado: typeof RotaEstado.EM_CURSO; hora_inicio: string };
-
-function validarAtualizacao(body: unknown): AtualizacaoRotaPedido {
+function validarAtualizacao(body: unknown): AtualizacaoRotaDto {
   const b = (body ?? {}) as Record<string, unknown>;
   if (
     b.estado === RotaEstado.APROVADA &&
     Number.isInteger(b.operador_id) &&
     Number.isInteger(b.supervisor_id)
   ) {
-    return b as AtualizacaoRotaPedido;
+    return b as AtualizacaoRotaDto;
   }
   if (
     b.estado === RotaEstado.EM_CURSO &&
     typeof b.hora_inicio === 'string' &&
     !Number.isNaN(new Date(b.hora_inicio).getTime())
   ) {
-    return b as AtualizacaoRotaPedido;
+    return b as AtualizacaoRotaDto;
   }
   throw new BadRequestException(
     'estado APROVADA exige operador_id e supervisor_id; EM_CURSO exige hora_inicio.',
   );
 }
 
-// Body of PUT /system/rotas/{id}/paragens (UC11, KAN-57).
-export interface SubstituicaoParagensPedido {
-  paragens: { contentor_id: string; ordem: number }[];
-  distancia_estimada_km: number;
-  otimizada: boolean;
-  duracao_estimada_min?: number | null;
-}
-
-function validarSubstituicao(body: unknown): SubstituicaoParagensPedido {
-  const b = (body ?? {}) as Partial<SubstituicaoParagensPedido>;
+function validarSubstituicao(body: unknown): SubstituicaoParagensDto {
+  const b = (body ?? {}) as Partial<SubstituicaoParagensDto>;
   const ok =
     Array.isArray(b.paragens) &&
     b.paragens.length > 0 &&
@@ -123,17 +109,10 @@ function validarSubstituicao(body: unknown): SubstituicaoParagensPedido {
       'paragens[], distancia_estimada_km e otimizada são obrigatórios.',
     );
   }
-  return b as SubstituicaoParagensPedido;
+  return b as SubstituicaoParagensDto;
 }
 
-// Body of POST /system/rotas/{id}/paragens/{paragemId}/recolhas.
-export interface NovaRecolhaPedido {
-  data_hora: string;
-  observacoes?: string | null;
-  operador_id: number;
-}
-
-function validarRecolha(body: unknown): NovaRecolhaPedido & { quando: Date } {
+function validarRecolha(body: unknown): NovaRecolhaDto & { quando: Date } {
   const b = (body ?? {}) as Record<string, unknown>;
   const quando =
     typeof b.data_hora === 'string' ? new Date(b.data_hora) : undefined;
@@ -147,7 +126,7 @@ function validarRecolha(body: unknown): NovaRecolhaPedido & { quando: Date } {
       'data_hora (data-hora) e operador_id (inteiro) são obrigatórios.',
     );
   }
-  return { ...(b as unknown as NovaRecolhaPedido), quando };
+  return { ...(b as unknown as NovaRecolhaDto), quando };
 }
 
 export interface FiltrosListaRotas {

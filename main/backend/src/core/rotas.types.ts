@@ -10,6 +10,12 @@ export interface DepositoDto {
   localizacao: Coordenadas;
 }
 
+// One stop as requests send it: the container and its place in the route.
+export interface ParagemPedidoDto {
+  contentor_id: string;
+  ordem: number;
+}
+
 export interface RotaCreateDto {
   data: string;
   deposito_id: number;
@@ -18,7 +24,7 @@ export interface RotaCreateDto {
   otimizada: boolean;
   distancia_estimada_km: number;
   duracao_estimada_min?: number | null;
-  paragens: { contentor_id: string; ordem: number }[];
+  paragens: ParagemPedidoDto[];
 }
 
 export interface RotaDto {
@@ -62,4 +68,29 @@ export interface RecolhaDto {
 // the container at that moment, read in the same transaction (KAN-57).
 export interface RecolhaInseridaDto extends RecolhaDto {
   sensor_id: string | null;
+}
+
+// Body of PATCH /system/rotas/{id} (RotaAtualizacao): the next lifecycle step
+// only; System answers 409 when the route moved on meanwhile (KAN-57).
+export type AtualizacaoRotaDto =
+  | {
+      estado: typeof RotaEstado.APROVADA;
+      operador_id: number;
+      supervisor_id: number;
+    }
+  | { estado: typeof RotaEstado.EM_CURSO; hora_inicio: string };
+
+// Body of PUT /system/rotas/{id}/paragens (UC11).
+export interface SubstituicaoParagensDto {
+  paragens: ParagemPedidoDto[];
+  distancia_estimada_km: number;
+  otimizada: boolean;
+  duracao_estimada_min?: number | null;
+}
+
+// Body of POST /system/rotas/{id}/paragens/{paragemId}/recolhas (UC13).
+export interface NovaRecolhaDto {
+  data_hora: string;
+  observacoes?: string | null;
+  operador_id: number;
 }

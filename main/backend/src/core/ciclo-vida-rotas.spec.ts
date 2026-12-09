@@ -1,17 +1,20 @@
 import { HttpException, Logger } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 import {
-  AtualizacaoRota,
   CicloVidaRotas,
   ClienteCicloVidaRotas,
   ContentorRota,
-  NovaRecolha,
   PublicadorCicloVidaRotas,
   RecolhaInseridaDto,
   RecolhaRegistadaEvento,
-  SubstituicaoParagens,
 } from './ciclo-vida-rotas';
-import { DepositoDto, RotaDto } from './rotas.types';
+import {
+  AtualizacaoRotaDto,
+  DepositoDto,
+  NovaRecolhaDto,
+  RotaDto,
+  SubstituicaoParagensDto,
+} from './rotas.types';
 
 // Winter: 2026-12-08 09:00 UTC is 08:00 in the Azores, same day.
 const AGORA = new Date('2026-12-08T09:00:00Z');
@@ -48,9 +51,10 @@ class ClienteEmMemoria implements ClienteCicloVidaRotas {
   contentores = new Map<string, ContentorRota>();
   depositos: DepositoDto[] = [DEPOSITO_PD];
   pendentes: string[] = [];
-  atualizacoes: { id: number; alteracao: AtualizacaoRota }[] = [];
-  substituicoes: { id: number; pedido: SubstituicaoParagens }[] = [];
-  recolhas: { rotaId: number; paragemId: number; pedido: NovaRecolha }[] = [];
+  atualizacoes: { id: number; alteracao: AtualizacaoRotaDto }[] = [];
+  substituicoes: { id: number; pedido: SubstituicaoParagensDto }[] = [];
+  recolhas: { rotaId: number; paragemId: number; pedido: NovaRecolhaDto }[] =
+    [];
   // Sensor attached to each container, as System reads it with the pickup.
   sensores: Record<string, string> = {};
   erroAoEscrever?: Error;
@@ -79,14 +83,14 @@ class ClienteEmMemoria implements ClienteCicloVidaRotas {
   contentoresPendentes() {
     return Promise.resolve(this.pendentes);
   }
-  atualizarRota(id: number, alteracao: AtualizacaoRota) {
+  atualizarRota(id: number, alteracao: AtualizacaoRotaDto) {
     if (this.erroAoEscrever) return Promise.reject(this.erroAoEscrever);
     this.atualizacoes.push({ id, alteracao });
     const rota = { ...this.rotas.get(id)!, ...alteracao };
     this.guardar(rota);
     return this.rota(id) as Promise<RotaDto>;
   }
-  substituirParagens(id: number, pedido: SubstituicaoParagens) {
+  substituirParagens(id: number, pedido: SubstituicaoParagensDto) {
     if (this.erroAoEscrever) return Promise.reject(this.erroAoEscrever);
     this.substituicoes.push({ id, pedido });
     const rota = this.rotas.get(id)!;
@@ -94,7 +98,7 @@ class ClienteEmMemoria implements ClienteCicloVidaRotas {
       ...rota,
       otimizada: pedido.otimizada,
       distancia_estimada_km: pedido.distancia_estimada_km,
-      duracao_estimada_min: pedido.duracao_estimada_min,
+      duracao_estimada_min: pedido.duracao_estimada_min ?? null,
       paragens: pedido.paragens.map((p, i) => ({
         id: 200 + i,
         ordem: p.ordem,
@@ -104,7 +108,7 @@ class ClienteEmMemoria implements ClienteCicloVidaRotas {
     });
     return this.rota(id) as Promise<RotaDto>;
   }
-  inserirRecolha(rotaId: number, paragemId: number, pedido: NovaRecolha) {
+  inserirRecolha(rotaId: number, paragemId: number, pedido: NovaRecolhaDto) {
     if (this.erroAoEscrever) return Promise.reject(this.erroAoEscrever);
     this.recolhas.push({ rotaId, paragemId, pedido });
     const rota = this.rotas.get(rotaId)!;

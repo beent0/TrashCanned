@@ -16,10 +16,14 @@ import {
   eDataValida,
 } from './rotas-util';
 import {
+  AtualizacaoRotaDto,
   DepositoDto,
+  NovaRecolhaDto,
+  ParagemPedidoDto,
   RecolhaDto,
   RecolhaInseridaDto,
   RotaDto,
+  SubstituicaoParagensDto,
 } from './rotas.types';
 
 export type { RecolhaDto, RecolhaInseridaDto } from './rotas.types';
@@ -28,28 +32,6 @@ export interface ContentorRota {
   id: string;
   localizacao: Coordenadas;
   sensor_id: string | null;
-}
-
-// Body of PATCH /system/rotas/{id} (RotaAtualizacao). System only accepts the
-// next lifecycle step and answers 409 when the route moved on meanwhile.
-export interface AtualizacaoRota {
-  estado: RotaEstado;
-  operador_id?: number;
-  supervisor_id?: number;
-  hora_inicio?: string;
-}
-
-export interface SubstituicaoParagens {
-  paragens: { contentor_id: string; ordem: number }[];
-  distancia_estimada_km: number;
-  otimizada: boolean;
-  duracao_estimada_min: number | null;
-}
-
-export interface NovaRecolha {
-  data_hora: string;
-  observacoes?: string | null;
-  operador_id: number;
 }
 
 // openapi_v5 RecolhaRegistadaEvento (decision 20: operador_id is required).
@@ -73,16 +55,16 @@ export abstract class ClienteCicloVidaRotas {
   abstract contentoresPendentes(): Promise<string[]>;
   abstract atualizarRota(
     id: number,
-    alteracao: AtualizacaoRota,
+    alteracao: AtualizacaoRotaDto,
   ): Promise<RotaDto>;
   abstract substituirParagens(
     id: number,
-    pedido: SubstituicaoParagens,
+    pedido: SubstituicaoParagensDto,
   ): Promise<RotaDto>;
   abstract inserirRecolha(
     rotaId: number,
     paragemId: number,
-    pedido: NovaRecolha,
+    pedido: NovaRecolhaDto,
   ): Promise<RecolhaInseridaDto>;
 }
 
@@ -113,9 +95,7 @@ function lerDataHora(valor: unknown): Date {
 }
 
 // The stops as sent, sorted by ordem: 1+ stops, each container once.
-function lerParagens(
-  valor: unknown,
-): { contentor_id: string; ordem: number }[] {
+function lerParagens(valor: unknown): ParagemPedidoDto[] {
   if (!Array.isArray(valor) || valor.length === 0) {
     throw new BadRequestException(
       'paragens tem de ter pelo menos uma paragem.',
@@ -180,7 +160,7 @@ export class CicloVidaRotas {
   // loop from the depot until KAN-91 asks ORS for the road distance.
   async ajustar(
     rotaId: number,
-    paragens: { contentor_id: string; ordem: number }[],
+    paragens: ParagemPedidoDto[],
   ): Promise<RotaDto> {
     const ordenadas = lerParagens(paragens);
     const rota = await this.obterRota(rotaId);
