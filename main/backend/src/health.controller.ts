@@ -17,6 +17,9 @@ const TIMEOUT_VERIFICACAO_MS = 2_000;
 @Public()
 @Controller('health')
 export class HealthController {
+  // The SELECT 1 still running, if any.
+  private consultaPendente?: Promise<unknown>;
+
   constructor(
     private readonly health: HealthCheckService,
     private readonly indicadores: HealthIndicatorService,
@@ -24,9 +27,6 @@ export class HealthController {
     // Absent in experience, which has no database.
     @Optional() private readonly prisma?: PrismaService,
   ) {}
-
-  // The SELECT 1 still running, if any.
-  private consultaPendente?: Promise<unknown>;
 
   // Liveness checks nothing external: a dependency outage must not restart the pod.
   // Not a terminus check, which answers 503 to every check once shutdown starts: only ready should flip.
