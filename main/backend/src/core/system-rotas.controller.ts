@@ -49,6 +49,19 @@ export class SystemRotasController {
     return this.rotas.contentoresPendentes();
   }
 
+@Get('recolhas/total')
+  totalRecolhas(
+    @Query('data_inicio') dataInicio?: unknown,
+    @Query('data_fim') dataFim?: unknown,
+  ): Promise<{ total_recolhas: number }> {
+    if (!eDataValida(dataInicio) || !eDataValida(dataFim)) {
+      throw new BadRequestException(
+        'data_inicio e data_fim são obrigatórios no formato AAAA-MM-DD.',
+      );
+    }
+    return this.rotas.contarRecolhas(dataInicio, dataFim);
+  }
+
   @Get(':rotaId')
   obter(@Param('rotaId', ParseIntPipe) rotaId: number): Promise<RotaDto> {
     if (rotaId < 1) {

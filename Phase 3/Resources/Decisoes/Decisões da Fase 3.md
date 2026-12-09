@@ -46,6 +46,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 
 30  [[Desativação lógica de utilizadores (sem `DELETE`), trilha de auditoria e credenciais MQTT únicas de sensores *KAN-59  · 2026-12-09*.]]
 31. [[31 Simulador do operador na rota em curso|Simulador do operador na rota em curso]] — *KAN-72 · 2026-12-09*
+32. [[32 Câmara Municipal API de integração só de leitura (KAN-64)|Câmara Municipal: API de integração só de leitura]] — *KAN-64 · 2026-12-09*
 
 ## Temas
 

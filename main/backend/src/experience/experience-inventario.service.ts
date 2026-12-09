@@ -268,6 +268,31 @@ export class ExperienceInventarioService {
     return acumulado;
   }
 
+  async listarTodosContentores(rawZona?: unknown): Promise<ContentorDto[]> {
+    const zona = this.validarQueryString(rawZona, 'zona');
+    const [todosCore, mapaMon] = await Promise.all([
+      this.carregarTodosContentoresCore(zona),
+      this.obterMapaMonitorizacao(zona),
+    ]);
+
+    return todosCore.map((c) => this.enriquecerContentor(c, mapaMon.get(c.id)));
+  }
+
+  async obterTaxaOcupacaoMedia(): Promise<number> {
+    const mapaMon = await this.obterMapaMonitorizacao();
+    let soma = 0;
+    let contagem = 0;
+
+    for (const item of mapaMon.values()) {
+      if (typeof item.nivel_atual === 'number') {
+        soma += item.nivel_atual;
+        contagem += 1;
+      }
+    }
+
+    return contagem === 0 ? 0 : Math.round((soma / contagem) * 100) / 100;
+  }
+
   async obterContentor(id: string): Promise<ContentorDto> {
     const [contentor, mapaMon] = await Promise.all([
       this.callService<ContentorDto>(
