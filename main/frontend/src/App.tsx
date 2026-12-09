@@ -197,6 +197,7 @@ export function App() {
   const [aGerarRota, setAGerarRota] = useState(false);
   const [erroRotas, setErroRotas] = useState<string | null>(null);
   const [rotaSelecionadaId, setRotaSelecionadaId] = useState<string>('');
+  const [simuladorOperador, setSimuladorOperador] = useState(false);
   const [sensorParaCalibrar, setSensorParaCalibrar] = useState<string | null>(null);
 
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
@@ -276,6 +277,14 @@ export function App() {
       setACarregarRotas(false);
     }
   }, [token, sessaoExpirada]);
+
+  // Demo truck switch (KAN-72): off unless the API says otherwise.
+  useEffect(() => {
+    fetch('/api/v1/exp/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg) => setSimuladorOperador(cfg?.simulador_operador === true))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!token || token === 'modo-offline') {
@@ -941,6 +950,7 @@ export function App() {
             onAjustarParagens={ajustarParagensRota}
             onIniciarRota={iniciarRota}
             onRegistarRecolha={registarRecolha}
+            simuladorOperador={simuladorOperador}
           />
         )}
 
