@@ -15,7 +15,9 @@ import {
   distanciaKm,
   eDataValida,
 } from './rotas-util';
-import { DepositoDto, RotaDto } from './rotas.types';
+import { DepositoDto, RecolhaDto, RotaDto } from './rotas.types';
+
+export type { RecolhaDto } from './rotas.types';
 
 export interface ContentorRota {
   id: string;
@@ -43,16 +45,6 @@ export interface NovaRecolha {
   data_hora: string;
   observacoes?: string | null;
   operador_id: number;
-}
-
-// openapi_v5 Recolha.
-export interface RecolhaDto {
-  id: number;
-  paragem_id: number;
-  operador_id: number;
-  data_hora: string;
-  observacoes: string | null;
-  rota_concluida: boolean;
 }
 
 // openapi_v5 RecolhaRegistadaEvento (decision 20: operador_id is required).

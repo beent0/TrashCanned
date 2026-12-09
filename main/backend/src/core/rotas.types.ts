@@ -47,3 +47,13 @@ export interface PaginaRotasDto {
   limit: number;
   total: number;
 }
+
+// openapi_v5 Recolha (KAN-57).
+export interface RecolhaDto {
+  id: number;
+  paragem_id: number;
+  operador_id: number;
+  data_hora: string;
+  observacoes: string | null;
+  rota_concluida: boolean;
+}

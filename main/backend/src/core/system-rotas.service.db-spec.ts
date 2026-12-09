@@ -249,4 +249,117 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
       expect((await rotas.obter(segunda)).estado).toBe(RotaEstado.APROVADA);
     });
   });
+
+  describe('registering a pickup', () => {
+    const INICIO = new Date('2026-12-08T08:00:00Z');
+    const emCurso = (contentores = ['C1', 'C2']) =>
+      rota(RotaEstado.EM_CURSO, contentores, {
+        operadorId: OPERADOR,
+        horaInicio: INICIO,
+      });
+    const paragemDe = async (rotaId: number, contentorId: string) =>
+      (
+        await prisma.paragem.findFirstOrThrow({
+          where: { rotaId, contentorId },
+        })
+      ).id;
+    const recolher = (rotaId: number, paragemId: number, dataHora: string) =>
+      rotas.inserirRecolha(rotaId, paragemId, {
+        data_hora: dataHora,
+        observacoes: null,
+        operador_id: OPERADOR,
+      });
+
+    it("records the pickup and the container's ultima_recolha, leaving the route EM_CURSO", async () => {
+      const id = await emCurso();
+      const paragem = await paragemDe(id, 'C1');
+
+      const recolha = await recolher(id, paragem, '2026-12-08T08:40:00.000Z');
+
+      expect(recolha).toMatchObject({
+        paragem_id: paragem,
+        operador_id: OPERADOR,
+        data_hora: '2026-12-08T08:40:00.000Z',
+        observacoes: null,
+        rota_concluida: false,
+      });
+      const contentor = await prisma.contentor.findUniqueOrThrow({
+        where: { id: 'C1' },
+      });
+      expect(contentor.ultimaRecolha).toEqual(
+        new Date('2026-12-08T08:40:00.000Z'),
+      );
+      expect((await rotas.obter(id)).estado).toBe(RotaEstado.EM_CURSO);
+    });
+
+    it('finishes the route on the last stop, with hora_fim at that pickup', async () => {
+      const id = await emCurso();
+      await recolher(id, await paragemDe(id, 'C2'), '2026-12-08T08:20:00.000Z');
+
+      const recolha = await recolher(
+        id,
+        await paragemDe(id, 'C1'),
+        '2026-12-08T08:40:00.000Z',
+      );
+
+      expect(recolha.rota_concluida).toBe(true);
+      expect(await rotas.obter(id)).toMatchObject({
+        estado: RotaEstado.CONCLUIDA,
+        hora_fim: '2026-12-08T08:40:00.000Z',
+      });
+    });
+
+    it('finishes the route when the last two stops are collected at the same time', async () => {
+      const id = await emCurso();
+      const c1 = await paragemDe(id, 'C1');
+      const c2 = await paragemDe(id, 'C2');
+      // The other pickup in flight: holds the route row and has inserted its pickup.
+      const libertar = await segurarEmTransacao(`
+        WITH rota AS (SELECT id FROM core.rotas WHERE id = ${id} FOR UPDATE)
+        INSERT INTO core.recolhas (paragem_id, operador_id, data_hora)
+        SELECT ${c2}, ${OPERADOR}, '2026-12-08T08:20:00Z' FROM rota`);
+
+      const recolha = recolher(id, c1, '2026-12-08T08:40:00.000Z');
+      expect(await continuaPendente(recolha)).toBe(true);
+      await libertar();
+
+      expect((await recolha).rota_concluida).toBe(true);
+      expect((await rotas.obter(id)).estado).toBe(RotaEstado.CONCLUIDA);
+    });
+
+    it('answers 409 for a stop already collected', async () => {
+      const id = await emCurso();
+      const paragem = await paragemDe(id, 'C1');
+      await recolher(id, paragem, '2026-12-08T08:40:00.000Z');
+
+      expect(
+        await estado(recolher(id, paragem, '2026-12-08T08:41:00.000Z')),
+      ).toBe(409);
+    });
+
+    it('answers 409 for a route that is not EM_CURSO', async () => {
+      const id = await rota(RotaEstado.APROVADA, ['C1'], {
+        operadorId: OPERADOR,
+      });
+
+      expect(
+        await estado(
+          recolher(id, await paragemDe(id, 'C1'), '2026-12-08T08:40:00.000Z'),
+        ),
+      ).toBe(409);
+    });
+
+    it('answers 404 for a stop of another route, and for a missing route', async () => {
+      const id = await emCurso(['C1']);
+      const outra = await rota(RotaEstado.GERADA, ['C2'], { depositoId: 2 });
+      const alheia = await paragemDe(outra, 'C2');
+
+      expect(
+        await estado(recolher(id, alheia, '2026-12-08T08:40:00.000Z')),
+      ).toBe(404);
+      expect(
+        await estado(recolher(999, alheia, '2026-12-08T08:40:00.000Z')),
+      ).toBe(404);
+    });
+  });
 });

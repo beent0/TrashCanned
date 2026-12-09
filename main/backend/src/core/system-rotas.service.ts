@@ -11,7 +11,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RELOGIO } from './geracao-rotas';
 import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
 import { diaUtc, eDataValida } from './rotas-util';
-import { PaginaRotasDto, RotaCreateDto, RotaDto } from './rotas.types';
+import {
+  PaginaRotasDto,
+  RecolhaDto,
+  RotaCreateDto,
+  RotaDto,
+} from './rotas.types';
 
 const ESTADOS_ATIVOS = [RotaEstado.APROVADA, RotaEstado.EM_CURSO];
 
@@ -92,6 +97,30 @@ function validarAtualizacao(body: unknown): AtualizacaoRotaPedido {
   throw new BadRequestException(
     'estado APROVADA exige operador_id e supervisor_id; EM_CURSO exige hora_inicio.',
   );
+}
+
+// Body of POST /system/rotas/{id}/paragens/{paragemId}/recolhas.
+export interface NovaRecolhaPedido {
+  data_hora: string;
+  observacoes?: string | null;
+  operador_id: number;
+}
+
+function validarRecolha(body: unknown): NovaRecolhaPedido & { quando: Date } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const quando =
+    typeof b.data_hora === 'string' ? new Date(b.data_hora) : undefined;
+  if (
+    !quando ||
+    Number.isNaN(quando.getTime()) ||
+    !Number.isInteger(b.operador_id) ||
+    (b.observacoes != null && typeof b.observacoes !== 'string')
+  ) {
+    throw new BadRequestException(
+      'data_hora (data-hora) e operador_id (inteiro) são obrigatórios.',
+    );
+  }
+  return { ...(b as unknown as NovaRecolhaPedido), quando };
 }
 
 export interface FiltrosListaRotas {
@@ -311,6 +340,73 @@ export class SystemRotasService {
       data: { estado: RotaEstado.EM_CURSO, horaInicio },
     });
     if (count === 0) throw await this.semTransicao(tx, id);
+  }
+
+  // UC13 in one transaction: the route row is locked first, so the last two
+  // pickups queue and the second one sees the first and finishes the route.
+  async inserirRecolha(
+    rotaId: number,
+    paragemId: number,
+    body: unknown,
+  ): Promise<RecolhaDto> {
+    const pedido = validarRecolha(body);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const [rota] = await tx.$queryRaw<{ estado: RotaEstado }[]>`
+          SELECT estado FROM core.rotas WHERE id = ${rotaId} FOR UPDATE`;
+        if (!rota) throw new NotFoundException('Rota inexistente.');
+        const paragem = await tx.paragem.findFirst({
+          where: { id: paragemId, rotaId },
+          select: { contentorId: true },
+        });
+        if (!paragem) {
+          throw new NotFoundException('Paragem inexistente nesta rota.');
+        }
+        if (rota.estado !== RotaEstado.EM_CURSO) {
+          throw new ConflictException(
+            `A rota ${rotaId} não está em curso (está ${rota.estado}).`,
+          );
+        }
+        const recolha = await tx.recolha.create({
+          data: {
+            paragemId,
+            operadorId: pedido.operador_id,
+            dataHora: pedido.quando,
+            observacoes: pedido.observacoes ?? null,
+          },
+        });
+        await tx.contentor.update({
+          where: { id: paragem.contentorId },
+          data: { ultimaRecolha: pedido.quando },
+        });
+        const porRecolher = await tx.paragem.count({
+          where: { rotaId, recolha: null },
+        });
+        if (porRecolher === 0) {
+          await tx.rota.update({
+            where: { id: rotaId },
+            data: { estado: RotaEstado.CONCLUIDA, horaFim: pedido.quando },
+          });
+        }
+        return {
+          id: recolha.id,
+          paragem_id: recolha.paragemId,
+          operador_id: recolha.operadorId,
+          data_hora: recolha.dataHora.toISOString(),
+          observacoes: recolha.observacoes,
+          rota_concluida: porRecolher === 0,
+        };
+      });
+    } catch (erro) {
+      // The stop already has a pickup (recolhas.paragem_id is unique).
+      if (
+        erro instanceof Prisma.PrismaClientKnownRequestError &&
+        erro.code === 'P2002'
+      ) {
+        throw new ConflictException('Esta paragem já foi recolhida.');
+      }
+      throw erro;
+    }
   }
 
   private async semTransicao(
