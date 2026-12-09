@@ -11,6 +11,7 @@ import type {
 import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
 import { VistaRotas } from './components/VistaRotas';
+import { VistaTecnico } from './components/VistaTecnico';
 import { VistaAdmin } from './components/VistaAdmin';
 import {
   type AlertaEvento,
@@ -223,6 +224,8 @@ export function App() {
   const [aGerarRota, setAGerarRota] = useState(false);
   const [erroRotas, setErroRotas] = useState<string | null>(null);
   const [rotaSelecionadaId, setRotaSelecionadaId] = useState<string>('');
+  const [simuladorOperador, setSimuladorOperador] = useState(false);
+  const [sensorParaCalibrar, setSensorParaCalibrar] = useState<string | null>(null);
 
   const [operadores, setOperadores] = useState<OperadorResumo[]>([]);
   const [aSubmeterRota, setASubmeterRota] = useState(false);
@@ -305,6 +308,14 @@ export function App() {
       setACarregarRotas(false);
     }
   }, [token, sessaoExpirada]);
+
+  // Demo truck switch (KAN-72): off unless the API says otherwise.
+  useEffect(() => {
+    fetch('/api/v1/exp/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg) => setSimuladorOperador(cfg?.simulador_operador === true))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
   if (!token || token === 'modo-offline' || utilizador?.role !== 'SUPERVISOR') {
@@ -1063,6 +1074,20 @@ async function registarRecolha(
               <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>
                 Sensor associado · {selecionado.sensor_id ?? 'Sem sensor'}
               </div>
+              {selecionado.sensor_id && (perfil === 'TECNICO' || perfil === 'ADMIN') && (
+                <div style={{ marginTop: '12px' }}>
+                  <button
+                    type="button"
+                    className="tc-btn-primary"
+                    onClick={() => {
+                      setSensorParaCalibrar(selecionado.sensor_id);
+                      setSecao('TECNICO');
+                    }}
+                  >
+                    Dispositivos e calibração
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Cartão Localização e Zona */}
@@ -1166,24 +1191,33 @@ async function registarRecolha(
 
         {/* ECRÃS 14, 15, 17 e 18: ROTAS */}
         {secao === 'ROTAS' && (
-  <VistaRotas
-    rotas={rotas}
-    perfil={perfil}
-    operadores={operadores}
-    aCarregar={token !== 'modo-offline' && aCarregarRotas}
-    aGerar={aGerarRota}
-    aSubmeter={aSubmeterRota}
-    erro={erroRotas}
-    sucesso={sucessoRotas}
-    selecionadaId={rotaSelecionadaId || undefined}
-    onSelecionarRota={setRotaSelecionadaId}
-    onGerarRota={token && token !== 'modo-offline' ? gerarRota : undefined}
-    onAprovarRota={aprovarRota}
-    onAjustarParagens={ajustarParagensRota}
-    onIniciarRota={iniciarRota}
-    onRegistarRecolha={registarRecolha}
-  />
-)}
+          <VistaRotas
+            rotas={rotas}
+            perfil={perfil}
+            aCarregar={token !== 'modo-offline' && aCarregarRotas}
+            aGerar={aGerarRota}
+            erro={erroRotas}
+            selecionadaId={rotaSelecionadaId || undefined}
+            onSelecionarRota={setRotaSelecionadaId}
+            onGerarRota={token && token !== 'modo-offline' ? gerarRota : undefined}
+            onAprovarRota={aprovarRota}
+            onAjustarParagens={ajustarParagensRota}
+            onIniciarRota={iniciarRota}
+            onRegistarRecolha={registarRecolha}
+            simuladorOperador={simuladorOperador}
+          />
+        )}
+
+        {/* ECRÃS 21 e 22: TÉCNICO — DISPOSITIVOS E CALIBRAÇÃO (KAN-60) */}
+        {secao === 'TECNICO' && (
+          <VistaTecnico
+            token={token}
+            contentores={contentores}
+            sensorInicialId={sensorParaCalibrar}
+            onLimparSensorInicial={() => setSensorParaCalibrar(null)}
+            onSessaoExpirada={sessaoExpirada}
+          />
+        )}
 
         {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-60, KAN-61) */}
         {secao === 'ADMIN' && (
@@ -1197,7 +1231,7 @@ async function registarRecolha(
         )}
 
         {/* PLACEHOLDERS PARA SPRINT 3 (KAN-60, KAN-61) */}
-        {(secao === 'TECNICO' || secao === 'RELATORIOS') && (
+        {(secao === 'RELATORIOS') && (
           <div className="tc-card">
             <h2 style={{ marginTop: 0 }}>Secção: {secao}</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: 0 }}>

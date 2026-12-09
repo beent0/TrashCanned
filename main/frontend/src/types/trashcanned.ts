@@ -1,4 +1,5 @@
 export type PerfilUtilizador = 'ADMIN' | 'SUPERVISOR' | 'OPERADOR' | 'TECNICO';
+export type EstadoSensor = 'FUNCIONAL' | 'AVARIADO' | 'SEM_COMUNICACAO';
 
 export interface Contentor {
   id: string;
@@ -55,4 +56,22 @@ export interface OperadorResumo {
   nome: string;
   email?: string;
   empresa?: { id: number; nome: string } | null;
+export interface Calibracao {
+  id: string;
+  sensor_id: string;
+  data_calibracao: string;
+  leitura_referencia: number;
+  correcao_pp: number;
+  observacoes?: string;
+  tecnico_nome?: string;
+}
+
+export interface Sensor {
+  id: string;
+  tipo: string;
+  contentor_id: string | null;
+  estado: EstadoSensor;
+  ultima_comunicacao: string;
+  ultima_calibracao: string | null;
+  calibracoes?: Calibracao[];
 }
