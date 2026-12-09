@@ -963,7 +963,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Recolha'
+                allOf:
+                - $ref: '#/components/schemas/Recolha'
+                - type: object
+                  properties:
+                    sensor_id:
+                      type: string
+                      nullable: true
+                      description: Sensor associado ao contentor no momento da recolha, lido na mesma transação (para o RecolhaRegistadaEvento)
+                  required:
+                  - sensor_id
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

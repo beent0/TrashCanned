@@ -15,9 +15,14 @@ import {
   distanciaKm,
   eDataValida,
 } from './rotas-util';
-import { DepositoDto, RecolhaDto, RotaDto } from './rotas.types';
+import {
+  DepositoDto,
+  RecolhaDto,
+  RecolhaInseridaDto,
+  RotaDto,
+} from './rotas.types';
 
-export type { RecolhaDto } from './rotas.types';
+export type { RecolhaDto, RecolhaInseridaDto } from './rotas.types';
 
 export interface ContentorRota {
   id: string;
@@ -78,7 +83,7 @@ export abstract class ClienteCicloVidaRotas {
     rotaId: number,
     paragemId: number,
     pedido: NovaRecolha,
-  ): Promise<RecolhaDto>;
+  ): Promise<RecolhaInseridaDto>;
 }
 
 export abstract class PublicadorCicloVidaRotas {
@@ -299,27 +304,29 @@ export class CicloVidaRotas {
         'data_hora não pode ser anterior ao início da rota.',
       );
     }
-    const recolha = await this.cliente.inserirRecolha(rotaId, paragemId, {
-      data_hora: pedido.dataHora,
-      observacoes: pedido.observacoes ?? null,
-      operador_id: pedido.operadorId,
-    });
+    const { sensor_id, ...recolha } = await this.cliente.inserirRecolha(
+      rotaId,
+      paragemId,
+      {
+        data_hora: pedido.dataHora,
+        observacoes: pedido.observacoes ?? null,
+        operador_id: pedido.operadorId,
+      },
+    );
     // The pickup is committed: from here on nothing fails the request.
     await this.anunciar(
       'recolha_registada',
       { rota_id: rotaId, recolha_id: recolha.id },
-      async () => {
-        const contentor = await this.cliente.contentor(paragem.contentor_id);
-        await this.publicador.publicarRecolhaRegistada({
+      () =>
+        this.publicador.publicarRecolhaRegistada({
           recolha_id: recolha.id,
           rota_id: rotaId,
           paragem_id: paragemId,
           operador_id: pedido.operadorId,
           contentor_id: paragem.contentor_id,
-          sensor_id: contentor?.sensor_id ?? null,
+          sensor_id,
           data_hora: recolha.data_hora,
-        });
-      },
+        }),
     );
     if (recolha.rota_concluida) {
       await this.anunciar('rota_atualizada', { rota_id: rotaId }, async () => {

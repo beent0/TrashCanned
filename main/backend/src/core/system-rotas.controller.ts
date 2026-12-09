@@ -14,7 +14,7 @@ import { inteiro, inteiroOpcional, lerEstadoRota } from '../consultas';
 import { eDataValida } from './rotas-util';
 import {
   PaginaRotasDto,
-  RecolhaDto,
+  RecolhaInseridaDto,
   RotaCreateDto,
   RotaDto,
 } from './rotas.types';
@@ -84,7 +84,7 @@ export class SystemRotasController {
     @Param('rotaId', ParseIntPipe) rotaId: number,
     @Param('paragemId', ParseIntPipe) paragemId: number,
     @Body() body: unknown,
-  ): Promise<RecolhaDto> {
+  ): Promise<RecolhaInseridaDto> {
     return this.rotas.inserirRecolha(rotaId, paragemId, body);
   }
 }

@@ -13,7 +13,7 @@ import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
 import { dataAcores, diaUtc, eDataValida } from './rotas-util';
 import {
   PaginaRotasDto,
-  RecolhaDto,
+  RecolhaInseridaDto,
   RotaCreateDto,
   RotaDto,
 } from './rotas.types';
@@ -430,7 +430,7 @@ export class SystemRotasService {
     rotaId: number,
     paragemId: number,
     body: unknown,
-  ): Promise<RecolhaDto> {
+  ): Promise<RecolhaInseridaDto> {
     const pedido = validarRecolha(body);
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -439,7 +439,10 @@ export class SystemRotasService {
         if (!rota) throw new NotFoundException('Rota inexistente.');
         const paragem = await tx.paragem.findFirst({
           where: { id: paragemId, rotaId },
-          select: { contentorId: true },
+          select: {
+            contentorId: true,
+            contentor: { select: { sensor: { select: { id: true } } } },
+          },
         });
         if (!paragem) {
           throw new NotFoundException('Paragem inexistente nesta rota.');
@@ -477,6 +480,7 @@ export class SystemRotasService {
           data_hora: recolha.dataHora.toISOString(),
           observacoes: recolha.observacoes,
           rota_concluida: porRecolher === 0,
+          sensor_id: paragem.contentor.sensor?.id ?? null,
         };
       });
     } catch (erro) {

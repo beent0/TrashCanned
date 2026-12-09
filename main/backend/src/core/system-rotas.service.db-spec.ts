@@ -360,6 +360,7 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
         data_hora: '2026-12-08T08:40:00.000Z',
         observacoes: null,
         rota_concluida: false,
+        sensor_id: 'SNS-1',
       });
       const contentor = await prisma.contentor.findUniqueOrThrow({
         where: { id: 'C1' },
@@ -380,7 +381,10 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
         '2026-12-08T08:40:00.000Z',
       );
 
-      expect(recolha.rota_concluida).toBe(true);
+      expect(recolha).toMatchObject({
+        rota_concluida: true,
+        sensor_id: 'SNS-1',
+      });
       expect(await rotas.obter(id)).toMatchObject({
         estado: RotaEstado.CONCLUIDA,
         hora_fim: '2026-12-08T08:40:00.000Z',

@@ -12,7 +12,7 @@ import { ContentorDto } from './inventario.types';
 import {
   DepositoDto,
   PaginaRotasDto,
-  RecolhaDto,
+  RecolhaInseridaDto,
   RotaDto,
 } from './rotas.types';
 
@@ -104,8 +104,8 @@ export class ClienteCicloVidaRotasHttp implements ClienteCicloVidaRotas {
     rotaId: number,
     paragemId: number,
     pedido: NovaRecolha,
-  ): Promise<RecolhaDto> {
-    return chamarServicoInterno<RecolhaDto>(
+  ): Promise<RecolhaInseridaDto> {
+    return chamarServicoInterno<RecolhaInseridaDto>(
       urlSystem(),
       `/system/rotas/${rotaId}/paragens/${paragemId}/recolhas`,
       { method: 'POST', body: pedido },

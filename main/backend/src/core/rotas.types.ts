@@ -57,3 +57,9 @@ export interface RecolhaDto {
   observacoes: string | null;
   rota_concluida: boolean;
 }
+
+// What System answers to a new pickup: the Recolha plus the sensor attached to
+// the container at that moment, read in the same transaction (KAN-57).
+export interface RecolhaInseridaDto extends RecolhaDto {
+  sensor_id: string | null;
+}

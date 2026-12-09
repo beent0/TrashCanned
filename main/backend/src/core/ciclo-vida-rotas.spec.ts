@@ -7,7 +7,7 @@ import {
   ContentorRota,
   NovaRecolha,
   PublicadorCicloVidaRotas,
-  RecolhaDto,
+  RecolhaInseridaDto,
   RecolhaRegistadaEvento,
   SubstituicaoParagens,
 } from './ciclo-vida-rotas';
@@ -51,6 +51,8 @@ class ClienteEmMemoria implements ClienteCicloVidaRotas {
   atualizacoes: { id: number; alteracao: AtualizacaoRota }[] = [];
   substituicoes: { id: number; pedido: SubstituicaoParagens }[] = [];
   recolhas: { rotaId: number; paragemId: number; pedido: NovaRecolha }[] = [];
+  // Sensor attached to each container, as System reads it with the pickup.
+  sensores: Record<string, string> = {};
   erroAoEscrever?: Error;
 
   guardar(rota: RotaDto) {
@@ -117,13 +119,17 @@ class ClienteEmMemoria implements ClienteCicloVidaRotas {
         ? { estado: RotaEstado.CONCLUIDA, hora_fim: pedido.data_hora }
         : {}),
     });
-    const recolha: RecolhaDto = {
+    const contentorId = rota.paragens.find(
+      (p) => p.id === paragemId,
+    )!.contentor_id;
+    const recolha: RecolhaInseridaDto = {
       id: 88,
       paragem_id: paragemId,
       operador_id: pedido.operador_id,
       data_hora: pedido.data_hora,
       observacoes: pedido.observacoes ?? null,
       rota_concluida: concluida,
+      sensor_id: this.sensores[contentorId] ?? null,
     };
     return Promise.resolve(recolha);
   }
@@ -467,17 +473,9 @@ describe('CicloVidaRotas', () => {
         ...alteracoes,
       });
 
+    // Only System knows the sensor: Process never asks for the container.
     beforeEach(() => {
-      cliente.contentores.set('Dumpster_01', {
-        id: 'Dumpster_01',
-        localizacao: [37.739612, -25.668739],
-        sensor_id: 'SNS-SIM-001',
-      });
-      cliente.contentores.set('Dumpster_02', {
-        id: 'Dumpster_02',
-        localizacao: [37.74389, -25.57314],
-        sensor_id: null,
-      });
+      cliente.sensores = { Dumpster_01: 'SNS-SIM-001' };
     });
 
     it('registers the pickup and announces recolha.registada with the operator and sensor', async () => {
