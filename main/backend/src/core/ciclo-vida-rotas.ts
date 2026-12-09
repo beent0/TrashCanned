@@ -168,6 +168,9 @@ export class CicloVidaRotas {
       Promise.all(ordenadas.map((p) => this.cliente.contentor(p.contentor_id))),
       this.cliente.contentoresPendentes(),
     ]);
+    const encontrados = contentores.filter(
+      (c): c is ContentorRota => c !== null,
+    );
     const inexistentes = ordenadas
       .filter((_, i) => !contentores[i])
       .map((p) => p.contentor_id);
@@ -194,7 +197,7 @@ export class CicloVidaRotas {
       })),
       distancia_estimada_km: distanciaCircuitoKm(
         deposito.localizacao,
-        (contentores as ContentorRota[]).map((c) => c.localizacao),
+        encontrados.map((c) => c.localizacao),
       ),
       otimizada: false,
       duracao_estimada_min: null,
