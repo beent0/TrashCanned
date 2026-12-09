@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -7,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 import { RELOGIO } from './geracao-rotas';
-import { Coordenadas, dataAcores } from './rotas-util';
+import { Coordenadas, dataAcores, eDataValida } from './rotas-util';
 import { DepositoDto, RotaDto } from './rotas.types';
 
 export interface ContentorRota {
@@ -89,6 +91,25 @@ export abstract class PublicadorCicloVidaRotas {
   ): Promise<void>;
 }
 
+const DATA_HORA_ISO =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+// An ISO 8601 date-time with a real calendar day and an offset.
+function lerDataHora(valor: unknown): Date {
+  const data = typeof valor === 'string' ? new Date(valor) : null;
+  if (
+    !data ||
+    !DATA_HORA_ISO.test(valor as string) ||
+    !eDataValida((valor as string).slice(0, 10)) ||
+    Number.isNaN(data.getTime())
+  ) {
+    throw new BadRequestException(
+      'data_hora tem de ser uma data-hora ISO 8601 (ex.: 2026-11-19T14:25:00Z).',
+    );
+  }
+  return data;
+}
+
 // UC10–UC13: approve, adjust, start a route and register pickups (KAN-57).
 @Injectable()
 export class CicloVidaRotas {
@@ -155,22 +176,98 @@ export class CicloVidaRotas {
     return iniciada;
   }
 
+  async registarRecolha(
+    rotaId: number,
+    paragemId: number,
+    pedido: {
+      operadorId: number;
+      dataHora: string;
+      observacoes?: string | null;
+    },
+  ): Promise<RecolhaDto> {
+    const dataHora = lerDataHora(pedido.dataHora);
+    if (dataHora.getTime() > this.agora().getTime()) {
+      throw new BadRequestException('data_hora não pode estar no futuro.');
+    }
+    const rota = await this.obterRota(rotaId);
+    if (rota.operador_id !== pedido.operadorId) {
+      throw new UnprocessableEntityException(
+        'Só o operador atribuído pode registar recolhas nesta rota.',
+      );
+    }
+    if (rota.estado !== RotaEstado.EM_CURSO) {
+      throw new UnprocessableEntityException(
+        `Só se registam recolhas numa rota EM_CURSO (está ${rota.estado}).`,
+      );
+    }
+    const paragem = rota.paragens.find((p) => p.id === paragemId);
+    if (!paragem)
+      throw new NotFoundException('Paragem inexistente nesta rota.');
+    if (paragem.recolhida) {
+      throw new ConflictException('Esta paragem já foi recolhida.');
+    }
+    if (rota.hora_inicio && dataHora < new Date(rota.hora_inicio)) {
+      throw new UnprocessableEntityException(
+        'data_hora não pode ser anterior ao início da rota.',
+      );
+    }
+    const recolha = await this.cliente.inserirRecolha(rotaId, paragemId, {
+      data_hora: pedido.dataHora,
+      observacoes: pedido.observacoes ?? null,
+      operador_id: pedido.operadorId,
+    });
+    // The pickup is committed: from here on nothing fails the request.
+    await this.anunciar(
+      'recolha_registada',
+      { rota_id: rotaId, recolha_id: recolha.id },
+      async () => {
+        const contentor = await this.cliente.contentor(paragem.contentor_id);
+        await this.publicador.publicarRecolhaRegistada({
+          recolha_id: recolha.id,
+          rota_id: rotaId,
+          paragem_id: paragemId,
+          operador_id: pedido.operadorId,
+          contentor_id: paragem.contentor_id,
+          sensor_id: contentor?.sensor_id ?? null,
+          data_hora: recolha.data_hora,
+        });
+      },
+    );
+    if (recolha.rota_concluida) {
+      await this.anunciar('rota_atualizada', { rota_id: rotaId }, async () => {
+        const concluida = await this.obterRota(rotaId);
+        await this.publicador.publicarRotaAtualizada(concluida);
+      });
+    }
+    return recolha;
+  }
+
   private async obterRota(id: number): Promise<RotaDto> {
     const rota = await this.cliente.rota(id);
     if (!rota) throw new NotFoundException('Rota inexistente.');
     return rota;
   }
 
+  private anunciarRota(rota: RotaDto): Promise<void> {
+    return this.anunciar('rota_atualizada', { rota_id: rota.id }, () =>
+      this.publicador.publicarRotaAtualizada(rota),
+    );
+  }
+
   // The change is committed: a failed announcement is logged, not reported as
   // a failed request (decision 25).
-  private async anunciarRota(rota: RotaDto): Promise<void> {
+  private async anunciar(
+    evento: string,
+    contexto: Record<string, number>,
+    publicar: () => Promise<void>,
+  ): Promise<void> {
     try {
-      await this.publicador.publicarRotaAtualizada(rota);
+      await publicar();
     } catch (erro) {
       this.logger.error(
         JSON.stringify({
-          evento: 'erro_publicacao_rota_atualizada',
-          rota_id: rota.id,
+          evento: `erro_publicacao_${evento}`,
+          ...contexto,
           erro: erro instanceof Error ? erro.message : String(erro),
         }),
       );

@@ -320,4 +320,181 @@ describe('CicloVidaRotas', () => {
       },
     );
   });
+
+  describe('registarRecolha', () => {
+    const emCurso = (alteracoes: Partial<RotaDto> = {}) =>
+      rotaBase({
+        estado: RotaEstado.EM_CURSO,
+        operador_id: 12,
+        supervisor_id: 3,
+        hora_inicio: '2026-12-08T08:00:00.000Z',
+        ...alteracoes,
+      });
+
+    beforeEach(() => {
+      cliente.contentores.set('Dumpster_01', {
+        id: 'Dumpster_01',
+        localizacao: [37.739612, -25.668739],
+        sensor_id: 'SNS-SIM-001',
+      });
+      cliente.contentores.set('Dumpster_02', {
+        id: 'Dumpster_02',
+        localizacao: [37.74389, -25.57314],
+        sensor_id: null,
+      });
+    });
+
+    it('registers the pickup and announces recolha.registada with the operator and sensor', async () => {
+      cliente.guardar(emCurso());
+
+      const recolha = await ciclo.registarRecolha(18, 51, {
+        operadorId: 12,
+        dataHora: '2026-12-08T08:40:00.000Z',
+        observacoes: 'Tampa partida',
+      });
+
+      expect(recolha).toEqual({
+        id: 88,
+        paragem_id: 51,
+        operador_id: 12,
+        data_hora: '2026-12-08T08:40:00.000Z',
+        observacoes: 'Tampa partida',
+        rota_concluida: false,
+      });
+      expect(publicador.eventos).toEqual([
+        {
+          topico: 'recolha.registada',
+          payload: {
+            recolha_id: 88,
+            rota_id: 18,
+            paragem_id: 51,
+            operador_id: 12,
+            contentor_id: 'Dumpster_01',
+            sensor_id: 'SNS-SIM-001',
+            data_hora: '2026-12-08T08:40:00.000Z',
+          },
+        },
+      ]);
+    });
+
+    it('on the last stop, announces the finished route after the pickup', async () => {
+      cliente.guardar(
+        emCurso({
+          paragens: [
+            { id: 51, ordem: 1, contentor_id: 'Dumpster_01', recolhida: false },
+            { id: 52, ordem: 2, contentor_id: 'Dumpster_02', recolhida: true },
+          ],
+        }),
+      );
+
+      const recolha = await ciclo.registarRecolha(18, 51, {
+        operadorId: 12,
+        dataHora: '2026-12-08T08:40:00.000Z',
+      });
+
+      expect(recolha.rota_concluida).toBe(true);
+      expect(publicador.eventos.map((e) => e.topico)).toEqual([
+        'recolha.registada',
+        'rota.atualizada',
+      ]);
+      expect(publicador.eventos[1].payload).toMatchObject({
+        id: 18,
+        estado: RotaEstado.CONCLUIDA,
+        hora_fim: '2026-12-08T08:40:00.000Z',
+      });
+    });
+
+    const recusa = async (
+      rota: RotaDto | null,
+      pedido: { paragemId?: number; operadorId?: number; dataHora?: string },
+    ) => {
+      if (rota) cliente.guardar(rota);
+      const codigo = await estado(
+        ciclo.registarRecolha(18, pedido.paragemId ?? 51, {
+          operadorId: pedido.operadorId ?? 12,
+          dataHora: pedido.dataHora ?? '2026-12-08T08:40:00.000Z',
+        }),
+      );
+      expect(cliente.recolhas).toEqual([]);
+      expect(publicador.eventos).toEqual([]);
+      return codigo;
+    };
+
+    it('answers 404 for a route that does not exist', async () => {
+      expect(await recusa(null, {})).toBe(404);
+    });
+
+    it('answers 422 when the operator is not the one assigned', async () => {
+      expect(await recusa(emCurso(), { operadorId: 13 })).toBe(422);
+    });
+
+    it.each([RotaEstado.APROVADA, RotaEstado.CONCLUIDA])(
+      'answers 422 for a route that is %s',
+      async (atual) => {
+        expect(await recusa(emCurso({ estado: atual }), {})).toBe(422);
+      },
+    );
+
+    it('answers 404 for a stop that is not on the route', async () => {
+      expect(await recusa(emCurso(), { paragemId: 99 })).toBe(404);
+    });
+
+    it('answers 409 for a stop already collected', async () => {
+      const rota = emCurso();
+      rota.paragens[0].recolhida = true;
+      expect(await recusa(rota, {})).toBe(409);
+    });
+
+    it.each(['ontem', '2026-12-08', '2026-13-01T10:00:00Z'])(
+      'answers 400 for data_hora %p, which is not a date-time',
+      async (dataHora) => {
+        expect(await recusa(emCurso(), { dataHora })).toBe(400);
+      },
+    );
+
+    it('answers 400 for a data_hora in the future', async () => {
+      expect(
+        await recusa(emCurso(), { dataHora: '2026-12-08T09:00:01.000Z' }),
+      ).toBe(400);
+    });
+
+    it('answers 422 for a data_hora before the route started', async () => {
+      expect(
+        await recusa(emCurso(), { dataHora: '2026-12-08T07:59:59.000Z' }),
+      ).toBe(422);
+    });
+
+    it('passes on 409 when System finds the stop collected meanwhile', async () => {
+      cliente.guardar(emCurso());
+      cliente.erroAoEscrever = new HttpException('System', 409);
+
+      expect(
+        await estado(
+          ciclo.registarRecolha(18, 51, {
+            operadorId: 12,
+            dataHora: '2026-12-08T08:40:00.000Z',
+          }),
+        ),
+      ).toBe(409);
+      expect(publicador.eventos).toEqual([]);
+    });
+
+    it('still returns the pickup when the announcements fail', async () => {
+      cliente.guardar(
+        emCurso({
+          paragens: [
+            { id: 51, ordem: 1, contentor_id: 'Dumpster_01', recolhida: false },
+          ],
+        }),
+      );
+      publicador.erro = new Error('broker down');
+
+      const recolha = await ciclo.registarRecolha(18, 51, {
+        operadorId: 12,
+        dataHora: '2026-12-08T08:40:00.000Z',
+      });
+
+      expect(recolha).toMatchObject({ id: 88, rota_concluida: true });
+    });
+  });
 });
