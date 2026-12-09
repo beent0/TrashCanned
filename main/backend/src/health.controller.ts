@@ -13,9 +13,6 @@ import { PrismaService } from './prisma/prisma.service';
 // A hanging dependency answers 503 instead of hanging the probe.
 const TIMEOUT_VERIFICACAO_MS = 2_000;
 
-// On SIGTERM ready answers 503 and the app keeps serving this long while Kubernetes stops routing to it.
-export const ESPERA_ENCERRAMENTO_MS = 5_000;
-
 // Kubernetes probes (KAN-74). /health stays as an alias of live for compose and older callers.
 @Public()
 @Controller('health')
