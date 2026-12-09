@@ -7,6 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma, Role, RotaEstado } from '@prisma/client';
+import { isPrismaErrorCode } from '../prisma/erros-prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
 import { RELOGIO } from './relogio';
@@ -391,10 +392,7 @@ export class SystemRotasService {
         return this.obterEm(tx, id);
       });
     } catch (erro) {
-      if (
-        erro instanceof Prisma.PrismaClientKnownRequestError &&
-        erro.code === 'P2003'
-      ) {
+      if (isPrismaErrorCode(erro, 'P2003')) {
         throw new UnprocessableEntityException('Contentor inexistente.');
       }
       throw erro;
@@ -460,10 +458,7 @@ export class SystemRotasService {
       });
     } catch (erro) {
       // The stop already has a pickup (recolhas.paragem_id is unique).
-      if (
-        erro instanceof Prisma.PrismaClientKnownRequestError &&
-        erro.code === 'P2002'
-      ) {
+      if (isPrismaErrorCode(erro, 'P2002')) {
         throw new ConflictException('Esta paragem já foi recolhida.');
       }
       throw erro;
