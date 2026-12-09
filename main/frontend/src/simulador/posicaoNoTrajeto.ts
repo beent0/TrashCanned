@@ -1,6 +1,6 @@
 export type Ponto = [number, number];
 
-// Distance in raw lat/lng degrees: good enough to pace a demo truck over a few km.
+// shortcut: distance in raw lat/lng degrees, fine to pace a demo truck over a few km; use haversine if real distances ever matter.
 const distancia = (a: Ponto, b: Ponto) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
 export function posicaoNoTrajeto(pontos: Ponto[], fracao: number): Ponto {
