@@ -136,6 +136,63 @@ describe('ExperienceRotasController', () => {
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 
+  describe('trajeto (KAN-110)', () => {
+    const trajeto = {
+      coordenadas: [
+        [37.7445, -25.652],
+        [37.74, -25.66],
+        [37.7445, -25.652],
+      ],
+    };
+
+    it('OPERADOR recebe o trajeto da sua rota pedido ao core', async () => {
+      fetchFalso
+        .mockResolvedValueOnce(resposta(rotaExemplo))
+        .mockResolvedValueOnce(resposta(trajeto));
+
+      await expect(
+        controller.trajeto(21, utilizador(Role.OPERADOR, 3)),
+      ).resolves.toEqual(trajeto);
+      const [url] = fetchFalso.mock.calls[1] as [string];
+      expect(new URL(url).pathname).toBe('/api/v1/process/rotas/21/trajeto');
+    });
+
+    it('OPERADOR recebe 403 no trajeto de outra rota, sem pedir o trajeto', async () => {
+      fetchFalso.mockResolvedValueOnce(resposta(rotaExemplo));
+
+      await expect(
+        controller.trajeto(21, utilizador(Role.OPERADOR, 99)),
+      ).rejects.toThrow(ForbiddenException);
+      expect(fetchFalso).toHaveBeenCalledTimes(1);
+    });
+
+    it('SUPERVISOR recebe o trajeto de qualquer rota e o 503 do core passa', async () => {
+      fetchFalso
+        .mockResolvedValueOnce(resposta({ ...rotaExemplo, operador_id: null }))
+        .mockResolvedValueOnce(resposta(trajeto));
+      await expect(
+        controller.trajeto(21, utilizador(Role.SUPERVISOR, 2)),
+      ).resolves.toEqual(trajeto);
+
+      fetchFalso
+        .mockResolvedValueOnce(resposta(rotaExemplo))
+        .mockResolvedValueOnce(
+          resposta({ message: 'Serviço de direções indisponível.' }, 503),
+        );
+      const erro = (await controller
+        .trajeto(21, utilizador(Role.SUPERVISOR, 2))
+        .catch((e: unknown) => e)) as HttpException;
+      expect(erro.getStatus()).toBe(503);
+    });
+
+    it('rejeita rotaId inválido com 400 sem chamar o core', async () => {
+      await expect(
+        controller.trajeto(0, utilizador(Role.SUPERVISOR)),
+      ).rejects.toThrow(BadRequestException);
+      expect(fetchFalso).not.toHaveBeenCalled();
+    });
+  });
+
   it('encaminha POST /exp/rotas/gerar e preserva 409/422 e 502', async () => {
     fetchFalso.mockResolvedValueOnce(resposta(rotaExemplo, 201));
     const gerada = await controller.gerar({ deposito_id: 1 });
