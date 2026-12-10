@@ -21,7 +21,46 @@ function validar(body, regras) {
   }
 }
 
-export function criarControlo({ sensores, zonas, speed, inicio, agora = Date.now, publicar }) {
+// Thrown by ligarSensor so the command can tell a refused login from other failures without knowing MQTT.
+export class LoginRecusado extends Error {
+  constructor(id) {
+    super(`Password MQTT recusada para ${id}`);
+  }
+}
+export class BrokerIndisponivel extends Error {
+  constructor() {
+    super('Broker MQTT inalcançável: tente novamente dentro de instantes');
+  }
+}
+
+// Sensors from SENSORS/SENSORS_JSON have no origem; only added ones can be removed.
+const adicionado = (s) => s.origem === 'adicionado';
+
+export function criarControlo({
+  sensores,
+  zonas,
+  speed,
+  inicio,
+  agora = Date.now,
+  publicar,
+  ligarSensor = async () => {
+    throw new Error('ligarSensor não configurado');
+  },
+  guardarSensores = () => {},
+}) {
+  const emAdicao = new Set(); // ids being connected, so two concurrent adds cannot both pass the duplicate check
+  const guardarAdicionados = () =>
+    guardarSensores(sensores.filter(adicionado).map((s) => ({ sensor_id: s.id, password: s.password, zona: s.zona, taxa_pct_h: s.taxa_pct_h })));
+  const resumo = (s, hora) => ({
+    id: s.id,
+    zona: s.zona,
+    nivel: Number(s.nivel.toFixed(1)),
+    taxa_pct_h: s.taxa_pct_h ?? null,
+    taxa_atual: taxaAtual(ctl.zonas[s.zona], hora, s.taxa_pct_h),
+    silenciado: Boolean(s.silenciado),
+    silencio_janela: ctl.silenteJanela(s),
+    origem: s.origem ?? 'ambiente',
+  });
   const ctl = {
     pausado: false,
     speed,
@@ -44,10 +83,47 @@ export function criarControlo({ sensores, zonas, speed, inicio, agora = Date.now
       if ('zona' in body) s.zona = body.zona;
       if ('taxa_pct_h' in body) s.taxa_pct_h = body.taxa_pct_h ?? undefined;
       if ('silenciado' in body) s.silenciado = body.silenciado;
+      if (adicionado(s) && ('zona' in body || 'taxa_pct_h' in body)) guardarAdicionados();
       if ('nivel' in body) {
         s.nivel = body.nivel;
         if (!ctl.silente(s)) publicar(s);
       }
+    },
+
+    // Resolves to { status: 201, sensor } or { status, erro }. The sensor joins only once its MQTT login is accepted.
+    async adicionarSensor(body) {
+      const erro = validar(body, {
+        sensor_id: (v) => !(typeof v === 'string' && v.trim()) && 'tem de ser um texto não vazio',
+        password: (v) => !(typeof v === 'string' && v) && 'tem de ser um texto não vazio',
+        zona: (v) => !Object.hasOwn(ctl.zonas, v) && `zona desconhecida "${v}"`,
+        nivel: (v) => !numero(v, 0, 100) && 'tem de ser um número entre 0 e 100',
+      }) ?? ['sensor_id', 'password', 'zona'].map((c) => (c in body ? undefined : `${c} é obrigatório`)).find(Boolean);
+      if (erro) return { status: 400, erro };
+      const { sensor_id: id, password, zona, nivel = 0 } = body;
+      if (sensores.some((s) => s.id === id) || emAdicao.has(id)) return { status: 409, erro: `sensor já simulado: ${id}` };
+      emAdicao.add(id);
+      try {
+        const client = await ligarSensor(id, password);
+        const s = { id, zona, password, nivel, buffer: [], client, origem: 'adicionado' };
+        sensores.push(s);
+        guardarAdicionados();
+        return { status: 201, sensor: resumo(s, horaAcores(new Date(agora()))) };
+      } catch (err) {
+        if (err instanceof LoginRecusado) return { status: 422, erro: err.message };
+        if (err instanceof BrokerIndisponivel) return { status: 503, erro: err.message };
+        throw err;
+      } finally {
+        emAdicao.delete(id);
+      }
+    },
+
+    removerSensor(id) {
+      const i = sensores.findIndex((x) => x.id === id);
+      if (i < 0) return { status: 404, erro: `sensor desconhecido: ${id}` };
+      if (!adicionado(sensores[i])) return { status: 409, erro: `${id} vem da configuração do ambiente e não pode ser removido` };
+      sensores[i].client.end(true);
+      sensores.splice(i, 1);
+      guardarAdicionados();
     },
 
     patchGlobal(body) {
@@ -78,15 +154,7 @@ export function criarControlo({ sensores, zonas, speed, inicio, agora = Date.now
         pausado: ctl.pausado,
         speed: ctl.speed,
         zonas: ctl.zonas,
-        sensores: sensores.map((s) => ({
-          id: s.id,
-          zona: s.zona,
-          nivel: Number(s.nivel.toFixed(1)),
-          taxa_pct_h: s.taxa_pct_h ?? null,
-          taxa_atual: taxaAtual(ctl.zonas[s.zona], hora, s.taxa_pct_h),
-          silenciado: Boolean(s.silenciado),
-          silencio_janela: ctl.silenteJanela(s),
-        })),
+        sensores: sensores.map((s) => resumo(s, hora)),
       };
     },
   };
