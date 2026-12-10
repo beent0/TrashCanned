@@ -11,7 +11,7 @@ import {
   Query,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Alerta, Prisma } from '@prisma/client';
 import { inteiro, lerEstadosAlerta, lerTiposAlerta } from '../consultas';
 import { PrismaService } from '../prisma/prisma.service';
 import { alertaParaEvento } from './alertas';
@@ -88,16 +88,7 @@ export class AlertasController {
 
   @Get(':alertaId')
   async obter(@Param('alertaId', ParseIntPipe) alertaId: number) {
-    if (alertaId < 1) {
-      throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
-    }
-    const alerta = await this.prisma.alerta.findUnique({
-      where: { id: alertaId },
-    });
-    if (!alerta) {
-      throw new NotFoundException('Alerta não encontrado.');
-    }
-    return alertaParaEvento(alerta);
+    return alertaParaEvento(await this.carregarAlerta(alertaId));
   }
 
   @Patch(':alertaId/reconhecer')
@@ -105,17 +96,8 @@ export class AlertasController {
     @Param('alertaId', ParseIntPipe) alertaId: number,
     @Body() body: AcaoAlertaBody | undefined,
   ) {
-    if (alertaId < 1) {
-      throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
-    }
     const utilizadorId = validarUtilizadorId(body);
-
-    const existente = await this.prisma.alerta.findUnique({
-      where: { id: alertaId },
-    });
-    if (!existente) {
-      throw new NotFoundException('Alerta não encontrado.');
-    }
+    const existente = await this.carregarAlerta(alertaId);
     if (existente.estado !== 'ATIVO') {
       throw new UnprocessableEntityException(
         `Alerta no estado ${existente.estado} não pode ser reconhecido.`,
@@ -140,17 +122,8 @@ export class AlertasController {
     @Param('alertaId', ParseIntPipe) alertaId: number,
     @Body() body: AcaoAlertaBody | undefined,
   ) {
-    if (alertaId < 1) {
-      throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
-    }
     const utilizadorId = validarUtilizadorId(body);
-
-    const existente = await this.prisma.alerta.findUnique({
-      where: { id: alertaId },
-    });
-    if (!existente) {
-      throw new NotFoundException('Alerta não encontrado.');
-    }
+    const existente = await this.carregarAlerta(alertaId);
     if (existente.estado === 'RESOLVIDO') {
       throw new UnprocessableEntityException(
         'Alerta já se encontra resolvido.',
@@ -168,6 +141,19 @@ export class AlertasController {
     const evento = alertaParaEvento(atualizado);
     await this.publicarAtualizacao(evento);
     return evento;
+  }
+
+  private async carregarAlerta(alertaId: number): Promise<Alerta> {
+    if (alertaId < 1) {
+      throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
+    }
+    const alerta = await this.prisma.alerta.findUnique({
+      where: { id: alertaId },
+    });
+    if (!alerta) {
+      throw new NotFoundException('Alerta não encontrado.');
+    }
+    return alerta;
   }
 
   private async publicarAtualizacao(
