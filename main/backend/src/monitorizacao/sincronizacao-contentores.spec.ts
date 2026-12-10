@@ -1,4 +1,6 @@
 import { Logger } from '@nestjs/common';
+import { Alerta, ESTADOS_ABERTOS } from './alertas';
+import { Publicador } from './publicador';
 import {
   ContentoresRepository,
   CopiaContentorSync,
@@ -11,11 +13,20 @@ class RepositorioMemoria
   implements TxContentores
 {
   linhas = new Map<string, CopiaContentorSync>();
+  alertas: Alerta[] = [];
   falha = false;
+  emTransacao = false;
+  // Whether each resolve ran inside the transaction.
+  resolucoes: boolean[] = [];
 
-  executar<T>(fn: (tx: TxContentores) => Promise<T>): Promise<T> {
-    if (this.falha) return Promise.reject(new Error('db em baixo'));
-    return fn(this);
+  async executar<T>(fn: (tx: TxContentores) => Promise<T>): Promise<T> {
+    if (this.falha) throw new Error('db em baixo');
+    this.emTransacao = true;
+    try {
+      return await fn(this);
+    } finally {
+      this.emTransacao = false;
+    }
   }
   obter(id: string) {
     return Promise.resolve(this.linhas.get(id) ?? null);
@@ -37,7 +48,48 @@ class RepositorioMemoria
     }
     return Promise.resolve();
   }
+  resolverAlertasAbertos(contentorId: string) {
+    this.resolucoes.push(this.emTransacao);
+    const abertos = this.alertas.filter(
+      (a) =>
+        a.contentorId === contentorId && ESTADOS_ABERTOS.includes(a.estado),
+    );
+    for (const a of abertos) {
+      a.estado = 'RESOLVIDO';
+      a.resolvidoPorId = null;
+    }
+    return Promise.resolve(abertos.map((a) => ({ ...a })));
+  }
 }
+
+// Records each publish and whether the transaction was still open at that moment.
+class PublicadorGravador extends Publicador {
+  publicados: { topico: string; objeto: unknown; emTransacao: boolean }[] = [];
+  constructor(private readonly repo: RepositorioMemoria) {
+    super();
+  }
+  publicar(topico: string, objeto: unknown) {
+    this.publicados.push({
+      topico,
+      objeto,
+      emTransacao: this.repo.emTransacao,
+    });
+    return Promise.resolve();
+  }
+}
+
+const alertaAberto = (id: number, extra: Partial<Alerta> = {}): Alerta => ({
+  id,
+  tipo: 'CONTENTOR_CHEIO',
+  estado: 'ATIVO',
+  data: new Date('2026-06-01T10:00:00Z'),
+  descricao: 'Contentor CNT-1 atingiu 96.0%.',
+  contentorId: 'CNT-1',
+  sensorId: null,
+  reconhecidoPorId: null,
+  resolvidoPorId: null,
+  ...extra,
+});
 
 const TOPICO = 'eventos/contentor/atualizado';
 const contentor = (extra: Record<string, unknown> = {}) => ({
@@ -62,12 +114,14 @@ const evento = (extra: Record<string, unknown> = {}) =>
 
 describe('SincronizacaoContentores', () => {
   let repo: RepositorioMemoria;
+  let publicador: PublicadorGravador;
   let sync: SincronizacaoContentores;
   let aviso: jest.SpyInstance;
 
   beforeEach(() => {
     repo = new RepositorioMemoria();
-    sync = new SincronizacaoContentores(repo);
+    publicador = new PublicadorGravador(repo);
+    sync = new SincronizacaoContentores(repo, publicador);
     aviso = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
   });
   afterEach(() => jest.restoreAllMocks());
@@ -255,6 +309,47 @@ describe('SincronizacaoContentores', () => {
     it('contentor desconhecido: nada a fazer', async () => {
       await processar(JSON.stringify({ op: 'REMOVIDO', contentor_id: 'X' }));
       expect(repo.linhas.size).toBe(0);
+      expect(publicador.publicados).toEqual([]);
+    });
+
+    it('resolve os alertas abertos e publica cada um em alerta.atualizado depois da transação', async () => {
+      await processar(evento());
+      repo.alertas = [
+        alertaAberto(1),
+        alertaAberto(2, { estado: 'RECONHECIDO', reconhecidoPorId: 3 }),
+        alertaAberto(3, { contentorId: 'CNT-2' }),
+      ];
+
+      await processar(
+        JSON.stringify({ op: 'REMOVIDO', contentor_id: 'CNT-1' }),
+      );
+
+      expect(repo.resolucoes).toEqual([true]);
+      expect(
+        publicador.publicados.map(({ topico, emTransacao }) => ({
+          topico,
+          emTransacao,
+        })),
+      ).toEqual([
+        { topico: 'eventos/alerta/atualizado', emTransacao: false },
+        { topico: 'eventos/alerta/atualizado', emTransacao: false },
+      ]);
+      expect(publicador.publicados.map((p) => p.objeto)).toMatchObject([
+        { id: 1, estado: 'RESOLVIDO', resolvido_por_id: null },
+        { id: 2, estado: 'RESOLVIDO', reconhecido_por_id: 3 },
+      ]);
+    });
+
+    it('REMOVIDO repetido sem alertas abertos não publica nada', async () => {
+      await processar(evento());
+      repo.alertas = [alertaAberto(1)];
+      const msg = JSON.stringify({ op: 'REMOVIDO', contentor_id: 'CNT-1' });
+      await processar(msg);
+      publicador.publicados = [];
+
+      await processar(msg);
+
+      expect(publicador.publicados).toEqual([]);
     });
   });
 

@@ -1,3 +1,4 @@
+import { AlertaEstado, AlertaTipo } from '@prisma/client';
 import {
   continuaPendente,
   copiaContentor,
@@ -75,5 +76,55 @@ describe('ContentoresPrismaRepository (Postgres)', () => {
       select: { contentorId: true },
     });
     expect(comSensor).toEqual([{ contentorId: 'CTN-3' }]);
+  });
+
+  it('resolves only the open alerts of the removed container, with no resolver', async () => {
+    const alerta = (
+      contentorId: string,
+      estado: AlertaEstado,
+      resolvidoPorId: number | null = null,
+      tipo: AlertaTipo = AlertaTipo.CONTENTOR_CHEIO,
+    ) =>
+      prisma.alerta.create({
+        data: {
+          contentorId,
+          tipo,
+          estado,
+          descricao: `Contentor ${contentorId} atingiu 96.0%.`,
+          resolvidoPorId,
+        },
+      });
+    const ativo = await alerta('CTN-1', AlertaEstado.ATIVO);
+    const reconhecido = await alerta('CTN-1', AlertaEstado.RECONHECIDO);
+    const semComunicacao = await alerta(
+      'CTN-1',
+      AlertaEstado.ATIVO,
+      null,
+      AlertaTipo.SENSOR_SEM_COMUNICACAO,
+    );
+    const jaResolvido = await alerta('CTN-1', AlertaEstado.RESOLVIDO, 7);
+    const outro = await alerta('CTN-2', AlertaEstado.ATIVO);
+
+    const resolvidos = await repositorio.executar((tx) =>
+      tx.resolverAlertasAbertos('CTN-1'),
+    );
+
+    expect(resolvidos.map((a) => a.id).sort()).toEqual(
+      [ativo.id, reconhecido.id, semComunicacao.id].sort(),
+    );
+    const linhas = await prisma.alerta.findMany({ orderBy: { id: 'asc' } });
+    expect(
+      linhas.map(({ id, estado, resolvidoPorId }) => ({
+        id,
+        estado,
+        resolvidoPorId,
+      })),
+    ).toEqual([
+      { id: ativo.id, estado: 'RESOLVIDO', resolvidoPorId: null },
+      { id: reconhecido.id, estado: 'RESOLVIDO', resolvidoPorId: null },
+      { id: semComunicacao.id, estado: 'RESOLVIDO', resolvidoPorId: null },
+      { id: jaResolvido.id, estado: 'RESOLVIDO', resolvidoPorId: 7 },
+      { id: outro.id, estado: 'ATIVO', resolvidoPorId: null },
+    ]);
   });
 });
