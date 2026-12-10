@@ -150,17 +150,17 @@ describe('AlertasController (Experience)', () => {
   });
 
   it('encaminha resolver para a Monitorização com utilizador_id do token', async () => {
-    const semComunicacao = {
+    const alertaSemComunicacao = {
       ...paginaExemplo.items[0],
       tipo: 'SENSOR_SEM_COMUNICACAO',
     };
     const atualizado = {
-      ...semComunicacao,
+      ...alertaSemComunicacao,
       estado: 'RESOLVIDO',
       resolvido_por_id: 4,
     };
     fetchFalso
-      .mockResolvedValueOnce(resposta(semComunicacao))
+      .mockResolvedValueOnce(resposta(alertaSemComunicacao))
       .mockResolvedValueOnce(resposta(atualizado));
 
     const resultado = await controller.resolver(
