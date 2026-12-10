@@ -48,6 +48,27 @@ export function atrasoReligacao(tentativa) {
   return teto / 2 + Math.random() * (teto / 2);
 }
 
+// MQTT.js only retries at a fixed period, so reconnection is driven here; an ended client (remove, timeout, refusal) must never come back.
+export function religarComAtraso(client, { atraso = atrasoReligacao, agendar = setTimeout, cancelar = clearTimeout } = {}) {
+  let tentativa = 0;
+  let timer;
+  client.on('connect', () => {
+    tentativa = 0;
+  });
+  client.on('close', () => {
+    if (client.disconnecting || timer) return;
+    timer = agendar(() => {
+      timer = undefined;
+      // reconnect() resets disconnecting, so the check must happen before it.
+      if (!client.disconnecting) client.reconnect();
+    }, atraso(tentativa++));
+  });
+  client.on('end', () => {
+    cancelar(timer);
+    timer = undefined;
+  });
+}
+
 // Sensor list from the environment: SENSORS_JSON, or SNS-SIM-001..N with alternating zones sharing SENSOR_PASSWORD.
 export function sensoresDaConfig(env, zonas) {
   const configs = env.SENSORS_JSON
@@ -63,3 +84,6 @@ export function sensoresDaConfig(env, zonas) {
   }
   return configs;
 }
+
+// CONNACK refusals for credentials: v3 return codes 4 (bad user/password) and 5 (not authorized), v5 reason codes 0x86 and 0x87.
+export const recusadoPorCredenciais = (err) => [4, 5, 0x86, 0x87].includes(err?.code);

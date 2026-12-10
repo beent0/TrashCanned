@@ -52,6 +52,13 @@
   #mensagem { min-height: 1.4em; color: var(--status-critico); font-weight: 600; flex: 1 1 100%; }
   #mensagem:empty { display: none; }
   .tabela { overflow-x: auto; }
+  dialog { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 20px 24px; min-width: 340px; }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog label { display: block; margin-bottom: 12px; color: var(--text-secondary); font-size: 13px; }
+  dialog label > * { display: block; width: 100%; margin-top: 4px; }
+  #erroAdicionar { color: var(--status-critico); font-weight: 600; margin: 0 0 12px; }
+  #erroAdicionar:empty { display: none; }
+  button.perigo { color: var(--status-critico); }
   @media (max-width: 1000px) {
     .colunas { grid-template-columns: minmax(0, 1fr); padding: 16px; }
     .mapa-cartao { position: static; }
@@ -91,11 +98,22 @@
   </div>
 
   <section class="cartao mapa-cartao">
-    <div class="cabecalho-mapa"><h2>Mapa</h2><button id="atualizarMapa" type="button">Atualizar</button></div>
+    <div class="cabecalho-mapa"><h2>Mapa</h2><div class="linha"><button id="adicionar" type="button" class="ativo">Adicionar contentor</button><button id="atualizarMapa" type="button">Atualizar</button></div></div>
     <div id="erroMapa" role="status"></div>
     <div id="mapa"></div>
   </section>
 </div>
+
+<dialog id="dlgAdicionar">
+  <form id="formAdicionar" method="dialog">
+    <h2>Adicionar contentor</h2>
+    <div id="erroAdicionar" role="alert"></div>
+    <label>Contentor <select id="addContentor" required></select></label>
+    <label>Password MQTT do sensor <input id="addPassword" type="password" autocomplete="off" required></label>
+    <label>Zona <select id="addZona" required></select></label>
+    <div class="linha"><button type="submit" class="ativo">Adicionar</button><button type="button" id="cancelarAdicionar">Cancelar</button></div>
+  </form>
+</dialog>
 
 <script>
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -147,7 +165,8 @@ function linhaSensor(s) {
     <td><div class="linha"><input type="number" min="0" step="any" class="taxa" placeholder="da zona">
       <button type="button" class="aplicarTaxa">Aplicar</button></div></td>
     <td class="taxaAtual"></td>
-    <td><div class="linha"><button type="button" class="silenciar"></button> <span class="etiqueta janela">janela</span></div></td>`;
+    <td><div class="linha"><button type="button" class="silenciar"></button> <span class="etiqueta janela">janela</span>
+      <button type="button" class="remover perigo" hidden>Remover</button></div></td>`;
   $('strong', tr).textContent = s.id;
   const caminho = `/sensores/${encodeURIComponent(s.id)}`;
   const nivelNovo = $('.novoNivel', tr);
@@ -165,6 +184,18 @@ function linhaSensor(s) {
   $('.silenciar', tr).onclick = () => {
     const atual = estado.sensores.find((x) => x.id === s.id);
     enviar('PATCH', caminho, { silenciado: !atual.silenciado });
+  };
+  const remover = $('.remover', tr);
+  remover.hidden = s.origem !== 'adicionado';
+  remover.onclick = async () => {
+    if (!confirm(`Remover o sensor ${s.id} do simulador?`)) return;
+    try {
+      await pedir('DELETE', caminho);
+      mensagem.textContent = '';
+      await Promise.all([atualizar(), carregarContentores()]);
+    } catch (err) {
+      mensagem.textContent = err.message;
+    }
   };
   return tr;
 }
@@ -203,11 +234,13 @@ function mostrar(novo) {
   $('#speedAtual').textContent = `atual: ×${estado.speed}`;
 
   const corpoSensores = $('#sensores');
+  const ids = new Set(estado.sensores.map((s) => s.id));
+  for (const tr of [...corpoSensores.children]) if (!ids.has(tr.dataset.id)) tr.remove();
   for (const s of estado.sensores) {
     const tr = corpoSensores.querySelector(`tr[data-id="${CSS.escape(s.id)}"]`) || corpoSensores.appendChild(linhaSensor(s));
     const barra = $('.barra', tr);
     barra.firstElementChild.style.width = `${s.nivel}%`;
-    const faixa = faixaDoNivel(s.nivel, marcadores.get(s.id)?.c ?? {});
+    const faixa = faixaDoNivel(s.nivel, contentores.find((c) => c.sensor_id === s.id) ?? {});
     barra.classList.toggle('alto', faixa === 'aviso');
     barra.classList.toggle('cheio', faixa === 'critico');
     $('.nivel', tr).textContent = `${s.nivel.toFixed(1)} %`;
@@ -243,7 +276,29 @@ function faixaDoNivel(nivel, c) {
 }
 const corDoNivel = (nivel, c) => getComputedStyle(document.documentElement).getPropertyValue(`--status-${faixaDoNivel(nivel, c)}`).trim();
 
-const marcadores = new Map(); // sensor_id -> { marker, c }
+const marcadores = new Map(); // container id -> { marker, c, chave }
+let contentores = [];
+const CINZA = '#9ca3af';
+
+// Mirrors criarDivIcon / IconeContentorSvg in the dashboard (MapaContentores.tsx).
+function criarDivIcon(cor, sel) {
+  const size = sel ? 42 : 34;
+  return L.divIcon({
+    className: 'tc-dumpster-marker',
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    html: `<div style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45)); transform: ${sel ? 'scale(1.12)' : 'scale(1)'}; transition: transform 0.15s;">
+      <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+        <rect x="14" y="10" width="36" height="6" rx="2" fill="#4b5563" stroke="#111827" stroke-width="3" />
+        <rect x="10" y="16" width="44" height="6" rx="2" fill="#6b7280" stroke="#111827" stroke-width="3" />
+        <rect x="13" y="22" width="38" height="28" rx="3" fill="${cor}" stroke="#111827" stroke-width="3.5" />
+        <line x1="21" y1="42" x2="21" y2="50" stroke="#111827" stroke-width="3" stroke-linecap="round" />
+        <line x1="43" y1="42" x2="43" y2="50" stroke="#111827" stroke-width="3" stroke-linecap="round" />
+        <circle cx="19" cy="54" r="4.5" fill="#4b5563" stroke="#111827" stroke-width="3" />
+        <circle cx="45" cy="54" r="4.5" fill="#4b5563" stroke="#111827" stroke-width="3" />
+      </svg></div>`,
+  });
+}
 let mapa;
 let selecionado;
 
@@ -258,13 +313,25 @@ function selecionar(sensorId) {
   pintarMarcadores();
 }
 
+// Leaflet tooltips take HTML and these ids come from the API.
+const escaparHtml = (t) => String(t).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
 // Updates existing markers in place; called on every poll.
 function pintarMarcadores() {
-  for (const [sensorId, { marker, c }] of marcadores) {
-    const nivel = estado?.sensores.find((s) => s.id === sensorId)?.nivel;
-    const cor = nivel === undefined ? '#9eb09c' : corDoNivel(nivel, c);
-    marker.setStyle({ color: sensorId === selecionado ? '#fff' : '#1e2e1d', fillColor: cor, weight: sensorId === selecionado ? 3 : 1.5 });
-    marker.setTooltipContent(`${c.id} · ${sensorId} · ${nivel === undefined ? '?' : nivel.toFixed(1)}%`);
+  for (const m of marcadores.values()) {
+    const { marker, c } = m;
+    const nivel = c.simulado ? estado?.sensores.find((s) => s.id === c.sensor_id)?.nivel : undefined;
+    const cor = !c.simulado ? CINZA : nivel === undefined ? '#9eb09c' : corDoNivel(nivel, c);
+    const sel = c.simulado && c.sensor_id === selecionado;
+    if (m.chave !== `${cor}|${sel}`) { // setIcon only when colour or selection changed
+      m.chave = `${cor}|${sel}`;
+      marker.setIcon(criarDivIcon(cor, sel));
+    }
+    marker.setTooltipContent(
+      c.simulado
+        ? `${escaparHtml(c.id)} · ${escaparHtml(c.sensor_id)} · ${nivel === undefined ? '?' : nivel.toFixed(1)}%`
+        : `${escaparHtml(c.id)} · ${escaparHtml(c.sensor_id || 'sem sensor')} · não simulado`,
+    );
   }
 }
 
@@ -276,6 +343,7 @@ async function carregarContentores() {
   }
   try {
     const lista = await pedir('GET', '/contentores');
+    contentores = lista;
     erro.textContent = '';
     if (!mapa) {
       mapa = L.map('mapa').setView([37.7415, -25.67], 14);
@@ -284,9 +352,13 @@ async function carregarContentores() {
     for (const { marker } of marcadores.values()) marker.remove();
     marcadores.clear();
     for (const c of lista) {
-      const marker = L.circleMarker(c.localizacao, { radius: 11, fillOpacity: 0.9 }).bindTooltip('').addTo(mapa);
-      marker.on('click', () => selecionar(c.sensor_id));
-      marcadores.set(c.sensor_id, { marker, c });
+      const marker = L.marker(c.localizacao, { icon: criarDivIcon('#9eb09c', false) }).bindTooltip('').addTo(mapa);
+      marker.on('click', () => {
+        if (c.simulado) return selecionar(c.sensor_id);
+        if (c.sensor_id) return abrirAdicionar(c.id);
+        mensagem.textContent = `Contentor ${c.id} sem sensor: não pode ser simulado`;
+      });
+      marcadores.set(c.id, { marker, c });
     }
     pintarMarcadores();
     if (lista.length) mapa.fitBounds(lista.map((c) => c.localizacao), { padding: [30, 30], maxZoom: 16 });
@@ -295,6 +367,41 @@ async function carregarContentores() {
   }
 }
 $('#atualizarMapa').onclick = carregarContentores;
+
+// Add form: only non-simulated containers that have a sensor can be picked.
+const dlg = $('#dlgAdicionar');
+function abrirAdicionar(contentorId) {
+  const livres = contentores.filter((c) => !c.simulado && c.sensor_id);
+  if (!livres.length) {
+    mensagem.textContent = 'Não há contentores com sensor por simular';
+    return;
+  }
+  $('#addContentor').replaceChildren(...livres.map((c) => new Option(`${c.id} · ${c.sensor_id}`, c.id)));
+  if (contentorId && livres.some((c) => c.id === contentorId)) $('#addContentor').value = contentorId;
+  const zonas = Object.keys(estado?.zonas ?? {});
+  $('#addZona').replaceChildren(...zonas.map((n) => new Option(n, n)));
+  $('#addZona').value = zonas.includes('residencial') ? 'residencial' : zonas[0];
+  $('#addPassword').value = '';
+  $('#erroAdicionar').textContent = '';
+  mensagem.textContent = '';
+  dlg.showModal();
+}
+$('#adicionar').onclick = () => abrirAdicionar();
+$('#cancelarAdicionar').onclick = () => { $('#addPassword').value = ''; dlg.close(); };
+$('#formAdicionar').onsubmit = async (e) => {
+  e.preventDefault();
+  const c = contentores.find((x) => x.id === $('#addContentor').value);
+  const password = $('#addPassword');
+  try {
+    await pedir('POST', '/sensores', { sensor_id: c.sensor_id, password: password.value, zona: $('#addZona').value, ...(typeof c.nivel_atual === 'number' && { nivel: c.nivel_atual }) });
+    password.value = ''; // never kept in the page after submit
+    dlg.close();
+    await Promise.all([atualizar(), carregarContentores()]);
+  } catch (err) {
+    password.value = '';
+    $('#erroAdicionar').textContent = err.message;
+  }
+};
 
 $('#pausa').onclick = () => enviar('PATCH', '/global', { pausado: !estado.pausado });
 $('#aplicarSpeed').onclick = () => {

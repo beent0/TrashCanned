@@ -138,9 +138,12 @@ services:
     ports: ["${SIM_HTTP_PORT:-8090}:8090"]
     volumes:
       - ./deploy/overlays/local/tls/ca.crt:/certs/ca.crt:ro
+      # Sensors added from the panel (KAN-113) survive restarts here.
+      - simulator-data:/data
     depends_on:
       mosquitto-init: { condition: service_completed_successfully }
 
 volumes:
   pgdata:
   mosquitto-data:
+  simulator-data:

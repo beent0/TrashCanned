@@ -2,14 +2,16 @@
 // Config and behaviour: decisions doc §7 and .env.example.
 import { readFileSync } from 'node:fs';
 import mqtt from 'mqtt';
-import { criarControlo } from './controlo.js';
+import { BrokerIndisponivel, LoginRecusado, criarControlo } from './controlo.js';
+import { guardarSensores, lerSensores } from './persistencia.js';
 import { criarServidor } from './servidor.js';
 import {
   ZONAS_PADRAO,
-  atrasoReligacao,
   guardar,
   horaAcores,
   proximoNivel,
+  recusadoPorCredenciais,
+  religarComAtraso,
   sensoresDaConfig,
   taxaAtual,
 } from './sim.js';
@@ -24,7 +26,6 @@ const zonas = { ...ZONAS_PADRAO, ...JSON.parse(env.ZONAS_JSON || '{}') };
 
 const configs = sensoresDaConfig(env, zonas);
 
-// MQTT.js only retries at a fixed period, so reconnection is driven here with backoff.
 function ligar(nome, username, password) {
   const client = mqtt.connect(url, {
     clientId: nome,
@@ -34,12 +35,8 @@ function ligar(nome, username, password) {
     protocolVersion: 5,
     reconnectPeriod: 0,
   });
-  let tentativa = 0;
-  client.on('connect', () => {
-    tentativa = 0;
-    console.log(`${nome}: ligado a ${url}`);
-  });
-  client.on('close', () => setTimeout(() => client.reconnect(), atrasoReligacao(tentativa++)));
+  client.on('connect', () => console.log(`${nome}: ligado a ${url}`));
+  religarComAtraso(client);
   client.on('error', (err) => console.error(`${nome}: ${err.message}`));
   return client;
 }
@@ -64,12 +61,49 @@ function publicar(s, agora = Date.now()) {
 
 const inicio = Date.now();
 const sensores = configs.map((c) => {
-  const s = { ...c, nivel: Math.random() * 50, buffer: [] };
+  const s = { ...c, nivel: Math.random() * 50, buffer: [], origem: 'ambiente' };
   s.client = ligar(c.id, c.id, c.password);
   s.client.on('connect', () => enviar(s));
   return s;
 });
-const controlo = criarControlo({ sensores, zonas, speed, inicio, publicar });
+
+const ficheiroSensores = env.SIM_SENSORES_FICHEIRO || '/data/sensores.json';
+const TIMEOUT_LIGACAO_MS = 10_000;
+
+// Looks the sensor up by client so the wiring also covers sensors that join the list only after their first connect.
+function ligarSensorMqtt(id, password) {
+  const client = ligar(id, id, password);
+  client.on('connect', () => {
+    const s = sensores.find((x) => x.client === client);
+    if (s) enviar(s);
+  });
+  return client;
+}
+
+// Interactive add: resolves on the first accepted CONNACK; a refused login or an unreachable broker rejects and closes the client.
+function ligarSensor(id, password) {
+  return new Promise((resolve, reject) => {
+    const client = ligarSensorMqtt(id, password);
+    const falhar = (erro) => {
+      clearTimeout(prazo);
+      client.end(true);
+      reject(erro);
+    };
+    const prazo = setTimeout(() => falhar(new BrokerIndisponivel()), TIMEOUT_LIGACAO_MS);
+    client.once('connect', () => {
+      clearTimeout(prazo);
+      client.off('error', aoErro);
+      resolve(client);
+    });
+    const aoErro = (err) => recusadoPorCredenciais(err) && falhar(new LoginRecusado(id));
+    client.on('error', aoErro);
+  });
+}
+
+const guardarAdicionados = (lista) => guardarSensores(ficheiroSensores, lista);
+const controlo = criarControlo({ sensores, zonas, speed, inicio, publicar, ligarSensor, guardarSensores: guardarAdicionados });
+
+controlo.restaurarGuardados(lerSensores(ficheiroSensores), ligarSensorMqtt);
 
 // Test-only: learns about pickups so the sensor restarts from an empty container. Sensors themselves never subscribe (NFR-34).
 const observador = ligar('sim-observador', env.OBSERVER_USERNAME, env.OBSERVER_PASSWORD);
