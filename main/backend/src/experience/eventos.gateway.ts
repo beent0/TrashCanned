@@ -30,10 +30,13 @@ type TokenVerificado = JwtUserPayload & { exp: number };
 const salaPerfil = (role: Role) => `role:${role}`;
 const salaOperador = (operadorId: number) => `operador:${operadorId}`;
 
-// Levels: the roles that act on them (ADMIN gets no live events).
-const SALAS_NIVEL = [Role.SUPERVISOR, Role.OPERADOR, Role.TECNICO].map(
-  salaPerfil,
-);
+// Levels: the roles that act on them, plus ADMIN so the dashboard map updates live (ADMIN gets no other live events).
+const SALAS_NIVEL = [
+  Role.ADMIN,
+  Role.SUPERVISOR,
+  Role.OPERADOR,
+  Role.TECNICO,
+].map(salaPerfil);
 
 // Alerts go where REST shows them: TECNICO sees silent sensors, SUPERVISOR and OPERADOR the fill-level ones.
 const SALAS_POR_TIPO_ALERTA: Record<AlertaTipo, string[]> = {

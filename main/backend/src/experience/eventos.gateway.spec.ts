@@ -125,7 +125,7 @@ describe('EventosGateway', () => {
     sensor_id: 'SNS-SIM-001',
   };
 
-  // Who receives what, by role; ADMIN never receives live events.
+  // Who receives what, by role; ADMIN only receives nivel.atualizado (live map).
   async function ligarPerfis() {
     return {
       supervisor: await ligar(4, Role.SUPERVISOR),
@@ -135,17 +135,15 @@ describe('EventosGateway', () => {
     };
   }
 
-  it('entrega nivel.atualizado a SUPERVISOR, OPERADOR e TECNICO, e nada a ADMIN', async () => {
+  it('entrega nivel.atualizado a ADMIN, SUPERVISOR, OPERADOR e TECNICO', async () => {
     const { supervisor, operador, tecnico, admin } = await ligarPerfis();
 
-    const recebidos = [supervisor, operador, tecnico].map((l) =>
+    const recebidos = [admin, supervisor, operador, tecnico].map((l) =>
       proximo(l, 'nivel.atualizado'),
     );
     entregar('eventos/nivel/atualizado', nivel);
 
-    expect(await Promise.all(recebidos)).toEqual([nivel, nivel, nivel]);
-    await margem();
-    expect(admin.recebidos).toEqual([]);
+    expect(await Promise.all(recebidos)).toEqual([nivel, nivel, nivel, nivel]);
   });
 
   it.each([
