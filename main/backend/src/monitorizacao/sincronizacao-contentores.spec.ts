@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { Alerta } from './alertas';
+import { Alerta, ESTADOS_ABERTOS } from './alertas';
 import { Publicador } from './publicador';
 import {
   ContentoresRepository,
@@ -48,7 +48,8 @@ class RepositorioMemoria
   }
   resolverAlertasAbertos(contentorId: string) {
     const abertos = this.alertas.filter(
-      (a) => a.contentorId === contentorId && a.estado !== 'RESOLVIDO',
+      (a) =>
+        a.contentorId === contentorId && ESTADOS_ABERTOS.includes(a.estado),
     );
     for (const a of abertos) {
       a.estado = 'RESOLVIDO';
@@ -59,7 +60,7 @@ class RepositorioMemoria
 }
 
 // Records each publish and whether the transaction was still open at that moment.
-class PublicadorMemoria extends Publicador {
+class PublicadorGravador extends Publicador {
   publicados: { topico: string; objeto: unknown; emTransacao: boolean }[] = [];
   constructor(private readonly repo: RepositorioMemoria) {
     super();
@@ -110,13 +111,13 @@ const evento = (extra: Record<string, unknown> = {}) =>
 
 describe('SincronizacaoContentores', () => {
   let repo: RepositorioMemoria;
-  let publicador: PublicadorMemoria;
+  let publicador: PublicadorGravador;
   let sync: SincronizacaoContentores;
   let aviso: jest.SpyInstance;
 
   beforeEach(() => {
     repo = new RepositorioMemoria();
-    publicador = new PublicadorMemoria(repo);
+    publicador = new PublicadorGravador(repo);
     sync = new SincronizacaoContentores(repo, publicador);
     aviso = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
   });
