@@ -149,7 +149,7 @@ export function VistaRotas({
   }, [obterTrajeto, rotaIdTrajeto, chaveTrajeto]);
   const trajetoAtual = trajeto?.chave === chaveTrajeto ? trajeto : null;
   // No fetcher (offline demo) or ORS failed: straight lines between the stops.
-  const linhasRetas = !obterTrajeto || (trajetoAtual !== null && trajetoAtual.pontos === null);
+  const usarLinhasRetas = !obterTrajeto || (trajetoAtual !== null && trajetoAtual.pontos === null);
 
   useEffect(() => {
     const group = layerGroupRef.current;
@@ -165,7 +165,7 @@ export function VistaRotas({
 
     // Orange line as in the Figma mockup: along the streets when ORS draws it (KAN-110).
     // While the street path loads, no line, so it does not jump from straight to streets.
-    const linha = trajetoAtual?.pontos ?? (linhasRetas ? pontos : null);
+    const linha = trajetoAtual?.pontos ?? (usarLinhasRetas ? pontos : null);
     if (linha) L.polyline(linha, { color: '#f97316', weight: 4 }).addTo(group);
 
     L.marker([rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude], {
@@ -186,7 +186,7 @@ export function VistaRotas({
     if (pontos.length > 1) {
       map.fitBounds(L.latLngBounds(pontos), { padding: [24, 24], maxZoom: 14 });
     }
-  }, [rotaAtiva, modoAjustar, trajetoAtual, linhasRetas]);
+  }, [rotaAtiva, modoAjustar, trajetoAtual, usarLinhasRetas]);
 
   // Where the demo truck is now, per route; never sent to the backend.
   // The leg lives here too: live sensor events rebuild rotaAtiva and re-run the effect, which must not restart it.
@@ -516,7 +516,7 @@ export function VistaRotas({
             ? ` · ${rotaAtiva.duracao_estimada_min} min`
             : ''}
         </div>
-        {obterTrajeto && linhasRetas && (
+        {obterTrajeto && usarLinhasRetas && (
           <div style={{ textAlign: 'center', marginTop: '4px', fontSize: '12px', color: 'var(--text-muted)' }}>
             Trajeto aproximado (ORS indisponível)
           </div>
