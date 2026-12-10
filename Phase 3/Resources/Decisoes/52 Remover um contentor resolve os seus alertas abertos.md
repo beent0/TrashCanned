@@ -1,11 +1,11 @@
 ---
-decisao: 50
+decisao: 52
 data: 2026-12-10
 tickets:
   - KAN-104
 ---
 
-# 50. Remover um contentor resolve os seus alertas abertos
+# 52. Remover um contentor resolve os seus alertas abertos
 
 *KAN-104 · 2026-12-10*
 

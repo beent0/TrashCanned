@@ -794,8 +794,25 @@ paths:
       - System - Rotas, paragens e depósitos
       summary: Contentores com paragem por recolher numa rota APROVADA ou EM_CURSO
       description: Usado pela geração de rotas para não enviar dois camiões ao mesmo contentor.
+        Com `data` e `deposito_id`, deixa de fora a rota desse dia e depósito (modo de teste
+        `ROTAS_TESTE`, KAN-111).
       security:
       - serviceAuth: []
+      parameters:
+      - name: data
+        in: query
+        required: false
+        description: Dia da rota a ignorar (AAAA-MM-DD); obrigatório com `deposito_id`.
+        schema:
+          type: string
+          format: date
+      - name: deposito_id
+        in: query
+        required: false
+        description: Depósito da rota a ignorar; obrigatório com `data`.
+        schema:
+          type: integer
+          minimum: 1
       responses:
         '200':
           description: OK
@@ -807,6 +824,8 @@ paths:
                   type: string
                 example:
                 - Dumpster_01
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /system/rotas/recolhas/total:
