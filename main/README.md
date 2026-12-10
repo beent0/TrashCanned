@@ -4,7 +4,7 @@ Decisões de arquitetura: `../Phase 3/Resources/Decisoes/` (índice: `Decisões 
 
 | Pasta | Conteúdo |
 |---|---|
-| `backend/` | NestJS. Um só código, três deployments: `SERVICE=experience\|core\|monitorizacao` escolhe o módulo raiz (`src/<service>/`). Prefixo `/api/v1`, `GET /api/v1/health` em todos. |
+| `backend/` | NestJS. Um só código, três deployments: `SERVICE=experience\|core\|monitorizacao` escolhe o módulo raiz (`src/<service>/`). Prefixo `/api/v1`; em todos, `GET /api/v1/health/live` (o processo responde; `/api/v1/health` é sinónimo) e `GET /api/v1/health/ready` (as dependências do próprio serviço: Postgres e MQTT, só MQTT na experience). |
 | `frontend/` | React + Vite + TypeScript. Em produção é servido pelo `experience`. |
 | `simulator/` | Simulador de sensores (MQTT.js): publica em `sensores/{sensor_id}/leitura`. |
 | `deploy/base/` | Manifestos Kubernetes (base Kustomize), `mosquitto.conf` e `mosquitto-init.sh`, partilhados com o docker-compose. Sem Secrets: cada overlay fornece os seus. |

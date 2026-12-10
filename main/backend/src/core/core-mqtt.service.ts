@@ -1,11 +1,13 @@
 import {
   Injectable,
   Logger,
-  OnModuleDestroy,
+  OnApplicationShutdown,
   OnModuleInit,
 } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { connect, MqttClient } from 'mqtt';
+import { EstadoMqtt } from '../estado-mqtt';
+import { terminarClienteMqtt } from '../terminar-mqtt';
 import {
   PublicadorCicloVidaRotas,
   RecolhaRegistadaEvento,
@@ -45,9 +47,10 @@ interface PendingDynsecRequest {
 export class CoreMqttService
   implements
     OnModuleInit,
-    OnModuleDestroy,
+    OnApplicationShutdown,
     PublicadorRotas,
-    PublicadorCicloVidaRotas
+    PublicadorCicloVidaRotas,
+    EstadoMqtt
 {
   private readonly logger = new Logger(CoreMqttService.name);
   private cliente?: MqttClient;
@@ -65,6 +68,9 @@ export class CoreMqttService
       username: process.env.MQTT_USERNAME,
       password: process.env.MQTT_PASSWORD,
       protocolVersion: 5,
+      // A refused CONNACK (e.g. Not authorized before mosquitto-init created this user) would otherwise stop
+      // mqtt.js reconnecting for good, leaving the pod unready (KAN-74).
+      reconnectOnConnackError: true,
       clean: true,
       clientId: `svc-core-${process.env.HOSTNAME ?? 'local'}-${randomBytes(3).toString('hex')}`,
     });
@@ -97,13 +103,18 @@ export class CoreMqttService
     this.cliente = cliente;
   }
 
-  async onModuleDestroy(): Promise<void> {
+  // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
+  async onApplicationShutdown(): Promise<void> {
     for (const [id, req] of this.pending.entries()) {
       clearTimeout(req.timer);
       req.reject(new Error('Serviço MQTT encerrado.'));
       this.pending.delete(id);
     }
-    await this.cliente?.endAsync();
+    if (this.cliente) await terminarClienteMqtt(this.cliente, this.logger);
+  }
+
+  ligado(): boolean {
+    return this.cliente?.connected ?? false;
   }
 
   gerarPasswordSensor(): string {
