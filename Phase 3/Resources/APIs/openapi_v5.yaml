@@ -4050,10 +4050,14 @@ components:
           tecnico_id:
             type: integer
             example: 7
+          tecnico_nome:
+            type: string
+            example: Tiago Técnico
         required:
         - id
         - sensor_id
         - tecnico_id
+        - tecnico_nome
       - $ref: '#/components/schemas/CalibracaoInput'
     Leitura:
       type: object
