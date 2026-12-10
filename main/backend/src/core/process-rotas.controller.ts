@@ -71,7 +71,7 @@ export class ProcessRotasController {
     );
   }
 
-@Get('recolhas/total')
+  @Get('recolhas/total')
   totalRecolhas(
     @Query('data_inicio') dataInicio?: unknown,
     @Query('data_fim') dataFim?: unknown,
