@@ -49,13 +49,14 @@ spec:
             - name: http
               containerPort: 3000
           readinessProbe:
+            # Broker connected (KAN-74).
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/ready
               port: http
             periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/live
               port: http
             initialDelaySeconds: 10
             periodSeconds: 10

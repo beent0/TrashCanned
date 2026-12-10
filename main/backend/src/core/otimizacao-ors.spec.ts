@@ -58,7 +58,7 @@ describe('OtimizacaoOrs', () => {
     await adaptador.calcular(PEDIDO);
 
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://api.openrouteservice.org/optimization');
+    expect(url).toBe('https://api.heigit.org/vroom/v0');
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>).Authorization).toBe(
       'chave-teste',
@@ -248,7 +248,7 @@ describe('OtimizacaoOrs.direcoes (KAN-91)', () => {
 
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(
-      'https://api.openrouteservice.org/v2/directions/driving-hgv',
+      'https://api.heigit.org/openrouteservice/v2/directions/driving-hgv',
     );
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>).Authorization).toBe(

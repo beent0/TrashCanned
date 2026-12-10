@@ -44,13 +44,23 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 29. [[29 Leitura de rotas e vista em tempo real no dashboard|Leitura de rotas na API e vista de rotas em tempo real]] — *KAN-87 · 2026-12-08*
 30. [[30 Ciclo de vida das rotas aprovar, ajustar, iniciar e registar recolhas|Ciclo de vida das rotas: aprovar, ajustar, iniciar e registar recolhas]] — *KAN-57 · 2026-12-08*
 
+30. [[30 Ciclo de vida das rotas aprovar, ajustar, iniciar e registar recolhas|Ciclo de vida das rotas: aprovar, ajustar, iniciar e registar recolhas]] — *KAN-57 · 2026-12-08*
 30  [[Desativação lógica de utilizadores (sem `DELETE`), trilha de auditoria e credenciais MQTT únicas de sensores *KAN-59  · 2026-12-09*.]]
 31. [[31 Simulador do operador na rota em curso|Simulador do operador na rota em curso]] — *KAN-72 · 2026-12-09*
+30. [[30 Testes de detecao de sensores sem comunicacao em PostgreSQL|Testes de deteção de sensores sem comunicação em PostgreSQL]] — *KAN-88 · 2026-12-09*
 32. [[32 Limite de login por cliente atrás do Ingress|Limite de login por cliente atrás do Ingress]] — *KAN-94 · 2026-12-09*
 33. [[33 Painel de alertas ligado à API|Painel de alertas ligado à API]] — *KAN-93 · 2026-12-09*
 34. [[34 Registo de calibrações de sensores|Registo de calibrações de sensores]] — *KAN-92 · 2026-12-09*
+35. [[35 Sondas live e ready nos serviços do backend|Sondas live e ready nos serviços do backend]] — *KAN-74 · 2026-12-09*
+36. [[36 Arranque dos serviços em qualquer ordem|Arranque dos serviços em qualquer ordem]] — *KAN-74 · 2026-12-09*
+37. [[37 Encerramento gracioso dos serviços do backend|Encerramento gracioso dos serviços do backend]] — *KAN-74 · 2026-12-09*
+38. [[38 Drenagem das leituras da Monitorização no encerramento|Drenagem das leituras da Monitorização no encerramento]] — *KAN-74 · 2026-12-09*
+39. [[39 Smoke test kind com readiness, recuperação e rollout|Smoke test kind com readiness, recuperação e rollout]] — *KAN-74 · 2026-12-09*
 35. [[35 Aprovação de rotas recusa contentores já numa rota ativa|Aprovação de rotas recusa contentores já numa rota ativa]] — *KAN-95 · 2026-12-10*
-36. [[36 Distância e duração por estrada ao ajustar rotas com ORS directions|Distância e duração por estrada ao ajustar rotas com ORS directions]] — *KAN-91 · 2026-12-10*
+36. [[36 Zona dos contentores decidida só pelo core|Zona dos contentores decidida só pelo core]] — *KAN-96 · 2026-12-10*
+40. [[40 Correção da calibração acompanha o sensor|Correção da calibração acompanha o sensor]] — *KAN-108 · 2026-12-10*
+41. [[41 OpenRouteService em api.heigit.org|OpenRouteService em api.heigit.org]] — *KAN-108 · 2026-12-10*
+42. [[42 Distância e duração por estrada ao ajustar rotas com ORS directions|Distância e duração por estrada ao ajustar rotas com ORS directions]] — *KAN-91 · 2026-12-10*
 
 ## Temas
 
