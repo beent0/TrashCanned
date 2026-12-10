@@ -11,6 +11,7 @@ import { isPrismaErrorCode } from '../prisma/erros-prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   decidirGravacao,
+  diaLegivel,
   modoTesteRotas,
   RotaDoDia,
   rotaNaoSubstituivel,
@@ -318,7 +319,7 @@ export class SystemRotasService {
           });
           if (count === 0) {
             throw new ConflictException(
-              `A rota de ${pedido.data} foi alterada entretanto.`,
+              `A rota de ${diaLegivel(pedido.data)} foi alterada entretanto.`,
             );
           }
         }
@@ -347,7 +348,7 @@ export class SystemRotasService {
         // Another generation inserted the same day first.
         if (erro.code === 'P2002') {
           throw new ConflictException(
-            `Já existe uma rota para ${pedido.data} neste depósito.`,
+            `Já existe uma rota para ${diaLegivel(pedido.data)} neste depósito.`,
           );
         }
         // Unknown depot or bin.

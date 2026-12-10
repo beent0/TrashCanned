@@ -60,13 +60,16 @@ const ESTADO_LEGIVEL: Record<RotaEstado, string> = {
   CONCLUIDA: 'concluída',
 };
 
-// data as AAAA-MM-DD; the message shows it as DD/MM/AAAA.
+// AAAA-MM-DD as DD/MM/AAAA, for messages.
+export function diaLegivel(data: string): string {
+  return data.split('-').reverse().join('/');
+}
+
 export function rotaNaoSubstituivel(
   data: string,
   estado: RotaEstado,
 ): ConflictException {
-  const dia = data.split('-').reverse().join('/');
   return new ConflictException(
-    `A rota de ${dia} já está ${ESTADO_LEGIVEL[estado]} e não pode ser substituída.`,
+    `A rota de ${diaLegivel(data)} já está ${ESTADO_LEGIVEL[estado]} e não pode ser substituída.`,
   );
 }
