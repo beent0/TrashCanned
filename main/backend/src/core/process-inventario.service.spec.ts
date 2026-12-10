@@ -372,6 +372,30 @@ describe('ProcessInventarioService', () => {
       });
     });
 
+    it('associar um sensor nunca calibrado publica correção 0, sem herdar a do sensor anterior', async () => {
+      system({
+        'GET /sensores/SNS-MIR-005A': sensor(null),
+        'PATCH /sensores/SNS-MIR-005A': sensor('CNT-MIR-005'),
+        'GET /contentores/CNT-MIR-005': contentor(
+          'CNT-MIR-005',
+          'SNS-MIR-005A',
+        ),
+        'GET /sensores/SNS-MIR-005A/calibracoes': [],
+      });
+
+      await service.atualizarSensor('SNS-MIR-005A', {
+        contentor_id: 'CNT-MIR-005',
+      });
+
+      expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contentor_id: 'CNT-MIR-005',
+          sensor_id: 'SNS-MIR-005A',
+          correcao_pp: 0,
+        }),
+      );
+    });
+
     it('editar um contentor com sensor volta a publicar o associado_em e a correção do sensor', async () => {
       system({
         'PATCH /contentores/CNT-MIR-005': contentor(
