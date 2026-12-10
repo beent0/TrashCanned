@@ -351,6 +351,7 @@ export class ProcessInventarioService {
   // (System lists newest first; 0 if never calibrated), so Monitorização never resets it (KAN-108).
   private async camposSensor(
     sensorId: string | null,
+    // undefined: read it from System (contentor paths); null or a date: already known.
     associadoEm?: string | null,
   ): Promise<CamposSensor> {
     if (!sensorId) return SEM_SENSOR;
