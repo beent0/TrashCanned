@@ -1,10 +1,4 @@
-import {
-  BadGatewayException,
-  BadRequestException,
-  HttpException,
-  Injectable,
-} from '@nestjs/common';
-import { getInternalServiceToken } from '../auth/auth.types';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import type {
   CalibracaoCreateDto,
   CalibracaoDto,
@@ -18,10 +12,11 @@ import type {
   SensorDto,
   SensorPatchDto,
 } from '../core/inventario.types';
-
-interface ErrorPayload {
-  message?: string | string[];
-}
+import {
+  chamarServicoInterno,
+  urlCore,
+  urlMonitorizacao,
+} from '../servicos-internos';
 
 interface MonitorizacaoContentorItem {
   id: string;
@@ -35,63 +30,14 @@ const ESTADOS_NIVEL = new Set<NivelEstado>(['NORMAL', 'AVISO', 'CRITICO']);
 
 @Injectable()
 export class ExperienceInventarioService {
-  private getCoreUrl(): string {
-    return process.env.CORE_URL ?? 'http://localhost:3000';
-  }
-
-  private getMonitorizacaoUrl(): string {
-    return process.env.MONITORIZACAO_URL ?? 'http://localhost:3000';
-  }
-
-  private async callService<T>(
-    baseUrl: string,
-    path: string,
-    serviceName: string,
-    init?: RequestInit,
-  ): Promise<T> {
-    let resposta: Response;
-    try {
-      resposta = await fetch(`${baseUrl}/api/v1${path}`, {
-        ...init,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getInternalServiceToken()}`,
-          ...(init?.headers ?? {}),
-        },
-      });
-    } catch {
-      throw new BadGatewayException(`Serviço ${serviceName} indisponível.`);
-    }
-
-    if (resposta.status === 204) {
-      return undefined as T;
-    }
-
-    const dados = (await resposta.json().catch(() => ({}))) as T | ErrorPayload;
-
-    if (!resposta.ok) {
-      const message =
-        typeof dados === 'object' &&
-        dados !== null &&
-        'message' in dados &&
-        dados.message
-          ? dados.message
-          : `Erro ao comunicar com ${serviceName}.`;
-      throw new HttpException(message, resposta.status);
-    }
-
-    return dados as T;
-  }
-
   // Todos os níveis, sem zona: só o core decide que contentores pertencem
   // a uma zona; aqui juntamos por id (KAN-96).
   private async obterMapaMonitorizacao(): Promise<
     Map<string, MonitorizacaoContentorItem>
   > {
-    const lista = await this.callService<MonitorizacaoContentorItem[]>(
-      this.getMonitorizacaoUrl(),
+    const lista = await chamarServicoInterno<MonitorizacaoContentorItem[]>(
+      urlMonitorizacao(),
       '/process/monitorizacao/contentores',
-      'monitorizacao',
     );
     return new Map(lista.map((item) => [item.id, item]));
   }
@@ -198,10 +144,9 @@ export class ExperienceInventarioService {
       const qs = params.toString();
 
       const [pagina, mapaMon] = await Promise.all([
-        this.callService<PaginaDto<ContentorDto>>(
-          this.getCoreUrl(),
+        chamarServicoInterno<PaginaDto<ContentorDto>>(
+          urlCore(),
           `/process/contentores${qs ? `?${qs}` : ''}`,
-          'core',
         ),
         this.obterMapaMonitorizacao(),
       ]);
@@ -252,10 +197,9 @@ export class ExperienceInventarioService {
       });
       if (zona !== undefined) params.set('zona', zona);
 
-      const res = await this.callService<PaginaDto<ContentorDto>>(
-        this.getCoreUrl(),
+      const res = await chamarServicoInterno<PaginaDto<ContentorDto>>(
+        urlCore(),
         `/process/contentores?${params.toString()}`,
-        'core',
       );
       acumulado.push(...res.items);
       total = res.total;
@@ -293,10 +237,9 @@ export class ExperienceInventarioService {
 
   async obterContentor(id: string): Promise<ContentorDto> {
     const [contentor, mapaMon] = await Promise.all([
-      this.callService<ContentorDto>(
-        this.getCoreUrl(),
+      chamarServicoInterno<ContentorDto>(
+        urlCore(),
         `/process/contentores/${encodeURIComponent(id)}`,
-        'core',
       ),
       this.obterMapaMonitorizacao(),
     ]);
@@ -307,14 +250,10 @@ export class ExperienceInventarioService {
   async criarContentor(
     body: Partial<ContentorCreateDto>,
   ): Promise<ContentorDto> {
-    const criado = await this.callService<ContentorDto>(
-      this.getCoreUrl(),
+    const criado = await chamarServicoInterno<ContentorDto>(
+      urlCore(),
       '/process/contentores',
-      'core',
-      {
-        method: 'POST',
-        body: JSON.stringify(body ?? {}),
-      },
+      { method: 'POST', body: body ?? {} },
     );
     return this.enriquecerContentor(criado);
   }
@@ -324,14 +263,10 @@ export class ExperienceInventarioService {
     body: Partial<ContentorPatchDto>,
   ): Promise<ContentorDto> {
     const [atualizado, mapaMon] = await Promise.all([
-      this.callService<ContentorDto>(
-        this.getCoreUrl(),
+      chamarServicoInterno<ContentorDto>(
+        urlCore(),
         `/process/contentores/${encodeURIComponent(id)}`,
-        'core',
-        {
-          method: 'PATCH',
-          body: JSON.stringify(body ?? {}),
-        },
+        { method: 'PATCH', body: body ?? {} },
       ),
       this.obterMapaMonitorizacao(),
     ]);
@@ -339,18 +274,16 @@ export class ExperienceInventarioService {
   }
 
   obterDependenciasContentor(id: string): Promise<ContentorDependenciasDto> {
-    return this.callService<ContentorDependenciasDto>(
-      this.getCoreUrl(),
+    return chamarServicoInterno<ContentorDependenciasDto>(
+      urlCore(),
       `/process/contentores/${encodeURIComponent(id)}/dependencias`,
-      'core',
     );
   }
 
   removerContentor(id: string): Promise<void> {
-    return this.callService<void>(
-      this.getCoreUrl(),
+    return chamarServicoInterno<void>(
+      urlCore(),
       `/process/contentores/${encodeURIComponent(id)}`,
-      'core',
       { method: 'DELETE' },
     );
   }
@@ -359,20 +292,18 @@ export class ExperienceInventarioService {
     contentorId: string,
     filtros: { page?: string; limit?: string },
   ): Promise<unknown> {
-    await this.callService<ContentorDto>(
-      this.getCoreUrl(),
+    await chamarServicoInterno<ContentorDto>(
+      urlCore(),
       `/process/contentores/${encodeURIComponent(contentorId)}`,
-      'core',
     );
 
     const params = new URLSearchParams({ contentor_id: contentorId });
     if (filtros.page !== undefined) params.set('page', filtros.page);
     if (filtros.limit !== undefined) params.set('limit', filtros.limit);
 
-    return this.callService<unknown>(
-      this.getMonitorizacaoUrl(),
+    return chamarServicoInterno<unknown>(
+      urlMonitorizacao(),
       `/process/monitorizacao/leituras?${params.toString()}`,
-      'monitorizacao',
     );
   }
 
@@ -387,38 +318,30 @@ export class ExperienceInventarioService {
     if (filtros.limit !== undefined) params.set('limit', filtros.limit);
     const qs = params.toString();
 
-    return this.callService<PaginaDto<SensorDto>>(
-      this.getCoreUrl(),
+    return chamarServicoInterno<PaginaDto<SensorDto>>(
+      urlCore(),
       `/process/sensores${qs ? `?${qs}` : ''}`,
-      'core',
     );
   }
 
   obterSensor(id: string): Promise<SensorDto> {
-    return this.callService<SensorDto>(
-      this.getCoreUrl(),
+    return chamarServicoInterno<SensorDto>(
+      urlCore(),
       `/process/sensores/${encodeURIComponent(id)}`,
-      'core',
     );
   }
 
   criarSensor(body: Partial<SensorCreateDto>): Promise<SensorDto> {
-    return this.callService<SensorDto>(
-      this.getCoreUrl(),
-      '/process/sensores',
-      'core',
-      {
-        method: 'POST',
-        body: JSON.stringify(body ?? {}),
-      },
-    );
+    return chamarServicoInterno<SensorDto>(urlCore(), '/process/sensores', {
+      method: 'POST',
+      body: body ?? {},
+    });
   }
 
   listarCalibracoes(id: string): Promise<CalibracaoDto[]> {
-    return this.callService<CalibracaoDto[]>(
-      this.getCoreUrl(),
+    return chamarServicoInterno<CalibracaoDto[]>(
+      urlCore(),
       `/process/sensores/${encodeURIComponent(id)}/calibracoes`,
-      'core',
     );
   }
 
@@ -426,14 +349,10 @@ export class ExperienceInventarioService {
     id: string,
     body: Partial<CalibracaoCreateDto>,
   ): Promise<CalibracaoDto> {
-    return this.callService<CalibracaoDto>(
-      this.getCoreUrl(),
+    return chamarServicoInterno<CalibracaoDto>(
+      urlCore(),
       `/process/sensores/${encodeURIComponent(id)}/calibracoes`,
-      'core',
-      {
-        method: 'POST',
-        body: JSON.stringify(body ?? {}),
-      },
+      { method: 'POST', body: body ?? {} },
     );
   }
 
@@ -441,22 +360,17 @@ export class ExperienceInventarioService {
     id: string,
     body: Partial<SensorPatchDto>,
   ): Promise<SensorDto> {
-    return this.callService<SensorDto>(
-      this.getCoreUrl(),
+    return chamarServicoInterno<SensorDto>(
+      urlCore(),
       `/process/sensores/${encodeURIComponent(id)}`,
-      'core',
-      {
-        method: 'PATCH',
-        body: JSON.stringify(body ?? {}),
-      },
+      { method: 'PATCH', body: body ?? {} },
     );
   }
 
   removerSensor(id: string): Promise<void> {
-    return this.callService<void>(
-      this.getCoreUrl(),
+    return chamarServicoInterno<void>(
+      urlCore(),
       `/process/sensores/${encodeURIComponent(id)}`,
-      'core',
       { method: 'DELETE' },
     );
   }

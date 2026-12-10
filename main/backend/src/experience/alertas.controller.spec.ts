@@ -139,7 +139,7 @@ describe('AlertasController (Experience)', () => {
       RequestInit | undefined,
     ];
     expect(new URL(urlAlerta).pathname).toBe('/api/v1/process/alertas/305');
-    expect(initAlerta?.method).toBeUndefined();
+    expect(initAlerta?.method).toBe('GET');
 
     const [url, init] = fetchFalso.mock.calls[1] as [string, RequestInit];
     expect(new URL(url).pathname).toBe(
