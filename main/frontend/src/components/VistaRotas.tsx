@@ -100,9 +100,12 @@ export function VistaRotas({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  // The route key the map was last fitted to: live sensor events must not reset the user's zoom (KAN-114).
+  const enquadradaRef = useRef<string | null>(null);
+  const temRota = rotaAtiva !== null;
 
   useEffect(() => {
-    if (modoAjustar || !rotaAtiva) {
+    if (modoAjustar || !temRota) {
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -119,12 +122,13 @@ export function VistaRotas({
 
     layerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
+    enquadradaRef.current = null;
 
     return () => {
       map.remove();
       mapRef.current = null;
     };
-  }, [modoAjustar, rotaAtiva]);
+  }, [modoAjustar, temRota]);
 
   // Fetch the street path only when the route or its stop order changes: live
   // sensor events rebuild rotaAtiva often and must not spend the ORS quota.
@@ -183,10 +187,11 @@ export function VistaRotas({
         .addTo(group);
     });
 
-    if (pontos.length > 1) {
+    if (pontos.length > 1 && enquadradaRef.current !== chaveTrajeto) {
       map.fitBounds(L.latLngBounds(pontos), { padding: [24, 24], maxZoom: 14 });
+      enquadradaRef.current = chaveTrajeto;
     }
-  }, [rotaAtiva, modoAjustar, trajetoAtual, usarLinhasRetas]);
+  }, [rotaAtiva, modoAjustar, trajetoAtual, usarLinhasRetas, chaveTrajeto]);
 
   // Where the demo truck is now, per route; never sent to the backend.
   // The leg lives here too: live sensor events rebuild rotaAtiva and re-run the effect, which must not restart it.
