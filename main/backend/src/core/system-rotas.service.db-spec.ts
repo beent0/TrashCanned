@@ -242,6 +242,29 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
       expect(await resposta).toBe(409);
     });
 
+    it('waits for a stop change in flight, then checks the new stops', async () => {
+      await rota(RotaEstado.APROVADA, ['C1'], { operadorId: OPERADOR });
+      const id = await rota(RotaEstado.GERADA, ['C2'], { data: '2026-12-09' });
+      // An adjustment in flight: holds the route row and swaps C2 for C1.
+      const libertar = await segurarEmTransacao(
+        `SELECT id FROM core.rotas WHERE id = ${id} FOR UPDATE;
+         DELETE FROM core.paragens WHERE rota_id = ${id};
+         INSERT INTO core.paragens (rota_id, contentor_id, ordem) VALUES (${id}, 'C1', 1)`,
+      );
+
+      const resposta = estado(
+        rotas.atualizar(id, {
+          estado: RotaEstado.APROVADA,
+          operador_id: OUTRO_OPERADOR,
+          supervisor_id: SUPERVISOR,
+        }),
+      );
+      expect(await continuaPendente(resposta)).toBe(true);
+      await libertar();
+
+      expect(await resposta).toBe(409);
+    });
+
     it('approves a route whose bin is only on an APROVADA route from a past day', async () => {
       await rota(RotaEstado.APROVADA, ['C1'], {
         operadorId: OPERADOR,
