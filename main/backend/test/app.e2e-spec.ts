@@ -1,11 +1,12 @@
 import { Test } from '@nestjs/testing';
-import { INestApplication, Type } from '@nestjs/common';
+import { INestApplication, Logger, Type } from '@nestjs/common';
 import { Server } from 'http';
 import { connect } from 'mqtt';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { getInternalServiceToken } from '../src/auth/auth.types';
 import { CoreModule } from '../src/core/core.module';
+import { ESPERA_ENCERRAMENTO_MS } from '../src/encerramento';
 import { ExperienceModule } from '../src/experience/experience.module';
 import { MonitorizacaoModule } from '../src/monitorizacao/monitorizacao.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -374,6 +375,29 @@ describe.each<[string, Type]>([
 
     expect(ouviaAoDesligar).toBe(false);
   }, 15_000);
+
+  it('no SIGTERM, um Prisma que nunca acaba de desligar só segura o encerramento cerca de 5 s', async () => {
+    const prisma = app.get(PrismaService);
+    jest
+      .spyOn(prisma, '$disconnect')
+      .mockReturnValue(new Promise<void>(() => {}));
+    const aviso = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const inicio = Date.now();
+
+    await (app as unknown as { close(signal: string): Promise<void> }).close(
+      'SIGTERM',
+    );
+    const avisos = aviso.mock.calls.map(([mensagem]) => String(mensagem));
+    aviso.mockRestore();
+
+    // The 5 s drain wait, then at most the 5 s cap on the Prisma close.
+    expect(Date.now() - inicio).toBeLessThan(ESPERA_ENCERRAMENTO_MS + 6_500);
+    expect(avisos).toContainEqual(
+      expect.stringContaining('"evento":"fim_prisma_forcado"'),
+    );
+  }, 20_000);
 
   it('arranca, responde a live e fica não pronto a nomear o postgres', async () => {
     await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);
