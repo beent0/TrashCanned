@@ -52,6 +52,13 @@
   #mensagem { min-height: 1.4em; color: var(--status-critico); font-weight: 600; flex: 1 1 100%; }
   #mensagem:empty { display: none; }
   .tabela { overflow-x: auto; }
+  dialog { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 20px 24px; min-width: 340px; }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  dialog label { display: block; margin-bottom: 12px; color: var(--text-secondary); font-size: 13px; }
+  dialog label > * { display: block; width: 100%; margin-top: 4px; }
+  #erroAdicionar { color: var(--status-critico); font-weight: 600; margin: 0 0 12px; }
+  #erroAdicionar:empty { display: none; }
+  button.perigo { color: var(--status-critico); }
   @media (max-width: 1000px) {
     .colunas { grid-template-columns: minmax(0, 1fr); padding: 16px; }
     .mapa-cartao { position: static; }
@@ -91,11 +98,22 @@
   </div>
 
   <section class="cartao mapa-cartao">
-    <div class="cabecalho-mapa"><h2>Mapa</h2><button id="atualizarMapa" type="button">Atualizar</button></div>
+    <div class="cabecalho-mapa"><h2>Mapa</h2><div class="linha"><button id="adicionar" type="button" class="ativo">Adicionar contentor</button><button id="atualizarMapa" type="button">Atualizar</button></div></div>
     <div id="erroMapa" role="status"></div>
     <div id="mapa"></div>
   </section>
 </div>
+
+<dialog id="dlgAdicionar">
+  <form id="formAdicionar" method="dialog">
+    <h2>Adicionar contentor</h2>
+    <div id="erroAdicionar" role="alert"></div>
+    <label>Contentor <select id="addContentor" required></select></label>
+    <label>Password MQTT do sensor <input id="addPassword" type="password" autocomplete="off" required></label>
+    <label>Zona <select id="addZona" required></select></label>
+    <div class="linha"><button type="submit" class="ativo">Adicionar</button><button type="button" id="cancelarAdicionar">Cancelar</button></div>
+  </form>
+</dialog>
 
 <script>
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -147,7 +165,8 @@ function linhaSensor(s) {
     <td><div class="linha"><input type="number" min="0" step="any" class="taxa" placeholder="da zona">
       <button type="button" class="aplicarTaxa">Aplicar</button></div></td>
     <td class="taxaAtual"></td>
-    <td><div class="linha"><button type="button" class="silenciar"></button> <span class="etiqueta janela">janela</span></div></td>`;
+    <td><div class="linha"><button type="button" class="silenciar"></button> <span class="etiqueta janela">janela</span>
+      <button type="button" class="remover perigo" hidden>Remover</button></div></td>`;
   $('strong', tr).textContent = s.id;
   const caminho = `/sensores/${encodeURIComponent(s.id)}`;
   const nivelNovo = $('.novoNivel', tr);
@@ -165,6 +184,18 @@ function linhaSensor(s) {
   $('.silenciar', tr).onclick = () => {
     const atual = estado.sensores.find((x) => x.id === s.id);
     enviar('PATCH', caminho, { silenciado: !atual.silenciado });
+  };
+  const remover = $('.remover', tr);
+  remover.hidden = s.origem !== 'adicionado';
+  remover.onclick = async () => {
+    if (!confirm(`Remover o sensor ${s.id} do simulador?`)) return;
+    try {
+      await pedir('DELETE', caminho);
+      mensagem.textContent = '';
+      await Promise.all([atualizar(), carregarContentores()]);
+    } catch (err) {
+      mensagem.textContent = err.message;
+    }
   };
   return tr;
 }
@@ -203,11 +234,13 @@ function mostrar(novo) {
   $('#speedAtual').textContent = `atual: ×${estado.speed}`;
 
   const corpoSensores = $('#sensores');
+  const ids = new Set(estado.sensores.map((s) => s.id));
+  for (const tr of [...corpoSensores.children]) if (!ids.has(tr.dataset.id)) tr.remove();
   for (const s of estado.sensores) {
     const tr = corpoSensores.querySelector(`tr[data-id="${CSS.escape(s.id)}"]`) || corpoSensores.appendChild(linhaSensor(s));
     const barra = $('.barra', tr);
     barra.firstElementChild.style.width = `${s.nivel}%`;
-    const faixa = faixaDoNivel(s.nivel, marcadores.get(s.id)?.c ?? {});
+    const faixa = faixaDoNivel(s.nivel, contentores.find((c) => c.sensor_id === s.id) ?? {});
     barra.classList.toggle('alto', faixa === 'aviso');
     barra.classList.toggle('cheio', faixa === 'critico');
     $('.nivel', tr).textContent = `${s.nivel.toFixed(1)} %`;
@@ -243,7 +276,9 @@ function faixaDoNivel(nivel, c) {
 }
 const corDoNivel = (nivel, c) => getComputedStyle(document.documentElement).getPropertyValue(`--status-${faixaDoNivel(nivel, c)}`).trim();
 
-const marcadores = new Map(); // sensor_id -> { marker, c, chave }
+const marcadores = new Map(); // container id -> { marker, c, chave }
+let contentores = [];
+const CINZA = '#9ca3af';
 
 // Mirrors criarDivIcon / IconeContentorSvg in the dashboard (MapaContentores.tsx).
 function criarDivIcon(cor, sel) {
@@ -280,16 +315,20 @@ function selecionar(sensorId) {
 
 // Updates existing markers in place; called on every poll.
 function pintarMarcadores() {
-  for (const [sensorId, m] of marcadores) {
+  for (const m of marcadores.values()) {
     const { marker, c } = m;
-    const nivel = estado?.sensores.find((s) => s.id === sensorId)?.nivel;
-    const cor = nivel === undefined ? '#9eb09c' : corDoNivel(nivel, c);
-    const sel = sensorId === selecionado;
+    const nivel = c.simulado ? estado?.sensores.find((s) => s.id === c.sensor_id)?.nivel : undefined;
+    const cor = !c.simulado ? CINZA : nivel === undefined ? '#9eb09c' : corDoNivel(nivel, c);
+    const sel = c.simulado && c.sensor_id === selecionado;
     if (m.chave !== `${cor}|${sel}`) { // setIcon only when colour or selection changed
       m.chave = `${cor}|${sel}`;
       marker.setIcon(criarDivIcon(cor, sel));
     }
-    marker.setTooltipContent(`${c.id} · ${sensorId} · ${nivel === undefined ? '?' : nivel.toFixed(1)}%`);
+    marker.setTooltipContent(
+      c.simulado
+        ? `${c.id} · ${c.sensor_id} · ${nivel === undefined ? '?' : nivel.toFixed(1)}%`
+        : `${c.id} · ${c.sensor_id || 'sem sensor'} · não simulado`,
+    );
   }
 }
 
@@ -301,6 +340,7 @@ async function carregarContentores() {
   }
   try {
     const lista = await pedir('GET', '/contentores');
+    contentores = lista;
     erro.textContent = '';
     if (!mapa) {
       mapa = L.map('mapa').setView([37.7415, -25.67], 14);
@@ -310,8 +350,8 @@ async function carregarContentores() {
     marcadores.clear();
     for (const c of lista) {
       const marker = L.marker(c.localizacao, { icon: criarDivIcon('#9eb09c', false) }).bindTooltip('').addTo(mapa);
-      marker.on('click', () => selecionar(c.sensor_id));
-      marcadores.set(c.sensor_id, { marker, c });
+      marker.on('click', () => (c.simulado ? selecionar(c.sensor_id) : abrirAdicionar(c.id)));
+      marcadores.set(c.id, { marker, c });
     }
     pintarMarcadores();
     if (lista.length) mapa.fitBounds(lista.map((c) => c.localizacao), { padding: [30, 30], maxZoom: 16 });
@@ -320,6 +360,41 @@ async function carregarContentores() {
   }
 }
 $('#atualizarMapa').onclick = carregarContentores;
+
+// Add form: only non-simulated containers that have a sensor can be picked.
+const dlg = $('#dlgAdicionar');
+function abrirAdicionar(contentorId) {
+  const livres = contentores.filter((c) => !c.simulado && c.sensor_id);
+  if (!livres.length) {
+    mensagem.textContent = 'Não há contentores com sensor por simular';
+    return;
+  }
+  $('#addContentor').replaceChildren(...livres.map((c) => new Option(`${c.id} · ${c.sensor_id}`, c.id)));
+  if (contentorId && livres.some((c) => c.id === contentorId)) $('#addContentor').value = contentorId;
+  const zonas = Object.keys(estado?.zonas ?? {});
+  $('#addZona').replaceChildren(...zonas.map((n) => new Option(n, n)));
+  $('#addZona').value = zonas.includes('residencial') ? 'residencial' : zonas[0];
+  $('#addPassword').value = '';
+  $('#erroAdicionar').textContent = '';
+  mensagem.textContent = '';
+  dlg.showModal();
+}
+$('#adicionar').onclick = () => abrirAdicionar();
+$('#cancelarAdicionar').onclick = () => { $('#addPassword').value = ''; dlg.close(); };
+$('#formAdicionar').onsubmit = async (e) => {
+  e.preventDefault();
+  const c = contentores.find((x) => x.id === $('#addContentor').value);
+  const password = $('#addPassword');
+  try {
+    await pedir('POST', '/sensores', { sensor_id: c.sensor_id, password: password.value, zona: $('#addZona').value, ...(typeof c.nivel_atual === 'number' && { nivel: c.nivel_atual }) });
+    password.value = ''; // never kept in the page after submit
+    dlg.close();
+    await Promise.all([atualizar(), carregarContentores()]);
+  } catch (err) {
+    password.value = '';
+    $('#erroAdicionar').textContent = err.message;
+  }
+};
 
 $('#pausa').onclick = () => enviar('PATCH', '/global', { pausado: !estado.pausado });
 $('#aplicarSpeed').onclick = () => {
