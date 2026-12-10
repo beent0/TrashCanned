@@ -9,6 +9,7 @@ interface Props {
 }
 
 export function corDoContentor(c: Contentor): string {
+  if (c.nivel_enchimento === null) return '#9ca3af'; // Cinza
   if (c.nivel_enchimento >= c.limiar_critico) return '#ef4444'; // Vermelho
   if (c.nivel_enchimento >= c.limiar_aviso) return '#facc15';   // Amarelo
   return '#9cd35e';                                             // Verde Lima
@@ -89,7 +90,9 @@ export function MapaContentores({ contentores, selecionadoId, onSelecionar }: Pr
         icon: criarDivIcon(cor, isSelecionado),
       });
 
-      marker.bindTooltip(`<strong>${c.id}</strong> · ${c.nivel_enchimento.toFixed(1)}%`);
+      const textoNivel =
+        c.nivel_enchimento === null ? 'sem leituras' : `${c.nivel_enchimento.toFixed(1)}%`;
+      marker.bindTooltip(`<strong>${c.id}</strong> · ${textoNivel}`);
       marker.on('click', () => onSelecionar(c));
       marker.addTo(group);
     });

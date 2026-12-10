@@ -35,6 +35,7 @@ interface ContentorApi {
   limiar_aviso?: number;
   limiar_critico?: number;
   sensor_id: string | null;
+  ultima_comunicacao?: string | null;
 }
 
 interface ParagemRotaApi {
@@ -187,7 +188,8 @@ export function App() {
   const [secao, setSecao] = useState<SecaoAtiva>('MAPA');
   const [menuAberto, setMenuAberto] = useState(false);
 
-  const [contentores, setContentores] = useState<Contentor[]>(CONTENTORES_MOCK);
+  const [contentores, setContentores] = useState<Contentor[]>(() =>
+  localStorage.getItem(TOKEN_KEY) === 'modo-offline' ? CONTENTORES_MOCK : [],);
   const [filtroZona, setFiltroZona] = useState<string>('TODOS');
   const [selecionado, setSelecionado] = useState<Contentor | null>(null);
   const [alertas, setAlertas] = useState<Alerta[]>(() =>
@@ -269,16 +271,16 @@ export function App() {
           latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
           longitude: item.localizacao?.[1] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].longitude,
           capacidade_litros: item.capacidade_l ?? 1000,
-          nivel_enchimento: item.nivel_atual ?? 0,
+          nivel_enchimento: item.nivel_atual ?? null,
           limiar_aviso: item.limiar_aviso ?? 80,
           limiar_critico: item.limiar_critico ?? 95,
           estado: 'ATIVO',
           sensor_id: item.sensor_id,
-          ultima_comunicacao: new Date().toISOString(),
+          ultima_comunicacao: item.ultima_comunicacao ?? null,
         }));
 
-        if (mapeados.length > 0) setContentores(mapeados);
-        setErro(null);
+        setContentores(mapeados);
+        setErro(null)
       })
       .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
   }, [token, sessaoExpirada]);
@@ -1062,7 +1064,7 @@ export function App() {
 
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
               <div>Atualizado agora · {utilizador ? 'tempo real (Socket.IO)' : 'simulação'}</div>
-              <div>Normal &lt;80% · Aviso &ge;80% · Crítico &ge;95%</div>
+              <div>Normal &lt;80% · Aviso &ge;80% · Crítico &ge;95% · Sem leituras (cinzento)</div>
             </div>
           </div>
         )}
@@ -1073,26 +1075,37 @@ export function App() {
             <IconeContentorSvg cor={corDoContentor(selecionado)} tamanho={130} />
 
             {/* Cartão central de estado */}
-            <div className="tc-card" style={{ textAlign: 'center', minWidth: '240px', padding: '18px 28px' }}>
-              <div
-                style={{
-                  fontSize: '20px',
-                  fontWeight: 700,
-                  color: corDoContentor(selecionado),
-                  marginBottom: '6px',
-                }}
-              >
-                {selecionado.nivel_enchimento >= selecionado.limiar_critico
-                  ? 'Crítico'
-                  : selecionado.nivel_enchimento >= selecionado.limiar_aviso
-                  ? 'Aviso'
-                  : 'Normal'}{' '}
-                · {selecionado.nivel_enchimento.toFixed(1).replace('.', ',')}%
-              </div>
-              <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-                {Math.round((selecionado.nivel_enchimento / 100) * selecionado.capacidade_litros)} L / {selecionado.capacidade_litros} L
-              </div>
-            </div>
+         <div className="tc-card" style={{ textAlign: 'center', minWidth: '240px', padding: '18px 28px' }}>
+           <div
+             style={{
+               fontSize: '20px',
+               fontWeight: 700,
+               color: corDoContentor(selecionado),
+               marginBottom: '6px',
+             }}
+           >
+             {selecionado.nivel_enchimento === null
+               ? 'Sem leituras'
+               : `${
+                   selecionado.nivel_enchimento >= selecionado.limiar_critico
+                     ? 'Crítico'
+                     : selecionado.nivel_enchimento >= selecionado.limiar_aviso
+                     ? 'Aviso'
+                     : 'Normal'
+                 } · ${selecionado.nivel_enchimento.toFixed(1).replace('.', ',')}%`}
+           </div>
+           <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+             {selecionado.nivel_enchimento === null
+               ? `Capacidade ${selecionado.capacidade_litros} L`
+               : `${Math.round((selecionado.nivel_enchimento / 100) * selecionado.capacidade_litros)} L / ${selecionado.capacidade_litros} L`}
+           </div>
+           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>
+             Última comunicação:{' '}
+             {selecionado.ultima_comunicacao
+               ? new Date(selecionado.ultima_comunicacao).toLocaleString('pt-PT')
+               : 'sem leituras'}
+           </div>
+         </div>
 
             {/* Cartão Capacidade & Sensor */}
             <div className="tc-card" style={{ width: '100%', textAlign: 'center' }}>

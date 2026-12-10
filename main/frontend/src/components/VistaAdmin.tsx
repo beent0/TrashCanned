@@ -244,7 +244,7 @@ export function VistaAdmin({
       limiar_critico: c.limiar_critico,
       ultima_recolha: null,
       sensor_id: c.sensor_id,
-      nivel_atual: c.nivel_enchimento,
+      nivel_atual: c.nivel_enchimento ?? undefined,
     })),
   );
   const [aCarregarContentores, setACarregarContentores] = useState(false);

@@ -13,7 +13,7 @@ interface RecolhaPorContentor {
   contentor_id: string;
   zona: string;
   total_recolhas: number;
-  nivel_medio_pct: number;
+  nivel_medio_pct: number | null;
 }
 
 interface ResumoRelatorio {
@@ -141,22 +141,24 @@ export function VistaRelatorios({
     const diasPeriodo = Math.max(1, Math.round((fimMs - inicioMs) / (1000 * 60 * 60 * 24)));
     const fatorPeriodo = Math.max(1, Math.round(diasPeriodo / 7));
 
-    const recolhasPorContentor: RecolhaPorContentor[] = contentores.map((c, idx) => {
-      const recolhasReais = recolhasMapa.get(c.id) ?? 0;
-      const historicoBase = isOffline ? ((idx % 3) + 1) * fatorPeriodo : 0;
-      return {
-        contentor_id: c.id,
-        zona: c.zona,
-        total_recolhas: recolhasReais + historicoBase,
-        nivel_medio_pct: c.nivel_enchimento,
-      };
-    });
+   const recolhasPorContentor: RecolhaPorContentor[] = contentores.map((c, idx) => {
+   const recolhasReais = recolhasMapa.get(c.id) ?? 0;
+   const historicoBase = isOffline ? ((idx % 3) + 1) * fatorPeriodo : 0;
+   return {
+     contentor_id: c.id,
+     zona: c.zona,
+     total_recolhas: recolhasReais + historicoBase,
+     nivel_medio_pct: c.nivel_enchimento,
+   };
+ });
 
-    const totalRecolhas = recolhasPorContentor.reduce((acc, item) => acc + item.total_recolhas, 0);
-    const nivelMedioGlobal =
-      contentores.length > 0
-        ? contentores.reduce((acc, c) => acc + c.nivel_enchimento, 0) / contentores.length
-        : 0;
+ const totalRecolhas = recolhasPorContentor.reduce((acc, item) => acc + item.total_recolhas, 0);
+ const contentoresComLeitura = contentores.filter((c) => c.nivel_enchimento !== null);
+ const nivelMedioGlobal =
+   contentoresComLeitura.length > 0
+     ? contentoresComLeitura.reduce((acc, c) => acc + (c.nivel_enchimento ?? 0), 0) /
+       contentoresComLeitura.length
+     : 0;
 
     return {
       total_recolhas: totalRecolhas,
@@ -175,7 +177,7 @@ export function VistaRelatorios({
     const linhas = [
       ['Contentor', 'Zona', 'Total Recolhas', 'Nivel Medio (%)'].join(';'),
       ...resumoCalculado.recolhas_por_contentor.map((r) =>
-        [r.contentor_id, r.zona, r.total_recolhas, r.nivel_medio_pct.toFixed(1)].join(';'),
+        [r.contentor_id, r.zona, r.total_recolhas, r.nivel_medio_pct !== null ? r.nivel_medio_pct.toFixed(1) : 'Sem leituras'].join(';')
       ),
     ];
     const blob = new Blob([linhas.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -422,7 +424,9 @@ export function VistaRelatorios({
                         <strong style={{ color: 'var(--accent-lime)' }}>{item.total_recolhas}</strong>
                       </td>
                       <td style={{ padding: '10px 8px' }}>
-                        {item.nivel_medio_pct.toFixed(1).replace('.', ',')}%
+                        {item.nivel_medio_pct !== null
+                        ? `${item.nivel_medio_pct.toFixed(1).replace('.', ',')}%`
+                        : 'Sem leituras'}
                       </td>
                     </tr>
                   ))}
