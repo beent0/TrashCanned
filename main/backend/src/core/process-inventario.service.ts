@@ -305,10 +305,10 @@ export class ProcessInventarioService {
 
   async removerSensor(id: string): Promise<void> {
     const anterior = await this.obterSensor(id);
-    await this.callSystem<void>(`/sensores/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
 
+    // Revogar antes de apagar: se falhar, nada mudou e o pedido pode
+    // repetir-se; revogar um cliente que já não existe conta como sucesso
+    // (KAN-99).
     try {
       await this.mqtt.revogarClienteSensor(id);
     } catch (err) {
@@ -320,12 +320,31 @@ export class ProcessInventarioService {
         }),
       );
       throw new BadGatewayException(
-        'Sensor removido, mas falhou a revogação das credenciais no broker MQTT.',
+        'Falhou a revogação das credenciais no broker MQTT; o sensor não foi removido.',
       );
     }
 
-    if (anterior.contentor_id) {
+    await this.callSystem<void>(`/sensores/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+
+    if (!anterior.contentor_id) {
+      return;
+    }
+    try {
       await this.publicarEstadoContentor(anterior.contentor_id, null);
+    } catch (err) {
+      this.logger.error(
+        JSON.stringify({
+          evento: 'erro_publicar_contentor',
+          sensor_id: id,
+          contentor_id: anterior.contentor_id,
+          erro: err instanceof Error ? err.message : String(err),
+        }),
+      );
+      throw new BadGatewayException(
+        'Sensor removido, mas falhou a atualização do contentor na monitorização.',
+      );
     }
   }
 

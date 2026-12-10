@@ -1,4 +1,4 @@
-import { BadGatewayException } from '@nestjs/common';
+import { BadGatewayException, HttpException } from '@nestjs/common';
 import { SensorEstado, SensorTipo } from '@prisma/client';
 import { CoreMqttService } from './core-mqtt.service';
 import { ProcessInventarioService } from './process-inventario.service';
@@ -156,8 +156,8 @@ describe('ProcessInventarioService', () => {
     expect(deleteInit.method).toBe('DELETE');
   });
 
-  it('remove sensor, revoga cliente MQTT e atualiza contentor anteriormente associado', async () => {
-    const sensorAnterior = {
+  describe('removerSensor: revogar → apagar na System → publicar (KAN-99)', () => {
+    const sensor = {
       id: 'SNS-MIR-005A',
       tipo: SensorTipo.VOLUME,
       contentor_id: 'CNT-MIR-005',
@@ -177,31 +177,112 @@ describe('ProcessInventarioService', () => {
       sensor_id: null,
     };
 
-    fetchSpy
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve(sensorAnterior),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 204,
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve(contentorSemSensor),
+    // Ordem de todas as chamadas à System e ao MQTT.
+    let chamadas: string[];
+    let respostaDelete: {
+      ok: boolean;
+      status: number;
+      json?: () => Promise<unknown>;
+    };
+
+    beforeEach(() => {
+      chamadas = [];
+      respostaDelete = { ok: true, status: 204 };
+      fetchSpy.mockImplementation((url: string, init?: RequestInit) => {
+        const metodo = init?.method ?? 'GET';
+        chamadas.push(`${metodo} ${new URL(url).pathname}`);
+        if (metodo === 'DELETE') return Promise.resolve(respostaDelete);
+        const corpo = url.includes('/sensores/') ? sensor : contentorSemSensor;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(corpo),
+        });
       });
+      mqttMock.revogarClienteSensor.mockImplementation(() => {
+        chamadas.push('revogar');
+        return Promise.resolve();
+      });
+      mqttMock.publicarContentorAtualizado.mockImplementation(() => {
+        chamadas.push('publicar');
+        return Promise.resolve();
+      });
+    });
 
-    await service.removerSensor('SNS-MIR-005A');
+    const apagouNaSystem = () => chamadas.some((c) => c.startsWith('DELETE'));
 
-    expect(mqttMock.revogarClienteSensor).toHaveBeenCalledWith('SNS-MIR-005A');
-    expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
-      op: 'ALTERADO',
-      contentor_id: 'CNT-MIR-005',
-      contentor: contentorSemSensor,
-      sensor_id: null,
-      sensor_associado_em: null,
+    it('revogação falhada responde 502 sem apagar nem publicar, para se poder repetir', async () => {
+      mqttMock.revogarClienteSensor.mockRejectedValue(
+        new Error('dynsec timeout'),
+      );
+
+      const erro = await service
+        .removerSensor(sensor.id)
+        .catch((e: unknown) => e);
+
+      expect(erro).toBeInstanceOf(BadGatewayException);
+      expect((erro as BadGatewayException).message).toBe(
+        'Falhou a revogação das credenciais no broker MQTT; o sensor não foi removido.',
+      );
+      expect(apagouNaSystem()).toBe(false);
+      expect(mqttMock.publicarContentorAtualizado).not.toHaveBeenCalled();
+    });
+
+    it('falha ao apagar na System passa o erro da System e não publica', async () => {
+      respostaDelete = {
+        ok: false,
+        status: 503,
+        json: () => Promise.resolve({ message: 'System indisponível.' }),
+      };
+
+      const erro = await service
+        .removerSensor(sensor.id)
+        .catch((e: unknown) => e);
+
+      expect(erro).toBeInstanceOf(HttpException);
+      expect((erro as HttpException).getStatus()).toBe(503);
+      expect((erro as HttpException).message).toBe('System indisponível.');
+      expect(chamadas).toEqual([
+        `GET /api/v1/system/sensores/${sensor.id}`,
+        'revogar',
+        `DELETE /api/v1/system/sensores/${sensor.id}`,
+      ]);
+    });
+
+    it('publicação falhada responde 502 a dizer que só falta atualizar a monitorização', async () => {
+      mqttMock.publicarContentorAtualizado.mockRejectedValue(
+        new Error('broker indisponível'),
+      );
+
+      const erro = await service
+        .removerSensor(sensor.id)
+        .catch((e: unknown) => e);
+
+      expect(erro).toBeInstanceOf(BadGatewayException);
+      expect((erro as BadGatewayException).message).toBe(
+        'Sensor removido, mas falhou a atualização do contentor na monitorização.',
+      );
+      expect(mqttMock.revogarClienteSensor).toHaveBeenCalledWith(sensor.id);
+      expect(apagouNaSystem()).toBe(true);
+    });
+
+    it('remove sensor: revoga, apaga na System e só depois publica o contentor sem sensor', async () => {
+      await service.removerSensor(sensor.id);
+
+      expect(chamadas).toEqual([
+        `GET /api/v1/system/sensores/${sensor.id}`,
+        'revogar',
+        `DELETE /api/v1/system/sensores/${sensor.id}`,
+        `GET /api/v1/system/contentores/${sensor.contentor_id}`,
+        'publicar',
+      ]);
+      expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
+        op: 'ALTERADO',
+        contentor_id: 'CNT-MIR-005',
+        contentor: contentorSemSensor,
+        sensor_id: null,
+        sensor_associado_em: null,
+      });
     });
   });
 
