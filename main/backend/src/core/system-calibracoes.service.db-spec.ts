@@ -115,6 +115,7 @@ describe('SystemInventarioService calibrações (Postgres)', () => {
   it.each([
     ['sem data', { ...VALIDO, data: undefined }],
     ['data inválida', { ...VALIDO, data: 'ontem' }],
+    ['data sem hora (não ISO date-time)', { ...VALIDO, data: '2026' }],
     ['sem leitura_referencia', { ...VALIDO, leitura_referencia: undefined }],
     ['leitura_referencia > 100', { ...VALIDO, leitura_referencia: 101 }],
     ['leitura_referencia < 0', { ...VALIDO, leitura_referencia: -1 }],

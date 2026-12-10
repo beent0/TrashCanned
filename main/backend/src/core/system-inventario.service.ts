@@ -569,9 +569,11 @@ export class SystemInventarioService {
       throw new BadRequestException('Corpo do pedido inválido.');
     }
 
-    const data = new Date(
-      typeof body.data === 'string' ? body.data : Number.NaN,
-    );
+    // ISO date-time only (contract): Date() alone would accept '2026' or '1'.
+    const iso =
+      typeof body.data === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(body.data);
+    const data = new Date(iso ? (body.data as string) : Number.NaN);
     if (Number.isNaN(data.getTime())) {
       throw new BadRequestException('Campo data inválido.');
     }
