@@ -3,7 +3,7 @@ import { Type } from '@nestjs/common';
 import { CoreModule } from './core/core.module';
 import { ExperienceModule } from './experience/experience.module';
 import { MonitorizacaoModule } from './monitorizacao/monitorizacao.module';
-import { servicoAtual } from './servico';
+import { servicoAtual } from './servicos-internos';
 
 // One codebase, three deployments (Fase 3, decisão 2): SERVICE picks the root module.
 const modules: Record<string, Type> = {

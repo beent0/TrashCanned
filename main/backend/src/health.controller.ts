@@ -7,7 +7,7 @@ import {
 } from '@nestjs/terminus';
 import { Public } from './auth/decorators';
 import { EstadoMqtt } from './estado-mqtt';
-import { servicoAtual } from './servico';
+import { servicoAtual } from './servicos-internos';
 import { VerificacaoBaseDados } from './prisma/verificacao-base-dados';
 
 // Kubernetes probes (KAN-74). /health stays as an alias of live for compose and older callers.
