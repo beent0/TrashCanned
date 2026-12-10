@@ -4,7 +4,7 @@ import { PrismaService } from './prisma.service';
 // Helpers for the Postgres-backed tests (`npm run test:db`, KAN-86).
 
 // The tests truncate tables: refuse any database whose name does not end in _test, so a dev or prod URL is never wiped.
-function urlBaseDadosTeste(): string {
+export function urlBaseDadosTeste(): string {
   const url = process.env.DATABASE_URL;
   if (!url) {
     throw new Error(
