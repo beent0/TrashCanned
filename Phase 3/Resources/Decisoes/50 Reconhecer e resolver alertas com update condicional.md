@@ -1,11 +1,11 @@
 ---
-decisao: 48
+decisao: 50
 data: 2026-12-10
 tickets:
   - KAN-100
 ---
 
-# 48. Reconhecer e resolver alertas com update condicional
+# 50. Reconhecer e resolver alertas com update condicional
 
 *KAN-100 · 2026-12-10*
 

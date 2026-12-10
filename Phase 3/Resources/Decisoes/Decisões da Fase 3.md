@@ -66,8 +66,10 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 44. [[44 Trajeto das rotas pelas ruas com ORS directions|Trajeto das rotas pelas ruas com ORS directions]] — *KAN-110 · 2026-12-10*
 45. [[45 Mapa da rota com paragens numeradas e depósito S|Mapa da rota com paragens numeradas e depósito S]] — *KAN-110 · 2026-12-10*
 46. [[46 Trajeto pedido só quando a rota ou a ordem mudam|Trajeto pedido só quando a rota ou a ordem mudam]] — *KAN-110 · 2026-12-10*
-47. [[47 Ações sobre alertas respeitam os tipos visíveis ao perfil|Ações sobre alertas respeitam os tipos visíveis ao perfil]] — *KAN-101 · 2026-12-10*
-48. [[48 Reconhecer e resolver alertas com update condicional|Reconhecer e resolver alertas com update condicional]] — *KAN-100 · 2026-12-10*
+47. [[47 Modo de teste ROTAS_TESTE para gerar rotas repetidas no mesmo dia|Modo de teste ROTAS_TESTE para gerar rotas repetidas no mesmo dia]] — *KAN-111 · 2026-12-10*
+48. [[48 Mensagem de conflito da rota do dia com data DD-MM-AAAA e estado legível|Mensagem de conflito da rota do dia com data DD/MM/AAAA e estado legível]] — *KAN-111 · 2026-12-10*
+49. [[49 Ações sobre alertas respeitam os tipos visíveis ao perfil|Ações sobre alertas respeitam os tipos visíveis ao perfil]] — *KAN-101 · 2026-12-10*
+50. [[50 Reconhecer e resolver alertas com update condicional|Reconhecer e resolver alertas com update condicional]] — *KAN-100 · 2026-12-10*
 
 ## Temas
 
