@@ -63,3 +63,6 @@ export function sensoresDaConfig(env, zonas) {
   }
   return configs;
 }
+
+// CONNACK refusals for credentials: v3 return codes 4 (bad user/password) and 5 (not authorized), v5 reason codes 0x86 and 0x87.
+export const recusadoPorCredenciais = (err) => [4, 5, 0x86, 0x87].includes(err?.code);

@@ -62,6 +62,7 @@ export function criarControlo({
     origem: s.origem ?? 'ambiente',
   });
   const ctl = {
+    guardar: guardarAdicionados,
     pausado: false,
     speed,
     zonas,

@@ -2,7 +2,8 @@
 // Config and behaviour: decisions doc §7 and .env.example.
 import { readFileSync } from 'node:fs';
 import mqtt from 'mqtt';
-import { criarControlo } from './controlo.js';
+import { BrokerIndisponivel, LoginRecusado, criarControlo } from './controlo.js';
+import { guardarSensores, lerSensores } from './persistencia.js';
 import { criarServidor } from './servidor.js';
 import {
   ZONAS_PADRAO,
@@ -10,6 +11,7 @@ import {
   guardar,
   horaAcores,
   proximoNivel,
+  recusadoPorCredenciais,
   sensoresDaConfig,
   taxaAtual,
 } from './sim.js';
@@ -39,7 +41,10 @@ function ligar(nome, username, password) {
     tentativa = 0;
     console.log(`${nome}: ligado a ${url}`);
   });
-  client.on('close', () => setTimeout(() => client.reconnect(), atrasoReligacao(tentativa++)));
+  // end() marks the client as disconnecting: a removed or refused sensor must not come back.
+  client.on('close', () => {
+    if (!client.disconnecting) setTimeout(() => client.reconnect(), atrasoReligacao(tentativa++));
+  });
   client.on('error', (err) => console.error(`${nome}: ${err.message}`));
   return client;
 }
@@ -64,12 +69,67 @@ function publicar(s, agora = Date.now()) {
 
 const inicio = Date.now();
 const sensores = configs.map((c) => {
-  const s = { ...c, nivel: Math.random() * 50, buffer: [] };
+  const s = { ...c, nivel: Math.random() * 50, buffer: [], origem: 'ambiente' };
   s.client = ligar(c.id, c.id, c.password);
   s.client.on('connect', () => enviar(s));
   return s;
 });
-const controlo = criarControlo({ sensores, zonas, speed, inicio, publicar });
+
+const ficheiroSensores = env.SIM_SENSORES_FICHEIRO || '/data/sensores.json';
+const TIMEOUT_LIGACAO_MS = 10_000;
+
+// Looks the sensor up by client so the wiring also covers sensors that join the list only after their first connect.
+function ligarSensorMqtt(id, password) {
+  const client = ligar(id, id, password);
+  client.on('connect', () => {
+    const s = sensores.find((x) => x.client === client);
+    if (s) enviar(s);
+  });
+  return client;
+}
+
+// Interactive add: resolves on the first accepted CONNACK; a refused login or an unreachable broker rejects and closes the client.
+function ligarSensor(id, password) {
+  return new Promise((resolve, reject) => {
+    const client = ligarSensorMqtt(id, password);
+    const falhar = (erro) => {
+      clearTimeout(prazo);
+      client.end(true);
+      reject(erro);
+    };
+    const prazo = setTimeout(() => falhar(new BrokerIndisponivel()), TIMEOUT_LIGACAO_MS);
+    client.once('connect', () => {
+      clearTimeout(prazo);
+      client.off('error', aoErro);
+      resolve(client);
+    });
+    const aoErro = (err) => recusadoPorCredenciais(err) && falhar(new LoginRecusado(id));
+    client.on('error', aoErro);
+  });
+}
+
+const guardarAdicionados = (lista) => guardarSensores(ficheiroSensores, lista);
+const controlo = criarControlo({ sensores, zonas, speed, inicio, publicar, ligarSensor, guardarSensores: guardarAdicionados });
+
+// Saved sensors join at once and keep retrying while the broker is down; only a refused login drops one.
+for (const c of lerSensores(ficheiroSensores)) {
+  if (!c?.sensor_id || !zonas[c.zona] || sensores.some((x) => x.id === c.sensor_id)) {
+    console.error(`sensor guardado ignorado: ${JSON.stringify(c?.sensor_id)}`);
+    continue;
+  }
+  const client = ligarSensorMqtt(c.sensor_id, c.password);
+  const s = { id: c.sensor_id, zona: c.zona, password: c.password, taxa_pct_h: c.taxa_pct_h, nivel: Math.random() * 50, buffer: [], client, origem: 'adicionado' };
+  sensores.push(s);
+  client.once('connect', () => client.off('error', recusado));
+  const recusado = (err) => {
+    if (!recusadoPorCredenciais(err)) return;
+    client.end(true);
+    sensores.splice(sensores.indexOf(s), 1);
+    controlo.guardar();
+    console.error(`${s.id}: password MQTT recusada, sensor removido dos guardados`);
+  };
+  client.on('error', recusado);
+}
 
 // Test-only: learns about pickups so the sensor restarts from an empty container. Sensors themselves never subscribe (NFR-34).
 const observador = ligar('sim-observador', env.OBSERVER_USERNAME, env.OBSERVER_PASSWORD);

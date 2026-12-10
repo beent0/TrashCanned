@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ZONAS_PADRAO, atrasoReligacao, guardar, horaAcores, proximoNivel, sensoresDaConfig, silencioso, taxaAtual } from '../sim.js';
+import { ZONAS_PADRAO, atrasoReligacao, guardar, horaAcores, proximoNivel, recusadoPorCredenciais, sensoresDaConfig, silencioso, taxaAtual } from '../sim.js';
 
 const { turistica, residencial } = ZONAS_PADRAO;
 const HORA = 3_600_000;
@@ -65,4 +65,10 @@ test('recusa sensor sem id ou com zona desconhecida', () => {
     () => sensoresDaConfig(comJson([{ id: 'SNS-A', zona: 'praia' }]), ZONAS_PADRAO),
     /SNS-A: zona desconhecida "praia"/,
   );
+});
+
+test('recusadoPorCredenciais reconhece os códigos CONNACK de login recusado, e só esses', () => {
+  for (const code of [4, 5, 0x86, 0x87]) assert.equal(recusadoPorCredenciais({ code }), true);
+  for (const code of [2, 0x80, 0x88, 'ECONNREFUSED', undefined]) assert.equal(recusadoPorCredenciais({ code }), false);
+  assert.equal(recusadoPorCredenciais(undefined), false);
 });
