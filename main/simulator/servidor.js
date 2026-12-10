@@ -29,15 +29,19 @@ async function lerJson(req) {
 }
 
 // Each write route maps to one control command; the id/name comes from the path.
+// A command returns { status, erro } on failure; on success `sucesso` shapes the reply (default: 200 with the state).
+const estadoOk = (c) => [200, c.estado()];
 const ROTAS = [
-  ['PATCH', /^\/sensores\/([^/]+)$/, (c, id, corpo) => c.patchSensor(id, corpo)],
-  ['PATCH', /^\/global$/, (c, _, corpo) => c.patchGlobal(corpo)],
-  ['PUT', /^\/zonas\/([^/]+)$/, (c, nome, corpo) => c.putZona(nome, corpo)],
+  ['PATCH', /^\/sensores\/([^/]+)$/, (c, id, corpo) => c.patchSensor(id, corpo), estadoOk],
+  ['PATCH', /^\/global$/, (c, _, corpo) => c.patchGlobal(corpo), estadoOk],
+  ['PUT', /^\/zonas\/([^/]+)$/, (c, nome, corpo) => c.putZona(nome, corpo), estadoOk],
+  ['POST', /^\/(sensores)$/, (c, _, corpo) => c.adicionarSensor(corpo), (_, r) => [201, r.sensor]],
+  ['DELETE', /^\/sensores\/([^/]+)$/, (c, id) => c.removerSensor(id), () => [204]],
 ];
 
 const TIMEOUT_API_MS = 5000;
 
-// Partner-API containers that belong to this simulator's sensors; the key stays server-side (KAN-112).
+// All partner-API containers, flagged when one of this simulator's sensors feeds them; the key stays server-side (KAN-112, KAN-113).
 async function contentoresDoSimulador({ controlo, apiUrl, apiKey, fetch }) {
   if (!apiKey) return { status: 503, corpo: { erro: 'Mapa indisponível: SIM_PARCEIRO_API_KEY em falta' } };
   if (!apiUrl) return { status: 503, corpo: { erro: 'Mapa indisponível: SIM_API_URL em falta' } };
@@ -50,9 +54,9 @@ async function contentoresDoSimulador({ controlo, apiUrl, apiKey, fetch }) {
     const lista = await r.json();
     if (!Array.isArray(lista)) throw new Error('resposta inesperada');
     const meus = new Set(controlo.estado().sensores.map((s) => s.id));
-    const corpo = lista
-      .filter((c) => meus.has(c.sensor_id))
-      .map(({ id, localizacao, sensor_id, limiar_aviso, limiar_critico }) => ({ id, localizacao, sensor_id, limiar_aviso, limiar_critico }));
+    const corpo = lista.map(({ id, localizacao, sensor_id, zona, nivel_atual, limiar_aviso, limiar_critico }) => ({
+      id, localizacao, sensor_id, zona, nivel_atual, limiar_aviso, limiar_critico, simulado: meus.has(sensor_id),
+    }));
     return { status: 200, corpo };
   } catch {
     // The error text is not forwarded: it could echo request details.
@@ -75,19 +79,25 @@ export function criarServidor({ controlo, password, pagina, apiUrl, apiKey, fetc
       const { status, corpo } = await contentoresDoSimulador({ controlo, apiUrl, apiKey, fetch });
       return responder(res, status, corpo);
     }
-    for (const [metodo, padrao, comando] of ROTAS) {
+    for (const [metodo, padrao, comando, sucesso] of ROTAS) {
       const m = req.method === metodo && req.url.match(padrao);
       if (!m) continue;
       let corpo;
       let alvo;
       try {
         alvo = m[1] && decodeURIComponent(m[1]);
-        corpo = await lerJson(req);
+        corpo = metodo === 'DELETE' ? undefined : await lerJson(req);
       } catch (err) {
         return responder(res, 400, { erro: `pedido inválido: ${err.message}` });
       }
-      const falha = comando(controlo, alvo, corpo);
-      return falha ? responder(res, falha.status, { erro: falha.erro }) : responder(res, 200, controlo.estado());
+      const resultado = await comando(controlo, alvo, corpo);
+      if (resultado?.erro) return responder(res, resultado.status, { erro: resultado.erro });
+      const [status, resposta] = sucesso(controlo, resultado);
+      if (resposta === undefined) {
+        res.writeHead(status);
+        return res.end();
+      }
+      return responder(res, status, resposta);
     }
     responder(res, 404, { erro: 'rota desconhecida' });
   });

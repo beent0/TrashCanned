@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { criarControlo } from '../controlo.js';
+import { LoginRecusado, criarControlo } from '../controlo.js';
 import { criarServidor } from '../servidor.js';
 import { ZONAS_PADRAO } from '../sim.js';
 
@@ -86,7 +86,7 @@ test('erros: 400 com mensagem, 404 para sensor, zona ou rota desconhecidos', asy
 const CHAVE = 'chave-secreta-parceiro';
 const upstream = [
   { id: 'C-1', zona: 'z', localizacao: [37.7, -25.6], capacidade_l: 100, limiar_aviso: 70, limiar_critico: 90, sensor_id: 'SNS-1', nivel_atual: 5 },
-  { id: 'C-2', zona: 'z', localizacao: [37.8, -25.7], capacidade_l: 100, limiar_aviso: 80, limiar_critico: 95, sensor_id: 'SNS-REAL' },
+  { id: 'C-2', zona: 'z', localizacao: [37.8, -25.7], capacidade_l: 100, limiar_aviso: 80, limiar_critico: 95, sensor_id: 'SNS-REAL', nivel_atual: 12 },
 ];
 
 async function comMapa(opcoes, fn) {
@@ -106,7 +106,7 @@ async function comMapa(opcoes, fn) {
   }
 }
 
-test('GET /contentores filtra pelos sensores do simulador, reduz campos e nunca devolve a chave', async () => {
+test('GET /contentores devolve todos, marca os simulados e nunca devolve a chave', async () => {
   const pedidos = [];
   const fakeFetch = async (url, init) => {
     pedidos.push({ url, key: init.headers['X-API-Key'] });
@@ -117,7 +117,8 @@ test('GET /contentores filtra pelos sensores do simulador, reduz campos e nunca 
     assert.equal(r.status, 200);
     const texto = await r.text();
     assert.deepEqual(JSON.parse(texto), [
-      { id: 'C-1', localizacao: [37.7, -25.6], sensor_id: 'SNS-1', limiar_aviso: 70, limiar_critico: 90 },
+      { id: 'C-1', localizacao: [37.7, -25.6], sensor_id: 'SNS-1', zona: 'z', nivel_atual: 5, limiar_aviso: 70, limiar_critico: 90, simulado: true },
+      { id: 'C-2', localizacao: [37.8, -25.7], sensor_id: 'SNS-REAL', zona: 'z', nivel_atual: 12, limiar_aviso: 80, limiar_critico: 95, simulado: false },
     ]);
     assert.ok(!texto.includes(CHAVE));
   });
@@ -160,4 +161,88 @@ test('GET /contentores dá 502 se a API falha, responde non-2xx ou envia lixo, s
       assert.ok(!texto.includes(CHAVE));
     });
   }
+});
+
+// POST /sensores and DELETE /sensores/:id (KAN-113).
+async function comLigacao(fn, { recusa = false } = {}) {
+  const sensores = [{ id: 'SNS-1', zona: 'turistica', nivel: 20, password: 'ambiente-pw' }];
+  const controlo = criarControlo({
+    sensores,
+    zonas: structuredClone(ZONAS_PADRAO),
+    speed: 1,
+    inicio: Date.now(),
+    publicar: () => {},
+    ligarSensor: async (id) => {
+      if (recusa) throw new LoginRecusado(id);
+      return { end() {} };
+    },
+    guardarSensores: () => {},
+  });
+  const s = criarServidor({ controlo, password: SENHA, pagina: '' });
+  await new Promise((r) => s.listen(0, r));
+  try {
+    return await fn(`http://127.0.0.1:${s.address().port}`);
+  } finally {
+    s.close();
+  }
+}
+const enviar = (b, metodo, caminho, corpo, headers = auth(SENHA)) =>
+  fetch(`${b}${caminho}`, { method: metodo, headers: { ...headers, 'Content-Type': 'application/json' }, body: corpo && JSON.stringify(corpo) });
+const NOVO = { sensor_id: 'SNS-9', password: 'pw-secreta', zona: 'residencial', nivel: 30 };
+
+test('POST e DELETE /sensores exigem autenticação', async () => {
+  await comLigacao(async (b) => {
+    assert.equal((await enviar(b, 'POST', '/sensores', NOVO, {})).status, 401);
+    assert.equal((await enviar(b, 'DELETE', '/sensores/SNS-1', undefined, {})).status, 401);
+  });
+});
+
+test('POST /sensores dá 201 com o sensor sem password; DELETE dá 204', async () => {
+  await comLigacao(async (b) => {
+    const r = await enviar(b, 'POST', '/sensores', NOVO);
+    assert.equal(r.status, 201);
+    const texto = await r.text();
+    assert.equal(JSON.parse(texto).id, 'SNS-9');
+    assert.ok(!texto.includes('pw-secreta'));
+    const estado = await (await fetch(`${b}/estado`, { headers: auth(SENHA) })).text();
+    assert.ok(!estado.includes('pw-secreta') && !estado.includes('ambiente-pw'));
+    const d = await enviar(b, 'DELETE', '/sensores/SNS-9');
+    assert.equal(d.status, 204);
+    assert.equal(await d.text(), '');
+  });
+});
+
+test('POST /sensores: 400 inválido, 409 duplicado, sem password nas respostas', async () => {
+  await comLigacao(async (b) => {
+    const mau = await enviar(b, 'POST', '/sensores', { ...NOVO, zona: 'industrial' });
+    assert.equal(mau.status, 400);
+    assert.match((await mau.json()).erro, /zona desconhecida/);
+    const json = await enviar(b, 'POST', '/sensores', '{x');
+    assert.equal(json.status, 400);
+    const dup = await enviar(b, 'POST', '/sensores', { ...NOVO, sensor_id: 'SNS-1' });
+    assert.equal(dup.status, 409);
+    assert.ok(!(await dup.text()).includes('pw-secreta'));
+  });
+});
+
+test('POST /sensores: 422 com a mensagem quando o broker recusa a password', async () => {
+  await comLigacao(
+    async (b) => {
+      const r = await enviar(b, 'POST', '/sensores', NOVO);
+      assert.equal(r.status, 422);
+      const texto = await r.text();
+      assert.deepEqual(JSON.parse(texto), { erro: 'Password MQTT recusada para SNS-9' });
+      assert.ok(!texto.includes('pw-secreta'));
+    },
+    { recusa: true },
+  );
+});
+
+test('DELETE /sensores/:id: 404 desconhecido, 409 sensor do ambiente', async () => {
+  await comLigacao(async (b) => {
+    assert.equal((await enviar(b, 'DELETE', '/sensores/NAO')).status, 404);
+    const r = await enviar(b, 'DELETE', '/sensores/SNS-1');
+    assert.equal(r.status, 409);
+    assert.equal(typeof (await r.json()).erro, 'string');
+  });
 });
