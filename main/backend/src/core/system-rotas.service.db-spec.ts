@@ -173,6 +173,50 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
       expect((await rotas.obter(id)).operador_id).toBe(OUTRO_OPERADOR);
     });
 
+    // KAN-95: generation lets two GERADA routes share a bin; approval is the gate.
+    it('answers 409 naming the bins already on another approved route, and leaves the route GERADA', async () => {
+      const hoje = await rota(RotaEstado.GERADA, ['C1', 'C2']);
+      const amanha = await rota(RotaEstado.GERADA, ['C3', 'C1'], {
+        data: '2026-12-09',
+      });
+      await rotas.atualizar(hoje, {
+        estado: RotaEstado.APROVADA,
+        operador_id: OPERADOR,
+        supervisor_id: SUPERVISOR,
+      });
+
+      const recusa = rotas.atualizar(amanha, {
+        estado: RotaEstado.APROVADA,
+        operador_id: OUTRO_OPERADOR,
+        supervisor_id: SUPERVISOR,
+      });
+
+      await expect(recusa).rejects.toThrow(
+        'Contentores já numa rota ativa: C1.',
+      );
+      expect(await estado(recusa)).toBe(409);
+      expect(await rotas.obter(amanha)).toMatchObject({
+        estado: RotaEstado.GERADA,
+        operador_id: null,
+      });
+    });
+
+    it('approves a route whose bin is only on an APROVADA route from a past day', async () => {
+      await rota(RotaEstado.APROVADA, ['C1'], {
+        operadorId: OPERADOR,
+        data: '2026-12-07',
+      });
+      const id = await rota(RotaEstado.GERADA, ['C1']);
+
+      const aprovada = await rotas.atualizar(id, {
+        estado: RotaEstado.APROVADA,
+        operador_id: OUTRO_OPERADOR,
+        supervisor_id: SUPERVISOR,
+      });
+
+      expect(aprovada.estado).toBe(RotaEstado.APROVADA);
+    });
+
     it('answers 404 for a route that does not exist', async () => {
       expect(
         await estado(
