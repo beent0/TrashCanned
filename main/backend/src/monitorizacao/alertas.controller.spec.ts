@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AlertaEstado, AlertaTipo } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -26,7 +22,7 @@ describe('AlertasController (Monitorizacao)', () => {
   let count: jest.Mock;
   let findMany: jest.Mock;
   let findUnique: jest.Mock;
-  let update: jest.Mock;
+  let updateManyAndReturn: jest.Mock;
   let publicar: jest.Mock;
   let controller: AlertasController;
 
@@ -34,11 +30,13 @@ describe('AlertasController (Monitorizacao)', () => {
     count = jest.fn().mockResolvedValue(1);
     findMany = jest.fn().mockResolvedValue([alertaBase]);
     findUnique = jest.fn().mockResolvedValue(alertaBase);
-    update = jest.fn().mockResolvedValue({
-      ...alertaBase,
-      estado: AlertaEstado.RECONHECIDO,
-      reconhecidoPorId: 2,
-    });
+    updateManyAndReturn = jest.fn().mockResolvedValue([
+      {
+        ...alertaBase,
+        estado: AlertaEstado.RECONHECIDO,
+        reconhecidoPorId: 2,
+      },
+    ]);
     publicar = jest.fn().mockResolvedValue(undefined);
 
     const modulo = await Test.createTestingModule({
@@ -46,7 +44,9 @@ describe('AlertasController (Monitorizacao)', () => {
       providers: [
         {
           provide: PrismaService,
-          useValue: { alerta: { count, findMany, findUnique, update } },
+          useValue: {
+            alerta: { count, findMany, findUnique, updateManyAndReturn },
+          },
         },
         { provide: Publicador, useValue: { publicar } },
       ],
@@ -142,17 +142,9 @@ describe('AlertasController (Monitorizacao)', () => {
     expect(findUnique).not.toHaveBeenCalled();
   });
 
-  it('reconhece um alerta ATIVO e publica o evento atualizado', async () => {
+  it('reconhece um alerta ATIVO e publica a linha gravada', async () => {
     const resultado = await controller.reconhecer(305, { utilizador_id: 2 });
 
-    expect(update).toHaveBeenCalledWith({
-      where: { id: 305 },
-      data: {
-        estado: 'RECONHECIDO',
-        reconhecidoPorId: 2,
-      },
-    });
-    expect(publicar).toHaveBeenCalledWith(TOPICO_ALERTA_ATUALIZADO, resultado);
     expect(resultado).toEqual(
       expect.objectContaining({
         id: 305,
@@ -160,6 +152,7 @@ describe('AlertasController (Monitorizacao)', () => {
         reconhecido_por_id: 2,
       }),
     );
+    expect(publicar).toHaveBeenCalledWith(TOPICO_ALERTA_ATUALIZADO, resultado);
   });
 
   it('não falha o reconhecimento se o broker MQTT estiver indisponível', async () => {
@@ -169,21 +162,26 @@ describe('AlertasController (Monitorizacao)', () => {
   });
 
   it('devolve 404 ao reconhecer alerta inexistente', async () => {
+    updateManyAndReturn.mockResolvedValue([]);
     findUnique.mockResolvedValue(null);
     await expect(
       controller.reconhecer(999, { utilizador_id: 2 }),
     ).rejects.toThrow(NotFoundException);
-    expect(update).not.toHaveBeenCalled();
+    expect(publicar).not.toHaveBeenCalled();
   });
 
   it.each([AlertaEstado.RECONHECIDO, AlertaEstado.RESOLVIDO])(
-    'devolve 422 ao reconhecer alerta já em %s',
+    'devolve 422 ao reconhecer alerta já em %s, sem publicar',
     async (estado) => {
+      updateManyAndReturn.mockResolvedValue([]);
       findUnique.mockResolvedValue({ ...alertaBase, estado });
       await expect(
         controller.reconhecer(305, { utilizador_id: 2 }),
-      ).rejects.toThrow(UnprocessableEntityException);
-      expect(update).not.toHaveBeenCalled();
+      ).rejects.toMatchObject({
+        status: 422,
+        message: `Alerta no estado ${estado} não pode ser reconhecido.`,
+      });
+      expect(publicar).not.toHaveBeenCalled();
     },
   );
 
@@ -199,34 +197,26 @@ describe('AlertasController (Monitorizacao)', () => {
       await expect(
         controller.reconhecer(id, body as { utilizador_id?: unknown }),
       ).rejects.toThrow(BadRequestException);
+      expect(updateManyAndReturn).not.toHaveBeenCalled();
       expect(findUnique).not.toHaveBeenCalled();
     },
   );
 
   it.each([AlertaEstado.ATIVO, AlertaEstado.RECONHECIDO])(
-    'resolve um alerta %s e publica o evento atualizado',
+    'resolve um alerta %s e publica a linha gravada',
     async (estadoInicial) => {
-      findUnique.mockResolvedValue({ ...alertaBase, estado: estadoInicial });
-      update.mockResolvedValue({
-        ...alertaBase,
-        estado: AlertaEstado.RESOLVIDO,
-        reconhecidoPorId: estadoInicial === AlertaEstado.RECONHECIDO ? 2 : null,
-        resolvidoPorId: 3,
-      });
+      updateManyAndReturn.mockResolvedValue([
+        {
+          ...alertaBase,
+          estado: AlertaEstado.RESOLVIDO,
+          reconhecidoPorId:
+            estadoInicial === AlertaEstado.RECONHECIDO ? 2 : null,
+          resolvidoPorId: 3,
+        },
+      ]);
 
       const resultado = await controller.resolver(305, { utilizador_id: 3 });
 
-      expect(update).toHaveBeenCalledWith({
-        where: { id: 305 },
-        data: {
-          estado: 'RESOLVIDO',
-          resolvidoPorId: 3,
-        },
-      });
-      expect(publicar).toHaveBeenCalledWith(
-        TOPICO_ALERTA_ATUALIZADO,
-        resultado,
-      );
       expect(resultado).toEqual(
         expect.objectContaining({
           id: 305,
@@ -234,24 +224,41 @@ describe('AlertasController (Monitorizacao)', () => {
           resolvido_por_id: 3,
         }),
       );
+      expect(publicar).toHaveBeenCalledWith(
+        TOPICO_ALERTA_ATUALIZADO,
+        resultado,
+      );
     },
   );
 
   it('devolve 404 ao resolver alerta inexistente', async () => {
+    updateManyAndReturn.mockResolvedValue([]);
     findUnique.mockResolvedValue(null);
     await expect(
       controller.resolver(999, { utilizador_id: 3 }),
     ).rejects.toThrow(NotFoundException);
+    expect(publicar).not.toHaveBeenCalled();
   });
 
-  it('devolve 422 ao resolver alerta já RESOLVIDO', async () => {
+  it('devolve 422 ao resolver alerta já RESOLVIDO, sem publicar', async () => {
+    updateManyAndReturn.mockResolvedValue([]);
     findUnique.mockResolvedValue({
       ...alertaBase,
       estado: AlertaEstado.RESOLVIDO,
     });
     await expect(
       controller.resolver(305, { utilizador_id: 3 }),
-    ).rejects.toThrow(UnprocessableEntityException);
-    expect(update).not.toHaveBeenCalled();
+    ).rejects.toMatchObject({
+      status: 422,
+      message: 'Alerta já se encontra resolvido.',
+    });
+    expect(publicar).not.toHaveBeenCalled();
+  });
+
+  it('rejeita alertaId não positivo em resolver com 400', async () => {
+    await expect(controller.resolver(0, { utilizador_id: 3 })).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(updateManyAndReturn).not.toHaveBeenCalled();
   });
 });

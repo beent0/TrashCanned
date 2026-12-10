@@ -14,7 +14,7 @@ import {
 import { Alerta, Prisma } from '@prisma/client';
 import { inteiro, lerEstadosAlerta, lerTiposAlerta } from '../consultas';
 import { PrismaService } from '../prisma/prisma.service';
-import { alertaParaEvento } from './alertas';
+import { alertaParaEvento, ESTADOS_ABERTOS } from './alertas';
 import { Publicador } from './publicador';
 import { TOPICO_ALERTA_ATUALIZADO } from './topicos';
 
@@ -38,6 +38,12 @@ function validarUtilizadorId(body: AcaoAlertaBody | undefined): number {
     );
   }
   return id;
+}
+
+function validarAlertaId(alertaId: number): void {
+  if (alertaId < 1) {
+    throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
+  }
 }
 
 @Controller('process/alertas')
@@ -97,20 +103,20 @@ export class AlertasController {
     @Body() body: AcaoAlertaBody | undefined,
   ) {
     const utilizadorId = validarUtilizadorId(body);
-    const existente = await this.carregarAlerta(alertaId);
-    if (existente.estado !== 'ATIVO') {
-      throw new UnprocessableEntityException(
-        `Alerta no estado ${existente.estado} não pode ser reconhecido.`,
-      );
-    }
-
-    const atualizado = await this.prisma.alerta.update({
-      where: { id: alertaId },
+    validarAlertaId(alertaId);
+    const [atualizado] = await this.prisma.alerta.updateManyAndReturn({
+      where: { id: alertaId, estado: 'ATIVO' },
       data: {
         estado: 'RECONHECIDO',
         reconhecidoPorId: utilizadorId,
       },
     });
+    if (!atualizado) {
+      const existente = await this.carregarAlerta(alertaId);
+      throw new UnprocessableEntityException(
+        `Alerta no estado ${existente.estado} não pode ser reconhecido.`,
+      );
+    }
 
     const evento = alertaParaEvento(atualizado);
     await this.publicarAtualizacao(evento);
@@ -123,20 +129,20 @@ export class AlertasController {
     @Body() body: AcaoAlertaBody | undefined,
   ) {
     const utilizadorId = validarUtilizadorId(body);
-    const existente = await this.carregarAlerta(alertaId);
-    if (existente.estado === 'RESOLVIDO') {
-      throw new UnprocessableEntityException(
-        'Alerta já se encontra resolvido.',
-      );
-    }
-
-    const atualizado = await this.prisma.alerta.update({
-      where: { id: alertaId },
+    validarAlertaId(alertaId);
+    const [atualizado] = await this.prisma.alerta.updateManyAndReturn({
+      where: { id: alertaId, estado: { in: ESTADOS_ABERTOS } },
       data: {
         estado: 'RESOLVIDO',
         resolvidoPorId: utilizadorId,
       },
     });
+    if (!atualizado) {
+      await this.carregarAlerta(alertaId);
+      throw new UnprocessableEntityException(
+        'Alerta já se encontra resolvido.',
+      );
+    }
 
     const evento = alertaParaEvento(atualizado);
     await this.publicarAtualizacao(evento);
@@ -144,9 +150,7 @@ export class AlertasController {
   }
 
   private async carregarAlerta(alertaId: number): Promise<Alerta> {
-    if (alertaId < 1) {
-      throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
-    }
+    validarAlertaId(alertaId);
     const alerta = await this.prisma.alerta.findUnique({
       where: { id: alertaId },
     });
