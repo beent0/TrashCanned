@@ -87,6 +87,7 @@ describe.each<[string, Type, boolean]>([
   let app: INestApplication<App>;
   let clienteMqtt: {
     connected: boolean;
+    stream: { destroy: jest.Mock };
     on: jest.Mock;
     subscribe: jest.Mock;
     unsubscribeAsync: jest.Mock;
@@ -98,6 +99,7 @@ describe.each<[string, Type, boolean]>([
     process.env.MQTT_URL = 'mqtt://broker:1883';
     clienteMqtt = {
       connected: true,
+      stream: { destroy: jest.fn() },
       on: jest.fn(),
       subscribe: jest.fn(),
       unsubscribeAsync: jest.fn().mockResolvedValue(undefined),
@@ -181,6 +183,16 @@ describe.each<[string, Type, boolean]>([
     const [forcar] = clienteMqtt.endAsync.mock.calls[0] as [boolean];
     expect(forcar).toBe(true);
   });
+
+  it('com um broker que parece ligado mas não responde, o encerramento destrói a ligação ao fim de cerca de 2 s', async () => {
+    clienteMqtt.unsubscribeAsync.mockReturnValue(new Promise(() => {}));
+    clienteMqtt.endAsync.mockReturnValue(new Promise(() => {}));
+    const inicio = Date.now();
+    await app.close();
+    expect(clienteMqtt.stream.destroy).toHaveBeenCalled();
+    // monitorizacao: 2 s unsubscribe + 2 s end; core and experience: 2 s end.
+    expect(Date.now() - inicio).toBeLessThan(6000);
+  }, 10_000);
 
   if (usaBaseDados) {
     it('GET /api/v1/health/ready desiste da base de dados pendurada em cerca de 2 s e responde 503', async () => {

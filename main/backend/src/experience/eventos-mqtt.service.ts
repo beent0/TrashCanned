@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { connect, MqttClient } from 'mqtt';
 import { EstadoMqtt } from '../estado-mqtt';
+import { terminarClienteMqtt } from '../terminar-mqtt';
 import {
   TOPICO_NIVEL_ATUALIZADO,
   TOPICO_RECOLHA_REGISTADA,
@@ -65,8 +66,7 @@ export class EventosMqttService
 
   // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
   async onApplicationShutdown(): Promise<void> {
-    // Disconnected, a graceful end waits for queued packets until a reconnect that may never come: force it.
-    await this.cliente?.endAsync(!this.cliente.connected);
+    if (this.cliente) await terminarClienteMqtt(this.cliente, this.logger);
   }
 
   ligado(): boolean {

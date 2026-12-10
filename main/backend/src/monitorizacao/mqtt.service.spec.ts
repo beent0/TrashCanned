@@ -13,6 +13,7 @@ describe('MqttService', () => {
   const urlOriginal = process.env.MQTT_URL;
   let cliente: {
     connected: boolean;
+    stream: { destroy: jest.Mock };
     on: jest.Mock;
     subscribe: jest.Mock;
     unsubscribeAsync: jest.Mock;
@@ -25,6 +26,7 @@ describe('MqttService', () => {
     process.env.MQTT_URL = 'mqtt://broker:1883';
     cliente = {
       connected: true,
+      stream: { destroy: jest.fn() },
       on: jest.fn(),
       subscribe: jest.fn(),
       unsubscribeAsync: jest.fn().mockResolvedValue(undefined),
@@ -290,9 +292,8 @@ describe('MqttService', () => {
       await jest.advanceTimersByTimeAsync(4_100);
 
       expect(terminou).toBe(true);
-      expect(cliente.endAsync).toHaveBeenLastCalledWith(true, {
-        properties: { sessionExpiryInterval: 0 },
-      });
+      // mqtt.js ignores a second end() once disconnecting: only destroying the socket really forces it.
+      expect(cliente.stream.destroy).toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }

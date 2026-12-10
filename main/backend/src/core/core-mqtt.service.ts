@@ -7,6 +7,7 @@ import {
 import { randomBytes, randomUUID } from 'crypto';
 import { connect, MqttClient } from 'mqtt';
 import { EstadoMqtt } from '../estado-mqtt';
+import { terminarClienteMqtt } from '../terminar-mqtt';
 import { PublicadorRotas } from './geracao-rotas';
 import { ContentorAtualizadoEvento } from './inventario.types';
 import { RotaDto } from './rotas.types';
@@ -95,8 +96,7 @@ export class CoreMqttService
       req.reject(new Error('Serviço MQTT encerrado.'));
       this.pending.delete(id);
     }
-    // Disconnected, a graceful end waits for queued packets until a reconnect that may never come: force it.
-    await this.cliente?.endAsync(!this.cliente.connected);
+    if (this.cliente) await terminarClienteMqtt(this.cliente, this.logger);
   }
 
   ligado(): boolean {
