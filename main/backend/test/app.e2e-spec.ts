@@ -46,7 +46,7 @@ describe.each<[string, Type, string]>([
   });
 
   it('GET /api/v1/health responde como antes, com o serviço que está a correr', async () => {
-    const { SERVICE } = process.env;
+    const serviceAntes = process.env.SERVICE;
     process.env.SERVICE = 'monitorizacao';
     try {
       await request(app.getHttpServer())
@@ -56,7 +56,7 @@ describe.each<[string, Type, string]>([
           expect(res.body).toEqual({ status: 'ok', service: 'monitorizacao' }),
         );
     } finally {
-      restaurar('SERVICE', SERVICE);
+      restaurar('SERVICE', serviceAntes);
     }
   });
 
@@ -83,7 +83,7 @@ describe.each<[string, Type, boolean]>([
   ['experience', ExperienceModule, false],
   ['monitorizacao', MonitorizacaoModule, true],
 ])('%s prontidão (e2e)', (_name, root, usaBaseDados) => {
-  const { MQTT_URL } = process.env;
+  const mqttUrlAntes = process.env.MQTT_URL;
   let app: INestApplication<App>;
   let clienteMqtt: {
     connected: boolean;
@@ -121,7 +121,7 @@ describe.each<[string, Type, boolean]>([
   afterEach(async () => {
     // The SIGTERM test already closed it; closing twice is harmless only if the server is still up.
     if ((app.getHttpServer() as unknown as Server).listening) await app.close();
-    restaurar('MQTT_URL', MQTT_URL);
+    restaurar('MQTT_URL', mqttUrlAntes);
   });
 
   it('GET /api/v1/health/ready responde 200 com a base de dados e o broker a responder', () => {
@@ -234,7 +234,8 @@ describe.each<[string, Type]>([
   ['core', CoreModule],
   ['monitorizacao', MonitorizacaoModule],
 ])('%s sem base de dados no arranque (e2e)', (_name, root) => {
-  const { DATABASE_URL, MQTT_URL } = process.env;
+  const databaseUrlAntes = process.env.DATABASE_URL;
+  const mqttUrlAntes = process.env.MQTT_URL;
   let app: INestApplication<App>;
 
   beforeEach(async () => {
@@ -261,8 +262,8 @@ describe.each<[string, Type]>([
   afterEach(async () => {
     if ((app.getHttpServer() as unknown as Server).listening) await app.close();
     // Restore the two keys rather than swapping process.env for a plain object.
-    restaurar('DATABASE_URL', DATABASE_URL);
-    restaurar('MQTT_URL', MQTT_URL);
+    restaurar('DATABASE_URL', databaseUrlAntes);
+    restaurar('MQTT_URL', mqttUrlAntes);
   });
 
   it('no SIGTERM só desliga o Prisma depois do servidor HTTP fechar', async () => {
