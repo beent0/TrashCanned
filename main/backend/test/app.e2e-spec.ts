@@ -412,3 +412,36 @@ describe.each<[string, Type]>([
       );
   });
 });
+
+describe('validação de segredos no arranque (KAN-105)', () => {
+  const envOriginal = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...envOriginal };
+  });
+
+  it.each<[string, Type]>([
+    ['core', CoreModule],
+    ['experience', ExperienceModule],
+    ['monitorizacao', MonitorizacaoModule],
+  ])(
+    '%s recusa iniciar sem JWT_SECRET ou INTERNAL_SERVICE_TOKEN fora de dev',
+    async (_nome, modulo) => {
+      process.env.NODE_ENV = 'production';
+      delete process.env.ALLOW_DEV_SECRETS;
+      delete process.env.JWT_SECRET;
+      process.env.INTERNAL_SERVICE_TOKEN = 'token-teste';
+
+      await expect(
+        Test.createTestingModule({ imports: [modulo] }).compile(),
+      ).rejects.toThrow(/JWT_SECRET/);
+
+      process.env.JWT_SECRET = 'segredo-teste';
+      delete process.env.INTERNAL_SERVICE_TOKEN;
+
+      await expect(
+        Test.createTestingModule({ imports: [modulo] }).compile(),
+      ).rejects.toThrow(/INTERNAL_SERVICE_TOKEN/);
+    },
+  );
+});
