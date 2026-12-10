@@ -52,6 +52,7 @@ const urlTeste = new URL(urlBaseDadosTeste());
 let relay: Relay;
 let prisma: PrismaService;
 let verificacao: VerificacaoBaseDados;
+let prismaFechado: boolean;
 
 // The real PrismaService, reaching the test database only through the relay.
 beforeEach(async () => {
@@ -59,21 +60,24 @@ beforeEach(async () => {
   const url = new URL(urlTeste);
   url.hostname = '127.0.0.1';
   url.port = String(await relay.abrir());
-  const original = process.env.DATABASE_URL;
+  const databaseUrlAntes = process.env.DATABASE_URL;
   process.env.DATABASE_URL = url.toString();
   try {
     prisma = new PrismaService();
   } finally {
-    process.env.DATABASE_URL = original;
+    process.env.DATABASE_URL = databaseUrlAntes;
   }
+  prismaFechado = false;
   verificacao = new VerificacaoBaseDados(prisma);
   // An idle pool connection, so the frozen check runs on an open socket.
   await verificacao.verificar();
 });
 
+// Here rather than in each test, so a failed expect still ends the pool and jest exits.
 afterEach(async () => {
   jest.restoreAllMocks();
   relay.congelado = false;
+  if (!prismaFechado) await prisma.onApplicationShutdown();
   await relay.fechar();
 });
 
@@ -94,7 +98,6 @@ async function verificarAtePassar(ate: number): Promise<void> {
 describe('PrismaService (Postgres)', () => {
   it('passa a verificação através do relay', async () => {
     await expect(verificacao.verificar()).resolves.toBeUndefined();
-    await prisma.onApplicationShutdown();
   });
 
   it('com a ligação meio aberta, a verificação recupera sozinha depois do limite da consulta', async () => {
@@ -113,8 +116,6 @@ describe('PrismaService (Postgres)', () => {
     relay.congelado = false;
     await verificarAtePassar(inicio + 14_000);
     expect(segundosDesde(inicio)).toBeLessThan(14);
-
-    await prisma.onApplicationShutdown();
   }, 20_000);
 
   it('com a ligação meio aberta, o encerramento fecha o Prisma em cerca de 5 s e regista fim_prisma_forcado', async () => {
@@ -127,6 +128,7 @@ describe('PrismaService (Postgres)', () => {
     const inicio = Date.now();
 
     await prisma.onApplicationShutdown();
+    prismaFechado = true;
 
     expect(segundosDesde(inicio)).toBeLessThan(6.5);
     expect(aviso).toHaveBeenCalledWith(
