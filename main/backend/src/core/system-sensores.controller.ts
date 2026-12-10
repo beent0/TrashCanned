@@ -10,7 +10,11 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import type { SensorCreateDto, SensorPatchDto } from './inventario.types';
+import type {
+  CalibracaoCreateDto,
+  SensorCreateDto,
+  SensorPatchDto,
+} from './inventario.types';
 import { SystemInventarioService } from './system-inventario.service';
 
 @Controller('system/sensores')
@@ -49,6 +53,19 @@ export class SystemSensoresController {
   ) {
     const res = await this.inventario.atualizarSensor(sensorId, body);
     return res.sensor;
+  }
+
+  @Get(':sensorId/calibracoes')
+  listarCalibracoes(@Param('sensorId') sensorId: string) {
+    return this.inventario.listarCalibracoes(sensorId);
+  }
+
+  @Post(':sensorId/calibracoes')
+  criarCalibracao(
+    @Param('sensorId') sensorId: string,
+    @Body() body: Partial<CalibracaoCreateDto>,
+  ) {
+    return this.inventario.criarCalibracao(sensorId, body);
   }
 
   @Delete(':sensorId')

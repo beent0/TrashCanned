@@ -14,7 +14,11 @@ import {
 import { Role } from '@prisma/client';
 import type { JwtUserPayload } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
-import type { SensorCreateDto, SensorPatchDto } from '../core/inventario.types';
+import type {
+  CalibracaoInputDto,
+  SensorCreateDto,
+  SensorPatchDto,
+} from '../core/inventario.types';
 import { ExperienceInventarioService } from './experience-inventario.service';
 
 @Controller('exp/sensores')
@@ -61,6 +65,26 @@ export class ExperienceSensoresController {
       );
     }
     return this.inventario.atualizarSensor(sensorId, body);
+  }
+
+  @Roles(Role.ADMIN, Role.TECNICO)
+  @Get(':sensorId/calibracoes')
+  listarCalibracoes(@Param('sensorId') sensorId: string) {
+    return this.inventario.listarCalibracoes(sensorId);
+  }
+
+  @Roles(Role.TECNICO)
+  @Post(':sensorId/calibracoes')
+  criarCalibracao(
+    @Param('sensorId') sensorId: string,
+    @Body() body: Partial<CalibracaoInputDto>,
+    @CurrentUser() user: JwtUserPayload,
+  ) {
+    // tecnico_id always comes from the JWT; a body value is ignored.
+    return this.inventario.criarCalibracao(sensorId, {
+      ...body,
+      tecnico_id: user.sub,
+    });
   }
 
   @Roles(Role.ADMIN)

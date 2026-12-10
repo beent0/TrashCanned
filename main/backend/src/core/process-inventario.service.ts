@@ -7,6 +7,8 @@ import {
 import { getInternalServiceToken } from '../auth/auth.types';
 import { CoreMqttService } from './core-mqtt.service';
 import {
+  CalibracaoCreateDto,
+  CalibracaoDto,
   ContentorCreateDto,
   ContentorDependenciasDto,
   ContentorDto,
@@ -256,6 +258,37 @@ export class ProcessInventarioService {
     }
 
     return atualizado;
+  }
+
+  listarCalibracoes(id: string): Promise<CalibracaoDto[]> {
+    return this.callSystem<CalibracaoDto[]>(
+      `/sensores/${encodeURIComponent(id)}/calibracoes`,
+    );
+  }
+
+  async criarCalibracao(
+    id: string,
+    body: Partial<CalibracaoCreateDto>,
+  ): Promise<CalibracaoDto> {
+    const calibracao = await this.callSystem<CalibracaoDto>(
+      `/sensores/${encodeURIComponent(id)}/calibracoes`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body ?? {}),
+      },
+    );
+
+    const { contentor_id } = await this.obterSensor(id);
+    if (contentor_id) {
+      // No op or contentor: Monitorização only applies the correction.
+      await this.mqtt.publicarContentorAtualizado({
+        contentor_id,
+        sensor_id: id,
+        correcao_pp: calibracao.correcao_pp,
+      });
+    }
+
+    return calibracao;
   }
 
   async removerSensor(id: string): Promise<void> {
