@@ -163,7 +163,7 @@ export function VistaRotas({
       [rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude],
     ];
 
-    // Linha laranja fiel ao mockup do Figma: pelas ruas quando o ORS a desenha (KAN-110).
+    // Orange line as in the Figma mockup: along the streets when ORS draws it (KAN-110).
     // While the street path loads, no line, so it does not jump from straight to streets.
     const linha = trajetoAtual?.pontos ?? (linhasRetas ? pontos : null);
     if (linha) L.polyline(linha, { color: '#f97316', weight: 4 }).addTo(group);
