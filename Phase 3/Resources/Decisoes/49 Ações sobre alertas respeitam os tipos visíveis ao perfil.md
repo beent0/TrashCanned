@@ -1,11 +1,11 @@
 ---
-decisao: 47
+decisao: 49
 data: 2026-12-10
 tickets:
   - KAN-101
 ---
 
-# 47. Ações sobre alertas respeitam os tipos visíveis ao perfil
+# 49. Ações sobre alertas respeitam os tipos visíveis ao perfil
 
 *KAN-101 · 2026-12-10*
 
