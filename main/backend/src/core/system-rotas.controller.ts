@@ -60,9 +60,8 @@ export class SystemRotasController {
     if (deposito === undefined) {
       throw new BadRequestException('deposito_id é obrigatório com data.');
     }
-    return this.rotas.contentoresPendentes(undefined, {
-      data,
-      depositoId: deposito,
+    return this.rotas.contentoresPendentes({
+      ignorar: { data, depositoId: deposito },
     });
   }
 

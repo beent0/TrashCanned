@@ -232,10 +232,12 @@ export class SystemRotasService {
 
   // Bins with an uncollected stop on an EM_CURSO route, or on an APROVADA one
   // from today or later (any depot). ignorar leaves out that day's own route.
-  async contentoresPendentes(
-    tx: Prisma.TransactionClient = this.prisma,
-    ignorar?: RotaDoDia,
-  ): Promise<string[]> {
+  async contentoresPendentes({
+    tx = this.prisma,
+    ignorar,
+  }: { tx?: Prisma.TransactionClient; ignorar?: RotaDoDia } = {}): Promise<
+    string[]
+  > {
     // An APROVADA route can only start on its day (KAN-57): once that day has
     // passed in the Azores, its bins are free for the next route.
     const hoje = diaUtc(dataAcores(this.agora()));
@@ -281,12 +283,12 @@ export class SystemRotasService {
         const decisao = decidirGravacao({
           existente,
           paragens: ordenadas,
-          pendentes: await this.contentoresPendentes(
+          pendentes: await this.contentoresPendentes({
             tx,
-            modoTeste
+            ignorar: modoTeste
               ? { data: pedido.data, depositoId: pedido.deposito_id }
               : undefined,
-          ),
+          }),
           substituir: pedido.substituir,
           modoTeste,
         });
@@ -393,7 +395,7 @@ export class SystemRotasService {
     if ((await this.bloquearRota(tx, id)) !== RotaEstado.GERADA) {
       throw await this.semTransicao(tx, id);
     }
-    const pendentes = new Set(await this.contentoresPendentes(tx));
+    const pendentes = new Set(await this.contentoresPendentes({ tx }));
     const ocupados = (
       await tx.paragem.findMany({
         where: { rotaId: id },
