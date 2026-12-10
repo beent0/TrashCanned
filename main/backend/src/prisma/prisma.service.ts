@@ -11,8 +11,10 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { comTimeout } from '../com-timeout';
 
 // Client-side limits, so they also fire when the network is partitioned and the server can never answer (KAN-109).
-// A query that times out is released with an error and the pool drops its connection, so a half-open socket
-// cannot hold the database check forever. Well above normal queries and lock waits, below the 30 s grace period.
+// A plain query that times out (the database check's SELECT 1 among them) is released with an error and the pool
+// drops its connection, so a half-open socket cannot hold the check forever. Inside an interactive transaction the
+// adapter releases the connection without the error, so it goes back to the pool and its next query times out too.
+// Well above normal queries and lock waits, below the 30 s grace period.
 const LIMITE_CONSULTA_MS = 10_000;
 const LIMITE_LIGACAO_MS = 5_000;
 
