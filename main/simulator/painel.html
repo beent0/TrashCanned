@@ -26,7 +26,11 @@
   .cartao { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 16px 20px; margin-bottom: 16px; }
   .colunas { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 24px; }
   .mapa-cartao { position: sticky; top: 16px; margin-bottom: 0; }
-  #mapa { height: calc(100vh - 190px); min-height: 360px; border-radius: 12px; overflow: hidden; }
+  :root { --altura-mapa: max(360px, 100vh - 190px); }
+  #mapa { height: var(--altura-mapa); border-radius: 12px; overflow: hidden; }
+  /* The map card adds 80px to the map: padding, border and its header row (KAN-115). */
+  #cartaoSensores { max-height: calc(var(--altura-mapa) + 80px); overflow: auto; }
+  #cartaoSensores th { position: sticky; top: -16px; background: var(--bg-card); z-index: 1; }
   #erroMapa { color: var(--status-aviso); margin: 0 0 8px; }
   #erroMapa:empty { display: none; }
   .cabecalho-mapa { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -62,7 +66,7 @@
   @media (max-width: 1000px) {
     .colunas { grid-template-columns: minmax(0, 1fr); padding: 16px; }
     .mapa-cartao { position: static; }
-    #mapa { height: 420px; min-height: 0; }
+    :root { --altura-mapa: 420px; }
   }
 </style>
 </head>
@@ -80,7 +84,7 @@
 
 <div class="colunas">
   <div>
-    <section class="cartao tabela">
+    <section id="cartaoSensores" class="cartao tabela">
       <h2>Sensores</h2>
       <table>
         <thead><tr><th>Sensor</th><th>Nível</th><th>Definir nível</th><th>Zona</th><th>Taxa própria (pp/h)</th><th>Taxa atual</th><th>Silêncio</th></tr></thead>
