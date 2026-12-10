@@ -24,6 +24,12 @@ interface ErrorPayload {
   message?: string | string[];
 }
 
+type CamposSensor = Pick<
+  ContentorAtualizadoEvento,
+  'sensor_id' | 'sensor_associado_em' | 'correcao_pp'
+>;
+const SEM_SENSOR: CamposSensor = { sensor_id: null, sensor_associado_em: null };
+
 @Injectable()
 export class ProcessInventarioService {
   private readonly logger = new Logger(ProcessInventarioService.name);
@@ -215,11 +221,12 @@ export class ProcessInventarioService {
     }
 
     if (criado.contentor_id) {
-      await this.publicarEstadoContentor(
-        criado.contentor_id,
-        criado.id,
-        criado.associado_em,
-      );
+      // A new sensor has no calibration: no read that could fail after the one-time mqtt_password.
+      await this.publicarEstadoContentor(criado.contentor_id, {
+        sensor_id: criado.id,
+        sensor_associado_em: criado.associado_em,
+        correcao_pp: 0,
+      });
     }
 
     return {
@@ -245,14 +252,13 @@ export class ProcessInventarioService {
       anterior.contentor_id &&
       anterior.contentor_id !== atualizado.contentor_id
     ) {
-      await this.publicarEstadoContentor(anterior.contentor_id, null);
+      await this.publicarEstadoContentor(anterior.contentor_id);
     }
 
     if (atualizado.contentor_id) {
       await this.publicarEstadoContentor(
         atualizado.contentor_id,
-        atualizado.id,
-        atualizado.associado_em,
+        await this.camposSensor(atualizado.id, atualizado.associado_em),
       );
     }
 
@@ -324,21 +330,20 @@ export class ProcessInventarioService {
     }
 
     if (anterior.contentor_id) {
-      await this.publicarEstadoContentor(anterior.contentor_id, null);
+      await this.publicarEstadoContentor(anterior.contentor_id);
     }
   }
 
   private async publicarEstadoContentor(
     contentorId: string,
-    sensorId: string | null,
-    sensorAssociadoEm: string | null = null,
+    sensor: CamposSensor = SEM_SENSOR,
   ): Promise<void> {
     const contentor = await this.obterContentor(contentorId);
     await this.mqtt.publicarContentorAtualizado({
       op: 'ALTERADO',
       contentor_id: contentor.id,
       contentor,
-      ...(await this.camposSensor(sensorId, sensorAssociadoEm)),
+      ...sensor,
     });
   }
 
@@ -347,13 +352,8 @@ export class ProcessInventarioService {
   private async camposSensor(
     sensorId: string | null,
     associadoEm?: string | null,
-  ): Promise<
-    Pick<
-      ContentorAtualizadoEvento,
-      'sensor_id' | 'sensor_associado_em' | 'correcao_pp'
-    >
-  > {
-    if (!sensorId) return { sensor_id: null, sensor_associado_em: null };
+  ): Promise<CamposSensor> {
+    if (!sensorId) return SEM_SENSOR;
     const [ultima] = await this.listarCalibracoes(sensorId);
     return {
       sensor_id: sensorId,

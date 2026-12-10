@@ -96,11 +96,6 @@ describe('ProcessInventarioService', () => {
         ok: true,
         status: 200,
         json: () => Promise.resolve(contentor),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve([]),
       });
 
     const res = await service.criarSensor({
@@ -122,6 +117,8 @@ describe('ProcessInventarioService', () => {
       // A new sensor has no calibration yet.
       correcao_pp: 0,
     });
+    // No calibration read: a failure there would lose the one-time mqtt_password.
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   it('faz rollback do sensor na System API se falhar o registo no Mosquitto dynsec', async () => {
