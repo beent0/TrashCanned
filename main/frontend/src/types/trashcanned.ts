@@ -28,7 +28,7 @@ export interface Alerta {
 export type EstadoRota = 'GERADA' | 'APROVADA' | 'EM_CURSO' | 'CONCLUIDA';
 
 export interface ParagemRota {
-  id: number;
+  id?: number;
   ordem: number;
   contentor_id: string;
   zona: string;
@@ -49,13 +49,6 @@ export interface Rota {
   operador_nome: string;
   deposito: { latitude: number; longitude: number };
   paragens: ParagemRota[];
-}
-
-export interface OperadorResumo {
-  id: number;
-  nome: string;
-  email?: string;
-  empresa?: { id: number; nome: string } | null;
 }
 
 export interface Calibracao {

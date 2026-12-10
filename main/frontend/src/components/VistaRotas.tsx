@@ -1,21 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import type {
-  OperadorResumo,
-  ParagemRota,
-  PerfilUtilizador,
-  Rota,
-} from '../types/trashcanned';
 import type { ParagemRota, PerfilUtilizador, Rota } from '../types/trashcanned';
 import { type Ponto, posicaoNoTrajeto } from '../simulador/posicaoNoTrajeto';
 
 // Demo truck (KAN-72): each leg takes the same time, whatever its length.
 const DURACAO_TRECHO_MS = 3000;
 
+export interface OperadorRota {
+  id: number;
+  nome: string;
+}
+
 interface Props {
   rotas: Rota[];
   perfil: PerfilUtilizador;
-  operadores?: OperadorResumo[];
+  operadores?: OperadorRota[];
   aCarregar?: boolean;
   aGerar?: boolean;
   aSubmeter?: boolean;
@@ -24,10 +23,10 @@ interface Props {
   selecionadaId?: string;
   onSelecionarRota?: (rotaId: string) => void;
   onGerarRota?: () => void;
-  onAprovarRota: (rotaId: string) => void;
+  onAprovarRota: (rotaId: string, operadorId: number) => void;
   onAjustarParagens: (rotaId: string, novasParagens: ParagemRota[]) => void;
   onIniciarRota: (rotaId: string) => void;
-  onRegistarRecolha: (rotaId: string, contentorId: string) => void;
+  onRegistarRecolha: (rotaId: string, contentorId: string, paragemId?: number) => void;
   simuladorOperador?: boolean;
 }
 
@@ -69,25 +68,21 @@ export function VistaRotas({
   const selecionadaId = selecionadaProp ?? selecionadaLocal;
   const selecionar = (id: string) => {
     setSelecionadaLocal(id);
-    setModoAjustar(false);
     onSelecionarRota?.(id);
   };
 
   const [modoAjustar, setModoAjustar] = useState(false);
-  const [paragensRascunho, setParagensRascunho] = useState<ParagemRota[]>([]);
-  const [operadorSelecionado, setOperadorSelecionado] = useState<string>('');
-  const [observacoesRecolha, setObservacoesRecolha] = useState<string>('');
+  const [operadorSelecionadoId, setOperadorSelecionadoId] = useState<string>('');
+
+  const operadorIdEfetivo =
+    operadorSelecionadoId && operadores.some((op) => String(op.id) === operadorSelecionadoId)
+      ? operadorSelecionadoId
+      : operadores[0]
+      ? String(operadores[0].id)
+      : '';
 
   const rotaAtiva =
     rotasVisiveis.find((r) => r.id === selecionadaId) ?? rotasVisiveis[0] ?? null;
-
-  const operadorEfetivo =
-    operadorSelecionado ||
-    (rotaAtiva?.operador_id && /^\d+$/.test(rotaAtiva.operador_id)
-      ? rotaAtiva.operador_id
-      : operadores[0]
-      ? String(operadores[0].id)
-      : '');
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -130,6 +125,7 @@ export function VistaRotas({
       [rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude],
     ];
 
+    // Linha laranja fiel ao mockup do Figma
     L.polyline(pontos, { color: '#f97316', weight: 4 }).addTo(group);
 
     L.circleMarker([rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude], {
@@ -220,53 +216,22 @@ export function VistaRotas({
 
   function moverParagem(index: number, direcao: -1 | 1) {
     if (!rotaAtiva) return;
-    setParagensRascunho(rotaAtiva.paragens.map((p) => ({ ...p })));
-    setModoAjustar(true);
-  }
-
-  function moverParagem(index: number, direcao: -1 | 1) {
+    const copia = [...rotaAtiva.paragens];
     const alvo = index + direcao;
-    if (alvo < 0 || alvo >= paragensRascunho.length) return;
-    const copia = [...paragensRascunho];
+    if (alvo < 0 || alvo >= copia.length) return;
     [copia[index], copia[alvo]] = [copia[alvo], copia[index]];
-    setParagensRascunho(copia.map((p, idx) => ({ ...p, ordem: idx + 1 })));
+    onAjustarParagens(
+      rotaAtiva.id,
+      copia.map((p, idx) => ({ ...p, ordem: idx + 1 })),
+    );
   }
 
   function removerParagem(contentorId: string) {
-    if (paragensRascunho.length <= 1) return;
-    const filtradas = paragensRascunho
+    if (!rotaAtiva || rotaAtiva.paragens.length <= 1) return;
+    const filtradas = rotaAtiva.paragens
       .filter((p) => p.contentor_id !== contentorId)
       .map((p, idx) => ({ ...p, ordem: idx + 1 }));
-    setParagensRascunho(filtradas);
-  }
-
-  async function guardarAjusteParagens() {
-    if (!rotaAtiva || paragensRascunho.length === 0) return;
-    const ok = await onAjustarParagens(rotaAtiva.id, paragensRascunho);
-    if (ok !== false) {
-      setModoAjustar(false);
-    }
-  }
-
-  async function confirmarAprovacao() {
-    if (!rotaAtiva) return;
-    const idNumerico = Number(operadorEfetivo);
-    if (!Number.isInteger(idNumerico) || idNumerico < 1) return;
-    await onAprovarRota(rotaAtiva.id, idNumerico);
-  }
-
-  async function confirmarRecolhaAtual(paragem: ParagemRota) {
-    if (!rotaAtiva) return;
-    const textoObs = observacoesRecolha.trim();
-    const ok = await onRegistarRecolha(
-      rotaAtiva.id,
-      paragem.id,
-      paragem.contentor_id,
-      textoObs.length > 0 ? textoObs : undefined,
-    );
-    if (ok !== false) {
-      setObservacoesRecolha('');
-    }
+    onAjustarParagens(rotaAtiva.id, filtradas);
   }
 
   const bannerErro = erro ? (
@@ -290,7 +255,7 @@ export function VistaRotas({
       className="tc-card"
       style={{
         borderColor: 'rgba(184, 225, 122, 0.45)',
-        backgroundColor: 'rgba(64, 86, 59, 0.85)',
+        backgroundColor: 'rgba(62, 124, 36, 0.35)',
         color: 'var(--accent-lime)',
         fontSize: '14px',
       }}
@@ -303,6 +268,7 @@ export function VistaRotas({
     return (
       <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {bannerErro}
+        {bannerSucesso}
         <div className="tc-card">
           <p style={{ margin: 0, color: 'var(--text-secondary)' }}>A carregar rotas...</p>
         </div>
@@ -353,21 +319,22 @@ export function VistaRotas({
     );
   }
 
-  // ECRÃ: Ajustar rota (PUT /exp/rotas/{id}/ajustar)
+  // ECRÃ: Ajustar rota (Portátil · 18 · Ajustar rota.png)
   if (modoAjustar && perfil === 'SUPERVISOR') {
     return (
       <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {bannerErro}
+        {bannerSucesso}
         <div>
           <h2 style={{ margin: '0 0 6px 0', color: 'var(--accent-lime)', fontSize: '20px' }}>
             {tituloRota(rotaAtiva.id)} · Em edição
           </h2>
           <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '14px' }}>
-            Defina a ordem antes de voltar à aprovação (mínimo 1 paragem).
+            Defina a ordem antes de voltar à aprovação.
           </p>
         </div>
 
-        {paragensRascunho.map((p, idx) => (
+        {rotaAtiva.paragens.map((p, idx) => (
           <div key={p.contentor_id} className="tc-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <strong style={{ fontSize: '15px' }}>
               {p.ordem} · {p.contentor_id}
@@ -383,7 +350,7 @@ export function VistaRotas({
                 type="button"
                 className="tc-btn-dark"
                 disabled={aSubmeter || idx === 0}
-                style={{ opacity: idx === 0 ? 0.45 : 1 }}
+                style={{ opacity: aSubmeter || idx === 0 ? 0.45 : 1 }}
                 onClick={() => moverParagem(idx, -1)}
               >
                 Subir
@@ -391,8 +358,8 @@ export function VistaRotas({
               <button
                 type="button"
                 className="tc-btn-dark"
-                disabled={aSubmeter || idx === paragensRascunho.length - 1}
-                style={{ opacity: idx === paragensRascunho.length - 1 ? 0.45 : 1 }}
+                disabled={aSubmeter || idx === rotaAtiva.paragens.length - 1}
+                style={{ opacity: aSubmeter || idx === rotaAtiva.paragens.length - 1 ? 0.45 : 1 }}
                 onClick={() => moverParagem(idx, 1)}
               >
                 Descer
@@ -400,8 +367,8 @@ export function VistaRotas({
               <button
                 type="button"
                 className="tc-btn-dark"
-                disabled={aSubmeter || paragensRascunho.length <= 1}
-                style={{ opacity: paragensRascunho.length <= 1 ? 0.45 : 1 }}
+                disabled={aSubmeter || rotaAtiva.paragens.length <= 1}
+                style={{ opacity: aSubmeter || rotaAtiva.paragens.length <= 1 ? 0.45 : 1 }}
                 onClick={() => removerParagem(p.contentor_id)}
               >
                 Remover
@@ -411,25 +378,17 @@ export function VistaRotas({
         ))}
 
         <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
-          Ao guardar, a distância é recalculada e a rota mantém-se em estado GERADA para aprovação.
+          Inclui todos os contentores &ge;80%. Início/fim no depósito; ordem ORS. Se ORS falhar, fallback por vizinho mais próximo e rota não otimizada.
         </p>
 
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+        <div>
           <button
             type="button"
             className="tc-btn-primary"
-            disabled={aSubmeter || paragensRascunho.length === 0}
-            onClick={() => void guardarAjusteParagens()}
-          >
-            {aSubmeter ? 'A guardar...' : 'Guardar e voltar à aprovação'}
-          </button>
-          <button
-            type="button"
-            className="tc-btn-secondary"
             disabled={aSubmeter}
             onClick={() => setModoAjustar(false)}
           >
-            Cancelar
+            Guardar e voltar à aprovação
           </button>
         </div>
       </div>
@@ -439,6 +398,7 @@ export function VistaRotas({
   const recolhasFeitas = rotaAtiva.paragens.filter((p) => p.recolhido).length;
   const proximaParagem = rotaAtiva.paragens.find((p) => !p.recolhido);
 
+  // ECRÃS: Rever rota / A minha rota / Recolha em curso
   return (
     <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {bannerErro}
@@ -505,7 +465,7 @@ export function VistaRotas({
         )}
       </div>
 
-      {/* Mapa Centrado */}
+      {/* Mapa Centrado (igual ao mockup) */}
       <div style={{ maxWidth: '640px', width: '100%', margin: '0 auto' }}>
         <div
           ref={mapContainerRef}
@@ -527,7 +487,7 @@ export function VistaRotas({
         </div>
       </div>
 
-      {/* Fluxo de Recolha (OPERADOR com rota EM_CURSO) */}
+      {/* Lista de Paragens (ou Cartão de Recolha Ativa quando EM_CURSO) */}
       {perfil === 'OPERADOR' && rotaAtiva.estado === 'EM_CURSO' && proximaParagem ? (
         <>
           <div className="tc-card">
@@ -543,21 +503,13 @@ export function VistaRotas({
             </div>
           </div>
 
-          <div className="tc-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <strong style={{ fontSize: '15px' }}>
+          <div className="tc-card">
+            <strong style={{ fontSize: '15px', display: 'block', marginBottom: '4px' }}>
               Registar recolha de {proximaParagem.contentor_id}?
             </strong>
             <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
               Ao confirmar, a recolha resolve os alertas do contentor e atualiza a última recolha. A última paragem conclui a rota.
             </span>
-            <input
-              className="tc-input"
-              type="text"
-              placeholder="Observações da recolha (opcional)"
-              value={observacoesRecolha}
-              disabled={aSubmeter}
-              onChange={(e) => setObservacoesRecolha(e.target.value)}
-            />
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -566,7 +518,13 @@ export function VistaRotas({
               className="tc-btn-primary"
               disabled={aSubmeter}
               style={{ minWidth: '260px' }}
-              onClick={() => void confirmarRecolhaAtual(proximaParagem)}
+              onClick={() =>
+                onRegistarRecolha(
+                  rotaAtiva.id,
+                  proximaParagem.contentor_id,
+                  proximaParagem.id,
+                )
+              }
             >
               {aSubmeter ? 'A registar recolha...' : 'Confirmar recolha'}
             </button>
@@ -601,88 +559,69 @@ export function VistaRotas({
             </div>
           </div>
 
-          {/* Ações do Supervisor: Ajustar ordem + Aprovar e atribuir operador */}
-          {perfil === 'SUPERVISOR' && rotaAtiva.estado === 'GERADA' && (
-            <div
-              className="tc-card"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '12px',
-              }}
-            >
-              <div style={{ width: '100%', maxWidth: '340px' }}>
-                <label
-                  htmlFor="select-operador-rota"
-                  style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}
-                >
-                  Operador a atribuir
-                </label>
-                {operadores.length > 0 ? (
+          {/* Botões de Ação Centrados */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+            {perfil === 'SUPERVISOR' && rotaAtiva.estado === 'GERADA' && (
+              <>
+                <div style={{ width: '100%', maxWidth: '280px' }}>
+                  <label
+                    htmlFor="select-operador-rota"
+                    style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}
+                  >
+                    Atribuir ao operador
+                  </label>
                   <select
                     id="select-operador-rota"
                     className="tc-input"
-                    value={operadorEfetivo}
-                    disabled={aSubmeter}
-                    onChange={(e) => setOperadorSelecionado(e.target.value)}
+                    value={operadorIdEfetivo}
+                    disabled={aSubmeter || operadores.length === 0}
+                    onChange={(e) => setOperadorSelecionadoId(e.target.value)}
                   >
-                    {operadores.map((op) => (
-                      <option key={op.id} value={String(op.id)} style={{ background: 'var(--bg-dark)' }}>
-                        #{op.id} · {op.nome}
-                        {op.empresa ? ` (${op.empresa.nome})` : ''}
-                      </option>
-                    ))}
+                    {operadores.length === 0 ? (
+                      <option value="">Sem operadores ativos</option>
+                    ) : (
+                      operadores.map((op) => (
+                        <option key={op.id} value={String(op.id)} style={{ background: 'var(--bg-dark)' }}>
+                          {op.nome}
+                        </option>
+                      ))
+                    )}
                   </select>
-                ) : (
-                  <input
-                    id="select-operador-rota"
-                    className="tc-input"
-                    type="number"
-                    min={1}
-                    placeholder="ID do operador (ex: 3)"
-                    value={operadorEfetivo}
-                    disabled={aSubmeter}
-                    onChange={(e) => setOperadorSelecionado(e.target.value)}
-                  />
-                )}
-              </div>
+                </div>
 
-              <button
-                type="button"
-                className="tc-btn-secondary"
-                disabled={aSubmeter}
-                style={{ minWidth: '280px' }}
-                onClick={iniciarEdicaoParagens}
-              >
-                Ajustar ordem
-              </button>
-              <button
-                type="button"
-                className="tc-btn-primary"
-                disabled={aSubmeter || !operadorEfetivo || Number(operadorEfetivo) < 1}
-                style={{ minWidth: '280px' }}
-                onClick={() => void confirmarAprovacao()}
-              >
-                {aSubmeter ? 'A aprovar...' : 'Aprovar e atribuir'}
-              </button>
-            </div>
-          )}
+                <button
+                  type="button"
+                  className="tc-btn-secondary"
+                  disabled={aSubmeter}
+                  style={{ minWidth: '280px' }}
+                  onClick={() => setModoAjustar(true)}
+                >
+                  Ajustar ordem
+                </button>
+                <button
+                  type="button"
+                  className="tc-btn-primary"
+                  disabled={aSubmeter || !operadorIdEfetivo}
+                  style={{ minWidth: '280px' }}
+                  onClick={() => onAprovarRota(rotaAtiva.id, Number(operadorIdEfetivo))}
+                >
+                  {aSubmeter ? 'A aprovar...' : 'Aprovar e atribuir'}
+                </button>
+              </>
+            )}
 
-          {/* Ação do Operador: Iniciar rota */}
-          {perfil === 'OPERADOR' && rotaAtiva.estado === 'APROVADA' && (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
+            {perfil === 'OPERADOR' && rotaAtiva.estado === 'APROVADA' && (
               <button
                 type="button"
                 className="tc-btn-primary"
                 disabled={aSubmeter}
                 style={{ minWidth: '280px' }}
-                onClick={() => void onIniciarRota(rotaAtiva.id)}
+                onClick={() => onIniciarRota(rotaAtiva.id)}
               >
                 {aSubmeter ? 'A iniciar...' : 'Iniciar rota'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </>
       )}
     </div>
