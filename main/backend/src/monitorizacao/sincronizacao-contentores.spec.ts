@@ -16,6 +16,8 @@ class RepositorioMemoria
   alertas: Alerta[] = [];
   falha = false;
   emTransacao = false;
+  // Whether each resolve ran inside the transaction.
+  resolucoes: boolean[] = [];
 
   async executar<T>(fn: (tx: TxContentores) => Promise<T>): Promise<T> {
     if (this.falha) throw new Error('db em baixo');
@@ -47,6 +49,7 @@ class RepositorioMemoria
     return Promise.resolve();
   }
   resolverAlertasAbertos(contentorId: string) {
+    this.resolucoes.push(this.emTransacao);
     const abertos = this.alertas.filter(
       (a) =>
         a.contentorId === contentorId && ESTADOS_ABERTOS.includes(a.estado),
@@ -321,6 +324,7 @@ describe('SincronizacaoContentores', () => {
         JSON.stringify({ op: 'REMOVIDO', contentor_id: 'CNT-1' }),
       );
 
+      expect(repo.resolucoes).toEqual([true]);
       expect(
         publicador.publicados.map(({ topico, emTransacao }) => ({
           topico,
