@@ -68,6 +68,9 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 46. [[46 Trajeto pedido só quando a rota ou a ordem mudam|Trajeto pedido só quando a rota ou a ordem mudam]] — *KAN-110 · 2026-12-10*
 47. [[47 Modo de teste ROTAS_TESTE para gerar rotas repetidas no mesmo dia|Modo de teste ROTAS_TESTE para gerar rotas repetidas no mesmo dia]] — *KAN-111 · 2026-12-10*
 48. [[48 Mensagem de conflito da rota do dia com data DD-MM-AAAA e estado legível|Mensagem de conflito da rota do dia com data DD/MM/AAAA e estado legível]] — *KAN-111 · 2026-12-10*
+49. [[49 Ações sobre alertas respeitam os tipos visíveis ao perfil|Ações sobre alertas respeitam os tipos visíveis ao perfil]] — *KAN-101 · 2026-12-10*
+50. [[50 Reconhecer e resolver alertas com update condicional|Reconhecer e resolver alertas com update condicional]] — *KAN-100 · 2026-12-10*
+51. [[51 Limites de tempo no pool do Postgres e fim do Prisma limitado|Limites de tempo no pool do Postgres e fim do Prisma limitado]] — *KAN-109 · 2026-12-10*
 52. [[52 Remover um contentor resolve os seus alertas abertos|Remover um contentor resolve os seus alertas abertos]] — *KAN-104 · 2026-12-10*
 
 ## Temas
