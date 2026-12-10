@@ -28,6 +28,7 @@ export interface Alerta {
 export type EstadoRota = 'GERADA' | 'APROVADA' | 'EM_CURSO' | 'CONCLUIDA';
 
 export interface ParagemRota {
+  id?: number;
   ordem: number;
   contentor_id: string;
   zona: string;
