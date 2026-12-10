@@ -353,7 +353,11 @@ async function carregarContentores() {
     marcadores.clear();
     for (const c of lista) {
       const marker = L.marker(c.localizacao, { icon: criarDivIcon('#9eb09c', false) }).bindTooltip('').addTo(mapa);
-      marker.on('click', () => (c.simulado ? selecionar(c.sensor_id) : abrirAdicionar(c.id)));
+      marker.on('click', () => {
+        if (c.simulado) return selecionar(c.sensor_id);
+        if (c.sensor_id) return abrirAdicionar(c.id);
+        mensagem.textContent = `Contentor ${c.id} sem sensor: não pode ser simulado`;
+      });
       marcadores.set(c.id, { marker, c });
     }
     pintarMarcadores();
