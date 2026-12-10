@@ -1,11 +1,11 @@
 ---
-decisao: 30
+decisao: 35
 data: 2026-12-09
 tickets:
   - KAN-74
 ---
 
-# 30. Sondas live e ready nos serviços do backend
+# 35. Sondas live e ready nos serviços do backend
 
 *KAN-74 · 2026-12-09*
 
@@ -18,7 +18,7 @@ tickets:
 - **PostgreSQL:** um `SELECT 1` com o utilizador da base de dados do próprio serviço ([[22 Migrações da base de dados no Kubernetes|22]]). Esse utilizador só tem password depois do Job `migrate`, por isso passar a verificação quer dizer também que as migrações correram.
 - **MQTT:** um indicador que lê se o cliente MQTT do serviço está ligado. Cada serviço MQTT expõe só isso (`EstadoMqtt`), e o indicador não mexe no cliente.
 - **Cada verificação desiste ao fim de 2 s** e a `ready` responde 503, com o corpo do terminus a dizer qual falhou e o erro da base de dados.
-- **Uma verificação da base de dados de cada vez:** o timeout não cancela a consulta, que fica com a sua ligação do pool. Enquanto um `SELECT 1` está pendurado, as verificações seguintes falham logo, em vez de ocuparem mais ligações. A verificação é um só provider no módulo Prisma global, partilhado pela readiness e pelo consumidor da Monitorização ([[31 Arranque dos serviços em qualquer ordem|31]]).
+- **Uma verificação da base de dados de cada vez:** o timeout não cancela a consulta, que fica com a sua ligação do pool. Enquanto um `SELECT 1` está pendurado, as verificações seguintes falham logo, em vez de ocuparem mais ligações. A verificação é um só provider no módulo Prisma global, partilhado pela readiness e pelo consumidor da Monitorização ([[36 Arranque dos serviços em qualquer ordem|36]]).
 - **Sem `startupProbe`:** o arranque não bloqueia, por isso não é preciso.
 - **Atalho:** uma consulta que nunca termina (por exemplo, uma ligação TCP meio aberta) deixa a `ready` em baixo até terminar. Fica na KAN-109, que limita a própria consulta e o `$disconnect()`.
 - **Testes:** os três serviços arrancam nos testes e2e com o Prisma e o `mqtt` simulados. A `live` responde 200 com tudo em baixo, a `ready` segue a matriz, e uma base de dados pendurada dá 503 em menos de 3 s sem abrir uma segunda consulta.

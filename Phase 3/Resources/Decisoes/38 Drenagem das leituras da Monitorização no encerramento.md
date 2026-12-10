@@ -1,17 +1,17 @@
 ---
-decisao: 33
+decisao: 38
 data: 2026-12-09
 tickets:
   - KAN-74
 ---
 
-# 33. Drenagem das leituras da Monitorização no encerramento
+# 38. Drenagem das leituras da Monitorização no encerramento
 
 *KAN-74 · 2026-12-09*
 
 **Porquê:** a decisão [[20 Sessão MQTT da Monitorização apagada no encerramento|20]] apaga a sessão MQTT no encerramento, mas as leituras que ainda estavam a ser processadas não recebiam PUBACK e eram apagadas com ela (o atalho registado nessa decisão). Num rollout perdiam-se leituras.
 
-- **Ordem no encerramento do `MqttService`** (no passo 3 da decisão [[32 Encerramento gracioso dos serviços do backend|32]]):
+- **Ordem no encerramento do `MqttService`** (no passo 3 da decisão [[37 Encerramento gracioso dos serviços do backend|37]]):
   1. Sai dos três grupos `$share` (unsubscribe), para as mensagens novas irem para as réplicas vivas. Com o broker desligado salta este passo, porque o mqtt.js poria o unsubscribe em fila; com o broker ligado tem um limite de 2 s.
   2. Espera pelas leituras em processamento, até 10 s. Guarda as promessas dos handlers num conjunto e volta a lê-lo até ficar vazio. Porquê: as mensagens QoS 1 que o broker enviou antes de tratar o unsubscribe chegam depois de a espera começar.
   3. Termina o cliente com `sessionExpiryInterval: 0`, como na decisão 20.
