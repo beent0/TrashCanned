@@ -1,5 +1,5 @@
 // Live control of the simulator (KAN-71): global state and commands, free of MQTT and of the HTTP server so it can be tested alone.
-// Failures carry an HTTP-style status (400/404) only because that is the vocabulary the API answers with.
+// Failures carry an HTTP-style status (400/404/409/422/503; the HTTP layer adds 201/204) only because that is the vocabulary the API answers with.
 import { horaAcores, silencioso, taxaAtual } from './sim.js';
 
 const numero = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
