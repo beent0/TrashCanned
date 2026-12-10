@@ -313,6 +313,9 @@ function selecionar(sensorId) {
   pintarMarcadores();
 }
 
+// Leaflet tooltips take HTML and these ids come from the API.
+const escaparHtml = (t) => String(t).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
 // Updates existing markers in place; called on every poll.
 function pintarMarcadores() {
   for (const m of marcadores.values()) {
@@ -326,8 +329,8 @@ function pintarMarcadores() {
     }
     marker.setTooltipContent(
       c.simulado
-        ? `${c.id} · ${c.sensor_id} · ${nivel === undefined ? '?' : nivel.toFixed(1)}%`
-        : `${c.id} · ${c.sensor_id || 'sem sensor'} · não simulado`,
+        ? `${escaparHtml(c.id)} · ${escaparHtml(c.sensor_id)} · ${nivel === undefined ? '?' : nivel.toFixed(1)}%`
+        : `${escaparHtml(c.id)} · ${escaparHtml(c.sensor_id || 'sem sensor')} · não simulado`,
     );
   }
 }
