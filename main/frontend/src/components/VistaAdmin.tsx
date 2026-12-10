@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import type { Contentor, PerfilUtilizador } from '../types/trashcanned';
 import { SeletorLocalizacaoMapa } from './SeletorLocalizacaoMapa';
+import { listarTodasPaginas, PaginacaoNaoAutorizada } from '../paginacaoApi';
 
 export interface UtilizadorAdmin {
   id: number;
@@ -307,9 +308,11 @@ export function VistaAdmin({
     if (isOffline) return;
     setACarregarUsers(true);
     try {
-      const [resUsers, resEmpresas, resAuditoria] = await Promise.all([
-        fetch('/api/v1/exp/utilizadores?limit=100', {
-          headers: { Authorization: `Bearer ${token}` },
+      const [listaUsers, resEmpresas, resAuditoria] = await Promise.all([
+        listarTodasPaginas<UtilizadorAdmin>('/api/v1/exp/utilizadores', token, {
+          onHttpError: async (res) => {
+            throw new Error(await extrairMensagemErro(res, 'Erro ao carregar utilizadores.'));
+          },
         }),
         fetch('/api/v1/exp/empresas', {
           headers: { Authorization: `Bearer ${token}` },
@@ -319,18 +322,12 @@ export function VistaAdmin({
         }),
       ]);
 
-      if (resUsers.status === 401 || resEmpresas.status === 401 || resAuditoria.status === 401) {
+      if (resEmpresas.status === 401 || resAuditoria.status === 401) {
         onSessaoExpirada();
         return;
       }
 
-      if (!resUsers.ok) {
-        setErro(await extrairMensagemErro(resUsers, 'Erro ao carregar utilizadores.'));
-        return;
-      }
-
-      const paginaUsers = (await resUsers.json()) as { items: UtilizadorAdmin[] };
-      setUtilizadores(paginaUsers.items);
+      setUtilizadores(listaUsers);
 
       if (resEmpresas.ok) {
         setEmpresas((await resEmpresas.json()) as EmpresaItem[]);
@@ -339,8 +336,16 @@ export function VistaAdmin({
         setAuditoria((await resAuditoria.json()) as AuditoriaItem[]);
       }
       setErro(null);
-    } catch {
-      setErro('Sem ligação à API ao carregar utilizadores.');
+    } catch (err) {
+      if (err instanceof PaginacaoNaoAutorizada) {
+        onSessaoExpirada();
+        return;
+      }
+      setErro(
+        err instanceof Error && err.message !== 'Failed to fetch'
+          ? err.message
+          : 'Sem ligação à API ao carregar utilizadores.',
+      );
     } finally {
       setACarregarUsers(false);
     }
@@ -350,22 +355,23 @@ export function VistaAdmin({
     if (isOffline) return;
     setACarregarContentores(true);
     try {
-      const res = await fetch('/api/v1/exp/contentores?limit=100', {
-        headers: { Authorization: `Bearer ${token}` },
+      const items = await listarTodasPaginas<ContentorAdminDto>('/api/v1/exp/contentores', token, {
+        onHttpError: async (res) => {
+          throw new Error(await extrairMensagemErro(res, 'Erro ao carregar contentores.'));
+        },
       });
-      if (res.status === 401) {
+      setContentores(items);
+      setErro(null);
+    } catch (err) {
+      if (err instanceof PaginacaoNaoAutorizada) {
         onSessaoExpirada();
         return;
       }
-      if (!res.ok) {
-        setErro(await extrairMensagemErro(res, 'Erro ao carregar contentores.'));
-        return;
-      }
-      const pagina = (await res.json()) as { items: ContentorAdminDto[] };
-      setContentores(pagina.items);
-      setErro(null);
-    } catch {
-      setErro('Sem ligação à API ao carregar contentores.');
+      setErro(
+        err instanceof Error && err.message !== 'Failed to fetch'
+          ? err.message
+          : 'Sem ligação à API ao carregar contentores.',
+      );
     } finally {
       setACarregarContentores(false);
     }
@@ -375,22 +381,23 @@ export function VistaAdmin({
     if (isOffline) return;
     setACarregarSensores(true);
     try {
-      const res = await fetch('/api/v1/exp/sensores?limit=100', {
-        headers: { Authorization: `Bearer ${token}` },
+      const items = await listarTodasPaginas<SensorAdminDto>('/api/v1/exp/sensores', token, {
+        onHttpError: async (res) => {
+          throw new Error(await extrairMensagemErro(res, 'Erro ao carregar sensores.'));
+        },
       });
-      if (res.status === 401) {
+      setSensores(items);
+      setErro(null);
+    } catch (err) {
+      if (err instanceof PaginacaoNaoAutorizada) {
         onSessaoExpirada();
         return;
       }
-      if (!res.ok) {
-        setErro(await extrairMensagemErro(res, 'Erro ao carregar sensores.'));
-        return;
-      }
-      const pagina = (await res.json()) as { items: SensorAdminDto[] };
-      setSensores(pagina.items);
-      setErro(null);
-    } catch {
-      setErro('Sem ligação à API ao carregar sensores.');
+      setErro(
+        err instanceof Error && err.message !== 'Failed to fetch'
+          ? err.message
+          : 'Sem ligação à API ao carregar sensores.',
+      );
     } finally {
       setACarregarSensores(false);
     }

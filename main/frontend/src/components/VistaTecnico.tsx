@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import type { Calibracao, Contentor, EstadoSensor, Sensor } from '../types/trashcanned';
+import { listarTodasPaginas, PaginacaoNaoAutorizada } from '../paginacaoApi';
 
 interface VistaTecnicoProps {
   token: string;
@@ -146,19 +147,11 @@ export function VistaTecnico({
 
     setACarregar(true);
     try {
-      const res = await fetch('/api/v1/exp/sensores', {
-        headers: { Authorization: `Bearer ${token}` },
+      const lista = await listarTodasPaginas<SensorApi>('/api/v1/exp/sensores', token, {
+        onHttpError: () => {
+          throw new Error('Erro ao carregar a lista de dispositivos.');
+        },
       });
-      if (res.status === 401) {
-        onSessaoExpirada();
-        return;
-      }
-      if (!res.ok) {
-        setErro('Erro ao carregar a lista de dispositivos.');
-        return;
-      }
-      const dados = (await res.json()) as SensorApi[] | { items: SensorApi[] };
-      const lista = Array.isArray(dados) ? dados : dados.items ?? [];
 
       const mapeados: Sensor[] = lista.map((item) => {
         const contentorAssociado = contentores.find((c) => c.sensor_id === item.id);
@@ -175,8 +168,16 @@ export function VistaTecnico({
 
       setSensores(mapeados);
       setErro(null);
-    } catch {
-      setErro('Sem ligação à API ao carregar dispositivos.');
+    } catch (err) {
+      if (err instanceof PaginacaoNaoAutorizada) {
+        onSessaoExpirada();
+        return;
+      }
+      setErro(
+        err instanceof Error && err.message === 'Erro ao carregar a lista de dispositivos.'
+          ? err.message
+          : 'Sem ligação à API ao carregar dispositivos.',
+      );
     } finally {
       setACarregar(false);
     }
@@ -329,7 +330,6 @@ export function VistaTecnico({
           ? {
               ...s,
               ultima_calibracao: novaCalibracao.data_calibracao,
-              // The form sends no novo_estado, so the server marks the sensor FUNCIONAL.
               estado: 'FUNCIONAL',
               calibracoes: [novaCalibracao, ...(s.calibracoes ?? [])],
             }
