@@ -242,4 +242,85 @@ describe('ProcessInventarioService', () => {
       sensor_associado_em: '2026-12-07T12:00:00.000Z',
     });
   });
+
+  describe('criarCalibracao', () => {
+    const entrada = {
+      data: '2026-12-08T10:00:00.000Z',
+      leitura_referencia: 50,
+      correcao_pp: 1.5,
+      novo_estado: SensorEstado.FUNCIONAL,
+      tecnico_id: 15,
+    };
+    const calibracao = {
+      id: 1,
+      sensor_id: 'SNS-MIR-005A',
+      tecnico_nome: 'Técnico',
+      observacoes: null,
+      ...entrada,
+    };
+    const sensor = (contentorId: string | null) => ({
+      id: 'SNS-MIR-005A',
+      contentor_id: contentorId,
+    });
+    const ok = (corpo: unknown, status = 200) => ({
+      ok: true,
+      status,
+      json: () => Promise.resolve(corpo),
+    });
+
+    it('publica a correção ao contentor do sensor sem op nem contentor', async () => {
+      fetchSpy
+        .mockResolvedValueOnce(ok(calibracao, 201))
+        .mockResolvedValueOnce(ok(sensor('CNT-MIR-005')));
+
+      const res = await service.criarCalibracao('SNS-MIR-005A', entrada);
+
+      expect(res).toEqual(calibracao);
+      const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      expect(url).toContain('/system/sensores/SNS-MIR-005A/calibracoes');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual(entrada);
+      expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
+        contentor_id: 'CNT-MIR-005',
+        sensor_id: 'SNS-MIR-005A',
+        correcao_pp: 1.5,
+      });
+    });
+
+    it('não publica nada se o sensor não tem contentor', async () => {
+      fetchSpy
+        .mockResolvedValueOnce(ok(calibracao, 201))
+        .mockResolvedValueOnce(ok(sensor(null)));
+
+      await service.criarCalibracao('SNS-MIR-005A', entrada);
+
+      expect(mqttMock.publicarContentorAtualizado).not.toHaveBeenCalled();
+    });
+
+    it('devolve a calibração guardada mesmo se a publicação falhar (evita duplicados ao repetir)', async () => {
+      fetchSpy
+        .mockResolvedValueOnce(ok(calibracao, 201))
+        .mockResolvedValueOnce(ok(sensor('CNT-MIR-005')));
+      mqttMock.publicarContentorAtualizado.mockRejectedValueOnce(
+        new Error('broker em baixo'),
+      );
+
+      await expect(
+        service.criarCalibracao('SNS-MIR-005A', entrada),
+      ).resolves.toEqual(calibracao);
+    });
+
+    it('propaga o erro da System API e não publica', async () => {
+      fetchSpy.mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: () => Promise.resolve({ message: 'Campo data inválido.' }),
+      });
+
+      await expect(
+        service.criarCalibracao('SNS-MIR-005A', entrada),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(mqttMock.publicarContentorAtualizado).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -68,6 +68,30 @@ export interface SensorPatchDto {
   estado?: SensorEstado;
 }
 
+export interface CalibracaoInputDto {
+  data: string;
+  leitura_referencia: number;
+  correcao_pp: number;
+  observacoes?: string | null;
+  novo_estado?: SensorEstado;
+}
+
+export interface CalibracaoCreateDto extends CalibracaoInputDto {
+  tecnico_id: number;
+}
+
+export interface CalibracaoDto {
+  id: number;
+  sensor_id: string;
+  tecnico_id: number;
+  tecnico_nome: string;
+  data: string;
+  leitura_referencia: number;
+  correcao_pp: number;
+  observacoes: string | null;
+  novo_estado: SensorEstado;
+}
+
 export interface ContentorAtualizadoEvento {
   op?: 'CRIADO' | 'ALTERADO' | 'REMOVIDO';
   contentor_id: string;
