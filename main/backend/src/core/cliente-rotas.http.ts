@@ -49,7 +49,7 @@ export class ClienteRotasHttp implements ClienteRotas {
 
   contentoresPendentes(ignorar?: RotaDoDia): Promise<string[]> {
     const query = ignorar
-      ? `?data=${ignorar.data}&deposito_id=${ignorar.depositoId}`
+      ? `?${new URLSearchParams({ data: ignorar.data, deposito_id: String(ignorar.depositoId) })}`
       : '';
     return chamarServicoInterno<string[]>(
       urlSystem(),
