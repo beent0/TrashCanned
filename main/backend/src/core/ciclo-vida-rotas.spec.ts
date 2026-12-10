@@ -15,6 +15,7 @@ import {
   RotaDto,
   SubstituicaoParagensDto,
 } from './rotas.types';
+import { PedidoDirecoes, RespostaDirecoes } from './otimizacao-ors';
 
 // Winter: 2026-12-08 09:00 UTC is 08:00 in the Azores, same day.
 const AGORA = new Date('2026-12-08T09:00:00Z');
@@ -58,6 +59,13 @@ class ClienteEmMemoria implements ClienteCicloVidaRotas {
   // Sensor attached to each container, as System reads it with the pickup.
   sensores: Record<string, string> = {};
   erroAoEscrever?: Error;
+  respostaDirecoes: RespostaDirecoes | null = null;
+  pedidosDirecoes: PedidoDirecoes[] = [];
+
+  direcoes(pedido: PedidoDirecoes) {
+    this.pedidosDirecoes.push(pedido);
+    return Promise.resolve(this.respostaDirecoes);
+  }
 
   guardar(rota: RotaDto) {
     this.rotas.set(rota.id, structuredClone(rota));
@@ -260,8 +268,12 @@ describe('CicloVidaRotas', () => {
       }
     });
 
-    it("keeps the supervisor's order, renumbers it 1…n, re-estimates in a straight line and announces it", async () => {
+    it("keeps the supervisor's order, uses ORS road distance and duration when available and announces it", async () => {
       cliente.guardar(rotaBase());
+      cliente.respostaDirecoes = {
+        distancia_total_km: 942.3,
+        duracao_total_min: 615,
+      };
 
       const rota = await ciclo.ajustar(18, [
         { contentor_id: 'B', ordem: 9 },
@@ -269,6 +281,53 @@ describe('CicloVidaRotas', () => {
         { contentor_id: 'A', ordem: 7 },
       ]);
 
+      expect(cliente.pedidosDirecoes).toEqual([
+        {
+          ponto_partida: [0, 0],
+          paragens: [
+            [0, 3],
+            [0, 1],
+            [0, 2],
+          ],
+        },
+      ]);
+      expect(cliente.substituicoes).toEqual([
+        {
+          id: 18,
+          pedido: {
+            paragens: [
+              { contentor_id: 'C', ordem: 1 },
+              { contentor_id: 'A', ordem: 2 },
+              { contentor_id: 'B', ordem: 3 },
+            ],
+            distancia_estimada_km: 942.3,
+            otimizada: false,
+            duracao_estimada_min: 615,
+          },
+        },
+      ]);
+      expect(rota).toMatchObject({
+        estado: RotaEstado.GERADA,
+        otimizada: false,
+        distancia_estimada_km: 942.3,
+        duracao_estimada_min: 615,
+      });
+      expect(publicador.eventos).toEqual([
+        { topico: 'rota.atualizada', payload: rota },
+      ]);
+    });
+
+    it('falls back to straight-line distance when ORS /directions is unavailable', async () => {
+      cliente.guardar(rotaBase());
+      cliente.respostaDirecoes = null;
+
+      const rota = await ciclo.ajustar(18, [
+        { contentor_id: 'B', ordem: 9 },
+        { contentor_id: 'C', ordem: 5 },
+        { contentor_id: 'A', ordem: 7 },
+      ]);
+
+      expect(cliente.pedidosDirecoes).toHaveLength(1);
       // Depot → C → A → B → depot: 3 + 2 + 1 + 2 = 8 degrees = 889.56 km.
       expect(cliente.substituicoes).toEqual([
         {
@@ -288,6 +347,7 @@ describe('CicloVidaRotas', () => {
       expect(rota).toMatchObject({
         estado: RotaEstado.GERADA,
         otimizada: false,
+        distancia_estimada_km: 889.56,
         duracao_estimada_min: null,
       });
       expect(publicador.eventos).toEqual([
@@ -303,6 +363,7 @@ describe('CicloVidaRotas', () => {
         },
         (e: unknown) => e,
       );
+      expect(cliente.pedidosDirecoes).toEqual([]);
       expect(cliente.substituicoes).toEqual([]);
       expect(publicador.eventos).toEqual([]);
       if (!(erro instanceof HttpException)) throw erro;

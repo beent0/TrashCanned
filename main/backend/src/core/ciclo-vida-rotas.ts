@@ -26,6 +26,8 @@ import {
   SubstituicaoParagensDto,
 } from './rotas.types';
 
+import { PedidoDirecoes, RespostaDirecoes } from './otimizacao-ors';
+
 // What adjusting needs to know about a container: where it is.
 export interface ContentorRota {
   id: string;
@@ -51,6 +53,7 @@ export abstract class ClienteCicloVidaRotas {
   abstract contentor(id: string): Promise<ContentorRota | null>;
   abstract deposito(id: number): Promise<DepositoDto | null>;
   abstract contentoresPendentes(): Promise<string[]>;
+  abstract direcoes(pedido: PedidoDirecoes): Promise<RespostaDirecoes | null>;
   abstract atualizarRota(
     id: number,
     alteracao: AtualizacaoRotaDto,
@@ -155,6 +158,8 @@ export class CicloVidaRotas {
 
   // UC11: the supervisor's order is kept; the distance is the straight-line
   // loop from the depot until KAN-91 asks ORS for the road distance.
+  // UC11: keeps the supervisor's order; asks ORS /directions for road distance
+  // and duration, falling back to straight-line distance when ORS is unavailable (KAN-91).
   async ajustar(rotaId: number, paragens: unknown): Promise<RotaDto> {
     const ordenadas = lerParagens(paragens);
     const rota = await this.obterRota(rotaId);
@@ -190,17 +195,32 @@ export class CicloVidaRotas {
     if (!deposito) {
       throw new UnprocessableEntityException('O depósito da rota não existe.');
     }
+
+    const coordenadasParagens = encontrados.map((c) => c.localizacao);
+    const direcoes = await this.cliente.direcoes({
+      ponto_partida: deposito.localizacao,
+      paragens: coordenadasParagens,
+    });
+    if (!direcoes) {
+      this.logger.warn(
+        JSON.stringify({
+          evento: 'fallback_direcoes_rota',
+          rota_id: rotaId,
+          motivo: 'ors_indisponivel',
+        }),
+      );
+    }
+
     const ajustada = await this.cliente.substituirParagens(rotaId, {
       paragens: ordenadas.map((p, i) => ({
         contentor_id: p.contentor_id,
         ordem: i + 1,
       })),
-      distancia_estimada_km: distanciaCircuitoKm(
-        deposito.localizacao,
-        encontrados.map((c) => c.localizacao),
-      ),
+      distancia_estimada_km: direcoes
+        ? direcoes.distancia_total_km
+        : distanciaCircuitoKm(deposito.localizacao, coordenadasParagens),
       otimizada: false,
-      duracao_estimada_min: null,
+      duracao_estimada_min: direcoes ? direcoes.duracao_total_min : null,
     });
     await this.anunciarRota(ajustada);
     return ajustada;

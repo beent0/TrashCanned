@@ -1,8 +1,14 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  BadGatewayException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
 import { chamarServicoInterno, urlSystem } from '../servicos-internos';
 import { ClienteCicloVidaRotas, ContentorRota } from './ciclo-vida-rotas';
 import { ContentorDto } from './inventario.types';
+import { PedidoDirecoes, RespostaDirecoes } from './otimizacao-ors';
 import {
   AtualizacaoRotaDto,
   DepositoDto,
@@ -76,6 +82,25 @@ export class ClienteCicloVidaRotasHttp implements ClienteCicloVidaRotas {
       urlSystem(),
       '/system/rotas/contentores-pendentes',
     );
+  }
+
+  async direcoes(pedido: PedidoDirecoes): Promise<RespostaDirecoes | null> {
+    try {
+      return await chamarServicoInterno<RespostaDirecoes>(
+        urlSystem(),
+        '/system/otimizacao/direcoes',
+        { method: 'POST', body: pedido },
+      );
+    } catch (erro) {
+      if (
+        erro instanceof BadGatewayException ||
+        (erro instanceof HttpException &&
+          erro.getStatus() === (HttpStatus.SERVICE_UNAVAILABLE as number))
+      ) {
+        return null;
+      }
+      throw erro;
+    }
   }
 
   atualizarRota(id: number, alteracao: AtualizacaoRotaDto): Promise<RotaDto> {
