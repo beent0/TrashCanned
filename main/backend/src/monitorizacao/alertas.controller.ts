@@ -86,6 +86,20 @@ export class AlertasController {
     };
   }
 
+  @Get(':alertaId')
+  async obter(@Param('alertaId', ParseIntPipe) alertaId: number) {
+    if (alertaId < 1) {
+      throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
+    }
+    const alerta = await this.prisma.alerta.findUnique({
+      where: { id: alertaId },
+    });
+    if (!alerta) {
+      throw new NotFoundException('Alerta não encontrado.');
+    }
+    return alertaParaEvento(alerta);
+  }
+
   @Patch(':alertaId/reconhecer')
   async reconhecer(
     @Param('alertaId', ParseIntPipe) alertaId: number,
