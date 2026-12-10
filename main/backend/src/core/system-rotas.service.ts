@@ -22,6 +22,9 @@ import {
   SubstituicaoParagensDto,
 } from './rotas.types';
 
+// Two-key advisory lock space, apart from the route timer's (28, 1).
+const CHAVE_LOCK_APROVACAO: [number, number] = [95, 1];
+
 const rotaComParagens = {
   paragens: { orderBy: { ordem: 'asc' }, include: { recolha: true } },
 } satisfies Prisma.RotaInclude;
@@ -352,6 +355,28 @@ export class SystemRotasService {
     if (!operador?.ativo || operador.role !== Role.OPERADOR) {
       throw new UnprocessableEntityException(
         `O utilizador ${pedido.operador_id} não é um operador ativo.`,
+      );
+    }
+    // GERADA routes may share bins (generation skips only active ones), so
+    // approval is the gate; the lock queues approvals so both cannot pass (KAN-95).
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CHAVE_LOCK_APROVACAO[0]}::int, ${CHAVE_LOCK_APROVACAO[1]}::int)`;
+    // Row lock: a stop change cannot slip in between the bin check and the update.
+    if ((await this.bloquearRota(tx, id)) !== RotaEstado.GERADA) {
+      throw await this.semTransicao(tx, id);
+    }
+    const pendentes = new Set(await this.contentoresPendentes(tx));
+    const ocupados = (
+      await tx.paragem.findMany({
+        where: { rotaId: id },
+        orderBy: { ordem: 'asc' },
+        select: { contentorId: true },
+      })
+    )
+      .map((p) => p.contentorId)
+      .filter((c) => pendentes.has(c));
+    if (ocupados.length > 0) {
+      throw new ConflictException(
+        `Contentores já numa rota ativa: ${ocupados.join(', ')}.`,
       );
     }
     const { count } = await tx.rota.updateMany({

@@ -6,19 +6,27 @@ import { type Ponto, posicaoNoTrajeto } from '../simulador/posicaoNoTrajeto';
 // Demo truck (KAN-72): each leg takes the same time, whatever its length.
 const DURACAO_TRECHO_MS = 3000;
 
+export interface OperadorRota {
+  id: number;
+  nome: string;
+}
+
 interface Props {
   rotas: Rota[];
   perfil: PerfilUtilizador;
+  operadores?: OperadorRota[];
   aCarregar?: boolean;
   aGerar?: boolean;
+  aSubmeter?: boolean;
   erro?: string | null;
+  sucesso?: string | null;
   selecionadaId?: string;
   onSelecionarRota?: (rotaId: string) => void;
   onGerarRota?: () => void;
-  onAprovarRota: (rotaId: string) => void;
+  onAprovarRota: (rotaId: string, operadorId: number) => void;
   onAjustarParagens: (rotaId: string, novasParagens: ParagemRota[]) => void;
   onIniciarRota: (rotaId: string) => void;
-  onRegistarRecolha: (rotaId: string, contentorId: string) => void;
+  onRegistarRecolha: (rotaId: string, contentorId: string, paragemId?: number) => void;
   simuladorOperador?: boolean;
 }
 
@@ -36,9 +44,12 @@ function textoEstadoNivel(nivel: number | null): string {
 export function VistaRotas({
   rotas,
   perfil,
+  operadores = [],
   aCarregar = false,
   aGerar = false,
+  aSubmeter = false,
   erro = null,
+  sucesso = null,
   selecionadaId: selecionadaProp,
   onSelecionarRota,
   onGerarRota,
@@ -61,6 +72,14 @@ export function VistaRotas({
   };
 
   const [modoAjustar, setModoAjustar] = useState(false);
+  const [operadorSelecionadoId, setOperadorSelecionadoId] = useState<string>('');
+
+  const operadorIdEfetivo =
+    operadorSelecionadoId && operadores.some((op) => String(op.id) === operadorSelecionadoId)
+      ? operadorSelecionadoId
+      : operadores[0]
+      ? String(operadores[0].id)
+      : '';
 
   const rotaAtiva =
     rotasVisiveis.find((r) => r.id === selecionadaId) ?? rotasVisiveis[0] ?? null;
@@ -208,7 +227,7 @@ export function VistaRotas({
   }
 
   function removerParagem(contentorId: string) {
-    if (!rotaAtiva) return;
+    if (!rotaAtiva || rotaAtiva.paragens.length <= 1) return;
     const filtradas = rotaAtiva.paragens
       .filter((p) => p.contentor_id !== contentorId)
       .map((p, idx) => ({ ...p, ordem: idx + 1 }));
@@ -230,10 +249,26 @@ export function VistaRotas({
     </div>
   ) : null;
 
+  const bannerSucesso = sucesso ? (
+    <div
+      role="status"
+      className="tc-card"
+      style={{
+        borderColor: 'rgba(184, 225, 122, 0.45)',
+        backgroundColor: 'rgba(62, 124, 36, 0.35)',
+        color: 'var(--accent-lime)',
+        fontSize: '14px',
+      }}
+    >
+      {sucesso}
+    </div>
+  ) : null;
+
   if (aCarregar && !rotaAtiva) {
     return (
       <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {bannerErro}
+        {bannerSucesso}
         <div className="tc-card">
           <p style={{ margin: 0, color: 'var(--text-secondary)' }}>A carregar rotas...</p>
         </div>
@@ -245,6 +280,7 @@ export function VistaRotas({
     return (
       <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {bannerErro}
+        {bannerSucesso}
         <div
           className="tc-card"
           style={{
@@ -271,7 +307,7 @@ export function VistaRotas({
             <button
               type="button"
               className="tc-btn-primary"
-              disabled={aGerar}
+              disabled={aGerar || aSubmeter}
               onClick={onGerarRota}
               style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
             >
@@ -288,6 +324,7 @@ export function VistaRotas({
     return (
       <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {bannerErro}
+        {bannerSucesso}
         <div>
           <h2 style={{ margin: '0 0 6px 0', color: 'var(--accent-lime)', fontSize: '20px' }}>
             {tituloRota(rotaAtiva.id)} · Em edição
@@ -310,22 +347,30 @@ export function VistaRotas({
             </span>
             <div style={{ display: 'flex', gap: '10px' }}>
               <button
+                type="button"
                 className="tc-btn-dark"
-                disabled={idx === 0}
-                style={{ opacity: idx === 0 ? 0.45 : 1 }}
+                disabled={aSubmeter || idx === 0}
+                style={{ opacity: aSubmeter || idx === 0 ? 0.45 : 1 }}
                 onClick={() => moverParagem(idx, -1)}
               >
                 Subir
               </button>
               <button
+                type="button"
                 className="tc-btn-dark"
-                disabled={idx === rotaAtiva.paragens.length - 1}
-                style={{ opacity: idx === rotaAtiva.paragens.length - 1 ? 0.45 : 1 }}
+                disabled={aSubmeter || idx === rotaAtiva.paragens.length - 1}
+                style={{ opacity: aSubmeter || idx === rotaAtiva.paragens.length - 1 ? 0.45 : 1 }}
                 onClick={() => moverParagem(idx, 1)}
               >
                 Descer
               </button>
-              <button className="tc-btn-dark" onClick={() => removerParagem(p.contentor_id)}>
+              <button
+                type="button"
+                className="tc-btn-dark"
+                disabled={aSubmeter || rotaAtiva.paragens.length <= 1}
+                style={{ opacity: aSubmeter || rotaAtiva.paragens.length <= 1 ? 0.45 : 1 }}
+                onClick={() => removerParagem(p.contentor_id)}
+              >
                 Remover
               </button>
             </div>
@@ -337,7 +382,12 @@ export function VistaRotas({
         </p>
 
         <div>
-          <button className="tc-btn-primary" onClick={() => setModoAjustar(false)}>
+          <button
+            type="button"
+            className="tc-btn-primary"
+            disabled={aSubmeter}
+            onClick={() => setModoAjustar(false)}
+          >
             Guardar e voltar à aprovação
           </button>
         </div>
@@ -352,6 +402,7 @@ export function VistaRotas({
   return (
     <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {bannerErro}
+      {bannerSucesso}
 
       {/* Barra superior de seleção de rotas + botão Gerar rota para SUPERVISOR */}
       {(rotasVisiveis.length > 1 || (perfil === 'SUPERVISOR' && onGerarRota)) && (
@@ -383,7 +434,7 @@ export function VistaRotas({
             <button
               type="button"
               className="tc-btn-primary"
-              disabled={aGerar}
+              disabled={aGerar || aSubmeter}
               onClick={onGerarRota}
               style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
             >
@@ -463,11 +514,19 @@ export function VistaRotas({
 
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <button
+              type="button"
               className="tc-btn-primary"
+              disabled={aSubmeter}
               style={{ minWidth: '260px' }}
-              onClick={() => onRegistarRecolha(rotaAtiva.id, proximaParagem.contentor_id)}
+              onClick={() =>
+                onRegistarRecolha(
+                  rotaAtiva.id,
+                  proximaParagem.contentor_id,
+                  proximaParagem.id,
+                )
+              }
             >
-              Confirmar recolha
+              {aSubmeter ? 'A registar recolha...' : 'Confirmar recolha'}
             </button>
           </div>
         </>
@@ -500,34 +559,66 @@ export function VistaRotas({
             </div>
           </div>
 
-          {/* Botões de Ação Centrados (exatamente como nos mockups 14 e 17) */}
+          {/* Botões de Ação Centrados */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
             {perfil === 'SUPERVISOR' && rotaAtiva.estado === 'GERADA' && (
               <>
+                <div style={{ width: '100%', maxWidth: '280px' }}>
+                  <label
+                    htmlFor="select-operador-rota"
+                    style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}
+                  >
+                    Atribuir ao operador
+                  </label>
+                  <select
+                    id="select-operador-rota"
+                    className="tc-input"
+                    value={operadorIdEfetivo}
+                    disabled={aSubmeter || operadores.length === 0}
+                    onChange={(e) => setOperadorSelecionadoId(e.target.value)}
+                  >
+                    {operadores.length === 0 ? (
+                      <option value="">Sem operadores ativos</option>
+                    ) : (
+                      operadores.map((op) => (
+                        <option key={op.id} value={String(op.id)} style={{ background: 'var(--bg-dark)' }}>
+                          {op.nome}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
                 <button
+                  type="button"
                   className="tc-btn-secondary"
+                  disabled={aSubmeter}
                   style={{ minWidth: '280px' }}
                   onClick={() => setModoAjustar(true)}
                 >
                   Ajustar ordem
                 </button>
                 <button
+                  type="button"
                   className="tc-btn-primary"
+                  disabled={aSubmeter || !operadorIdEfetivo}
                   style={{ minWidth: '280px' }}
-                  onClick={() => onAprovarRota(rotaAtiva.id)}
+                  onClick={() => onAprovarRota(rotaAtiva.id, Number(operadorIdEfetivo))}
                 >
-                  Aprovar e atribuir
+                  {aSubmeter ? 'A aprovar...' : 'Aprovar e atribuir'}
                 </button>
               </>
             )}
 
             {perfil === 'OPERADOR' && rotaAtiva.estado === 'APROVADA' && (
               <button
+                type="button"
                 className="tc-btn-primary"
+                disabled={aSubmeter}
                 style={{ minWidth: '280px' }}
                 onClick={() => onIniciarRota(rotaAtiva.id)}
               >
-                Iniciar rota
+                {aSubmeter ? 'A iniciar...' : 'Iniciar rota'}
               </button>
             )}
           </div>

@@ -1,11 +1,11 @@
 ---
-decisao: 32
+decisao: 43
 data: 2026-12-09
 tickets:
   - KAN-64
 ---
 
-# 32. Câmara Municipal: API de integração só de leitura
+# 43. Câmara Municipal: API de integração só de leitura
 
 *KAN-64 · 2026-12-09*
 

@@ -92,11 +92,12 @@ export const ROTAS_MOCK: Rota[] = [
     estado: 'GERADA',
     otimizada: true,
     distancia_estimada_km: 14.2,
-    operador_id: 'OP-01',
+    operador_id: '1',
     operador_nome: 'Carlos Silva',
     deposito: { latitude: 37.7510, longitude: -25.6550 },
     paragens: [
       {
+        id: 1,
         ordem: 1,
         contentor_id: CONTENTORES_MOCK[0].id,
         zona: CONTENTORES_MOCK[0].zona,
@@ -106,6 +107,7 @@ export const ROTAS_MOCK: Rota[] = [
         recolhido: false,
       },
       {
+        id: 2,
         ordem: 2,
         contentor_id: CONTENTORES_MOCK[1].id,
         zona: CONTENTORES_MOCK[1].zona,
@@ -122,11 +124,12 @@ export const ROTAS_MOCK: Rota[] = [
     estado: 'APROVADA',
     otimizada: false,
     distancia_estimada_km: 22.8,
-    operador_id: 'OP-01',
+    operador_id: '1',
     operador_nome: 'Carlos Silva',
     deposito: { latitude: 37.7510, longitude: -25.6550 },
     paragens: [
       {
+        id: 3,
         ordem: 1,
         contentor_id: CONTENTORES_MOCK[2].id,
         zona: CONTENTORES_MOCK[2].zona,

@@ -83,18 +83,14 @@ export class ExperienceInventarioService {
     return dados as T;
   }
 
-  private async obterMapaMonitorizacao(
-    zona?: string,
-  ): Promise<Map<string, MonitorizacaoContentorItem>> {
-    const params = new URLSearchParams();
-    if (zona !== undefined && zona.trim() !== '') {
-      params.set('zona', zona.trim());
-    }
-    const qs = params.toString();
-
+  // Todos os níveis, sem zona: só o core decide que contentores pertencem
+  // a uma zona; aqui juntamos por id (KAN-96).
+  private async obterMapaMonitorizacao(): Promise<
+    Map<string, MonitorizacaoContentorItem>
+  > {
     const lista = await this.callService<MonitorizacaoContentorItem[]>(
       this.getMonitorizacaoUrl(),
-      `/process/monitorizacao/contentores${qs ? `?${qs}` : ''}`,
+      '/process/monitorizacao/contentores',
       'monitorizacao',
     );
     return new Map(lista.map((item) => [item.id, item]));
@@ -207,7 +203,7 @@ export class ExperienceInventarioService {
           `/process/contentores${qs ? `?${qs}` : ''}`,
           'core',
         ),
-        this.obterMapaMonitorizacao(zona),
+        this.obterMapaMonitorizacao(),
       ]);
 
       return {
@@ -223,7 +219,7 @@ export class ExperienceInventarioService {
 
     const [todosCore, mapaMon] = await Promise.all([
       this.carregarTodosContentoresCore(zona),
-      this.obterMapaMonitorizacao(zona),
+      this.obterMapaMonitorizacao(),
     ]);
 
     const filtrados = todosCore
@@ -274,7 +270,7 @@ export class ExperienceInventarioService {
     const zona = this.validarQueryString(rawZona, 'zona');
     const [todosCore, mapaMon] = await Promise.all([
       this.carregarTodosContentoresCore(zona),
-      this.obterMapaMonitorizacao(zona),
+      this.obterMapaMonitorizacao(),
     ]);
 
     return todosCore.map((c) => this.enriquecerContentor(c, mapaMon.get(c.id)));
