@@ -45,4 +45,11 @@ describe('configurarApp (trust proxy)', () => {
     expect((await login('10.0.0.1')).status).toBe(429);
     expect((await login('10.0.0.2')).status).toBe(401);
   });
+
+  it('usa só a entrada do proxy: um X-Forwarded-For forjado pelo cliente não muda o balde', async () => {
+    for (let i = 0; i < 5; i++) {
+      expect((await login('10.0.0.1')).status).toBe(401);
+    }
+    expect((await login('10.9.9.9, 10.0.0.1')).status).toBe(429);
+  });
 });
