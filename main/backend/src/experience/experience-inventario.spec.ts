@@ -134,12 +134,17 @@ describe('ExperienceInventarioService & ExperienceSensoresController', () => {
       });
     });
 
-    const pedidosMonitorizacao = () =>
-      fetchSpy.mock.calls
+    const esperaMonitorizacaoSemZona = () => {
+      const pedidos = fetchSpy.mock.calls
         .map(([input]) => new URL(input as string))
         .filter((url) =>
           url.pathname.endsWith('/process/monitorizacao/contentores'),
         );
+      expect(pedidos).not.toHaveLength(0);
+      for (const url of pedidos) {
+        expect(url.searchParams.has('zona')).toBe(false);
+      }
+    };
 
     it('zona=centro devolve os contentores do Centro com os seus níveis', async () => {
       const res = await service.listarContentores({ zona: 'centro' });
@@ -156,10 +161,7 @@ describe('ExperienceInventarioService & ExperienceSensoresController', () => {
           nivel_estado: 'NORMAL',
         }),
       ]);
-      expect(pedidosMonitorizacao()).not.toHaveLength(0);
-      for (const url of pedidosMonitorizacao()) {
-        expect(url.searchParams.has('zona')).toBe(false);
-      }
+      esperaMonitorizacaoSemZona();
     });
 
     it('zona=centro&estado=CRITICO devolve só os contentores críticos do Centro', async () => {
@@ -176,10 +178,7 @@ describe('ExperienceInventarioService & ExperienceSensoresController', () => {
           nivel_estado: 'CRITICO',
         }),
       ]);
-      expect(pedidosMonitorizacao()).not.toHaveLength(0);
-      for (const url of pedidosMonitorizacao()) {
-        expect(url.searchParams.has('zona')).toBe(false);
-      }
+      esperaMonitorizacaoSemZona();
     });
   });
 
