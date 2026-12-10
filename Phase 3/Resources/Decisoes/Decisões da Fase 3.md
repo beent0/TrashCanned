@@ -77,6 +77,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 55. [[55 Painel do simulador com o estilo do dashboard e mapa ao vivo|Painel do simulador com o estilo do dashboard e mapa ao vivo]] — *KAN-112 · 2026-12-10*
 56. [[56 Selecionar no mapa a localização de um contentor|Selecionar no mapa a localização de um contentor]] — *KAN-112 · 2026-12-10*
 57. [[57 Adicionar contentores ao simulador com a password MQTT do sensor|Adicionar contentores ao simulador com a password MQTT do sensor]] — *KAN-113 · 2026-12-10*
+58. [[58 Mapa da rota só se reenquadra quando a rota ou as paragens mudam|Mapa da rota só se reenquadra quando a rota ou as paragens mudam]] — *KAN-114 · 2026-12-10*
 
 ## Temas
 
