@@ -87,14 +87,6 @@ describe('ContentoresController (Monitorização)', () => {
     );
   });
 
-  it('filtra por zona', async () => {
-    findMany.mockResolvedValue([]);
-    await controller.listar({ zona: 'Lagoa' });
-    expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { removidoEm: null, zona: 'Lagoa' } }),
-    );
-  });
-
   it('filtra por uma lista de estados separada por vírgulas', async () => {
     findMany.mockResolvedValue([
       copia('A', '10.00'),

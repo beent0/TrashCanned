@@ -55,6 +55,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 38. [[38 Drenagem das leituras da Monitorização no encerramento|Drenagem das leituras da Monitorização no encerramento]] — *KAN-74 · 2026-12-09*
 39. [[39 Smoke test kind com readiness, recuperação e rollout|Smoke test kind com readiness, recuperação e rollout]] — *KAN-74 · 2026-12-09*
 35. [[35 Aprovação de rotas recusa contentores já numa rota ativa|Aprovação de rotas recusa contentores já numa rota ativa]] — *KAN-95 · 2026-12-10*
+36. [[36 Zona dos contentores decidida só pelo core|Zona dos contentores decidida só pelo core]] — *KAN-96 · 2026-12-10*
 
 ## Temas
 

@@ -2,9 +2,10 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { lerEstados, NivelEstado } from '../consultas';
 import { PrismaService } from '../prisma/prisma.service';
 
+// Sem filtro de zona: só o core decide que contentores pertencem a uma
+// zona (KAN-96).
 interface ListarQuery {
   estado?: string;
-  zona?: string;
 }
 
 // Mesma regra (>=) que os alertas de enchimento (decisão 17).
@@ -26,7 +27,7 @@ export class ContentoresController {
   async listar(@Query() query: ListarQuery) {
     const estados = lerEstados(query.estado);
     const linhas = await this.prisma.copiaContentor.findMany({
-      where: { removidoEm: null, ...(query.zona && { zona: query.zona }) },
+      where: { removidoEm: null },
       orderBy: { contentorId: 'asc' },
     });
 

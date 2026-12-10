@@ -65,6 +65,123 @@ describe('ExperienceInventarioService & ExperienceSensoresController', () => {
     });
   });
 
+  describe('filtro por zona em GET /exp/contentores (KAN-96)', () => {
+    const contentorCentro = (id: string) => ({
+      id,
+      zona: 'Centro',
+      localizacao: [37.74, -25.67],
+      capacidade_l: 1000,
+      limiar_aviso: 80,
+      limiar_critico: 95,
+      ultima_recolha: null,
+      sensor_id: null,
+    });
+
+    const niveis = [
+      {
+        id: 'Dumpster_01',
+        zona: 'Centro',
+        nivel_atual: 97,
+        nivel_estado: 'CRITICO',
+        sensor_id: null,
+      },
+      {
+        id: 'Dumpster_02',
+        zona: 'Centro',
+        nivel_atual: 40,
+        nivel_estado: 'NORMAL',
+        sensor_id: null,
+      },
+      {
+        id: 'Dumpster_09',
+        zona: 'Lagoa',
+        nivel_atual: 99,
+        nivel_estado: 'CRITICO',
+        sensor_id: null,
+      },
+    ];
+
+    const resposta = (corpo: unknown) => ({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(corpo),
+    });
+
+    // Core casa a zona por "contém, sem maiúsculas". A monitorização falsa
+    // ainda filtra por igualdade exata, como antes do KAN-96: se a experience
+    // voltar a enviar a zona, os níveis desaparecem e estes testes falham.
+    beforeEach(() => {
+      fetchSpy.mockImplementation((input: string) => {
+        const url = new URL(input);
+        if (url.pathname.endsWith('/process/contentores')) {
+          const items = [
+            contentorCentro('Dumpster_01'),
+            contentorCentro('Dumpster_02'),
+          ];
+          return Promise.resolve(
+            resposta({ items, page: 1, limit: 100, total: items.length }),
+          );
+        }
+        if (url.pathname.endsWith('/process/monitorizacao/contentores')) {
+          const zona = url.searchParams.get('zona');
+          return Promise.resolve(
+            resposta(
+              zona === null ? niveis : niveis.filter((n) => n.zona === zona),
+            ),
+          );
+        }
+        return Promise.reject(new Error(`URL inesperado: ${input}`));
+      });
+    });
+
+    const esperaMonitorizacaoSemZona = () => {
+      const pedidos = fetchSpy.mock.calls
+        .map(([input]) => new URL(input as string))
+        .filter((url) =>
+          url.pathname.endsWith('/process/monitorizacao/contentores'),
+        );
+      expect(pedidos).not.toHaveLength(0);
+      for (const url of pedidos) {
+        expect(url.searchParams.has('zona')).toBe(false);
+      }
+    };
+
+    it('zona=centro devolve os contentores do Centro com os seus níveis', async () => {
+      const res = await service.listarContentores({ zona: 'centro' });
+
+      expect(res.items).toEqual([
+        expect.objectContaining({
+          id: 'Dumpster_01',
+          nivel_atual: 97,
+          nivel_estado: 'CRITICO',
+        }),
+        expect.objectContaining({
+          id: 'Dumpster_02',
+          nivel_atual: 40,
+          nivel_estado: 'NORMAL',
+        }),
+      ]);
+      esperaMonitorizacaoSemZona();
+    });
+
+    it('zona=centro&estado=CRITICO devolve só os contentores críticos do Centro', async () => {
+      const res = await service.listarContentores({
+        zona: 'centro',
+        estado: 'CRITICO',
+      });
+
+      expect(res.total).toBe(1);
+      expect(res.items).toEqual([
+        expect.objectContaining({
+          id: 'Dumpster_01',
+          nivel_atual: 97,
+          nivel_estado: 'CRITICO',
+        }),
+      ]);
+      esperaMonitorizacaoSemZona();
+    });
+  });
+
   it('bloqueia TECNICO de alterar contentor_id em PATCH /exp/sensores/:id (403)', () => {
     expect(() =>
       sensoresController.atualizar(
