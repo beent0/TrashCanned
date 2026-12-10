@@ -56,6 +56,8 @@ export interface OperadorResumo {
   nome: string;
   email?: string;
   empresa?: { id: number; nome: string } | null;
+}
+
 export interface Calibracao {
   id: string;
   sensor_id: string;
