@@ -72,6 +72,10 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 50. [[50 Reconhecer e resolver alertas com update condicional|Reconhecer e resolver alertas com update condicional]] — *KAN-100 · 2026-12-10*
 51. [[51 Limites de tempo no pool do Postgres e fim do Prisma limitado|Limites de tempo no pool do Postgres e fim do Prisma limitado]] — *KAN-109 · 2026-12-10*
 52. [[52 Remover um contentor resolve os seus alertas abertos|Remover um contentor resolve os seus alertas abertos]] — *KAN-104 · 2026-12-10*
+53. [[53 Um só alerta de enchimento aberto por contentor|Um só alerta de enchimento aberto por contentor]] — *KAN-112 · 2026-12-10*
+54. [[54 ADMIN recebe o nível dos contentores em tempo real|ADMIN recebe o nível dos contentores em tempo real]] — *KAN-112 · 2026-12-10*
+55. [[55 Painel do simulador com o estilo do dashboard e mapa ao vivo|Painel do simulador com o estilo do dashboard e mapa ao vivo]] — *KAN-112 · 2026-12-10*
+56. [[56 Selecionar no mapa a localização de um contentor|Selecionar no mapa a localização de um contentor]] — *KAN-112 · 2026-12-10*
 
 ## Temas
 
