@@ -1820,6 +1820,34 @@ paths:
                   - items
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /process/alertas/{alertaId}:
+    get:
+      tags:
+      - Process - Monitorização e Alertas (microserviço)
+      summary: Obter alerta
+      description: Usado pela Experience para verificar o tipo do alerta antes de o reconhecer ou resolver.
+      security:
+      - serviceAuth: []
+      parameters:
+      - name: alertaId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 305
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alerta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /process/alertas/{alertaId}/reconhecer:
     patch:
       tags:
@@ -2931,7 +2959,7 @@ paths:
       tags:
       - Experience - Web App
       summary: Reconhecer alerta
-      description: 'Perfis: SUPERVISOR, OPERADOR, TECNICO.'
+      description: 'Perfis: SUPERVISOR, OPERADOR, TECNICO. Só para tipos de alerta visíveis ao perfil, como em GET /exp/alertas; outro tipo devolve 403.'
       x-roles:
       - SUPERVISOR
       - OPERADOR
@@ -2965,7 +2993,7 @@ paths:
       tags:
       - Experience - Web App
       summary: Resolver alerta
-      description: 'Perfis: SUPERVISOR, OPERADOR, TECNICO.'
+      description: 'Perfis: SUPERVISOR, OPERADOR, TECNICO. Só para tipos de alerta visíveis ao perfil, como em GET /exp/alertas; outro tipo devolve 403.'
       x-roles:
       - SUPERVISOR
       - OPERADOR
