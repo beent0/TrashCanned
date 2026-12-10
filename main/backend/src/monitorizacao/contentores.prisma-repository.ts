@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { Alerta, ESTADOS_ABERTOS } from './alertas';
 import {
   ContentoresRepository,
   CopiaContentorSync,
@@ -65,6 +66,13 @@ class TxPrisma implements TxContentores {
     await this.tx.copiaContentor.updateMany({
       where: { sensorId, contentorId: { not: excetoContentorId } },
       data: { sensorId: null, sensorAssociadoEm: null },
+    });
+  }
+
+  resolverAlertasAbertos(contentorId: string): Promise<Alerta[]> {
+    return this.tx.alerta.updateManyAndReturn({
+      where: { contentorId, estado: { in: ESTADOS_ABERTOS } },
+      data: { estado: 'RESOLVIDO', resolvidoPorId: null },
     });
   }
 }
