@@ -43,4 +43,3 @@ export class AuthModule implements OnModuleInit {
     validarSegredosAuth();
   }
 }
-
