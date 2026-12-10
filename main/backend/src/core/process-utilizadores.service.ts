@@ -1,5 +1,11 @@
-import { BadGatewayException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadGatewayException,
+  HttpException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { getInternalServiceToken, UtilizadorDto } from '../auth/auth.types';
+import { CoreMqttService } from './core-mqtt.service';
 import { PaginaDto } from './inventario.types';
 import {
   AuditoriaDto,
@@ -17,6 +23,10 @@ type PaginaUtilizadores = PaginaDto<UtilizadorDto>;
 
 @Injectable()
 export class ProcessUtilizadoresService {
+  private readonly logger = new Logger(ProcessUtilizadoresService.name);
+
+  constructor(private readonly mqtt: CoreMqttService) {}
+
   private getSystemBaseUrl(): string {
     if (process.env.SYSTEM_URL) {
       return process.env.SYSTEM_URL;
@@ -92,6 +102,10 @@ export class ProcessUtilizadoresService {
     );
   }
 
+  obterUtilizador(id: number): Promise<UtilizadorDto> {
+    return this.callSystem<UtilizadorDto>(`/utilizadores/${id}`);
+  }
+
   criarUtilizador(
     body: Partial<UtilizadorCreateDto>,
     actorId?: string,
@@ -106,12 +120,12 @@ export class ProcessUtilizadoresService {
     );
   }
 
-  atualizarUtilizador(
+  async atualizarUtilizador(
     id: number,
     body: Partial<UtilizadorPatchDto>,
     actorId?: string,
   ): Promise<UtilizadorDto> {
-    return this.callSystem<UtilizadorDto>(
+    const atualizado = await this.callSystem<UtilizadorDto>(
       `/utilizadores/${id}`,
       {
         method: 'PATCH',
@@ -119,6 +133,25 @@ export class ProcessUtilizadoresService {
       },
       actorId,
     );
+
+    if (body?.ativo !== undefined) {
+      try {
+        await this.mqtt.publicarUtilizadorAtualizado({
+          utilizador_id: atualizado.id,
+          ativo: atualizado.ativo,
+        });
+      } catch (erro) {
+        this.logger.error(
+          JSON.stringify({
+            evento: 'erro_publicacao_utilizador',
+            utilizador_id: atualizado.id,
+            erro: erro instanceof Error ? erro.message : String(erro),
+          }),
+        );
+      }
+    }
+
+    return atualizado;
   }
 
   listarEmpresas(): Promise<EmpresaDto[]> {

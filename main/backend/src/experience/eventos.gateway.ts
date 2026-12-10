@@ -13,6 +13,7 @@ import {
   JwtUserPayload,
   TOKEN_INVALIDO,
 } from '../auth/auth.types';
+import { UtilizadorAtivoService } from '../auth/utilizador-ativo.service';
 import { lerObjetoJson } from '../monitorizacao/objeto-json';
 import {
   TOPICO_ALERTA_ATUALIZADO,
@@ -21,14 +22,16 @@ import {
   TOPICO_RECOLHA_REGISTADA,
   TOPICO_ROTA_ATUALIZADA,
   TOPICO_ROTA_GERADA,
+  TOPICO_UTILIZADOR_ATUALIZADO,
 } from '../monitorizacao/topicos';
 
 // Tokens from core always carry exp (expiresIn: 3600); one without it is refused, as there is no moment to disconnect at.
 type TokenVerificado = JwtUserPayload & { exp: number };
 
-// Room names: one per role, plus one per operator for their own routes and pickups.
+// Room names: one per role, one per operator for their own routes/pickups, and one per user for session revocation (KAN-102).
 const salaPerfil = (role: Role) => `role:${role}`;
 const salaOperador = (operadorId: number) => `operador:${operadorId}`;
+const salaUtilizador = (utilizadorId: number) => `utilizador:${utilizadorId}`;
 
 // Levels: the roles that act on them (ADMIN gets no live events).
 const SALAS_NIVEL = [Role.SUPERVISOR, Role.OPERADOR, Role.TECNICO].map(
@@ -61,7 +64,10 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
   @WebSocketServer()
   private readonly server!: Server;
 
-  constructor(private readonly jwt: JwtService) {}
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly utilizadorAtivo: UtilizadorAtivoService,
+  ) {}
 
   // Middleware rather than handleConnection, so a refusal reaches the client as connect_error with the REST message.
   afterInit(server: Server): void {
@@ -75,6 +81,7 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
 
   handleConnection(socket: Socket): void {
     const { utilizador } = socket.data as { utilizador: TokenVerificado };
+    void socket.join(salaUtilizador(utilizador.sub));
     void socket.join(salaPerfil(utilizador.role));
     if (utilizador.role === Role.OPERADOR) {
       void socket.join(salaOperador(utilizador.sub));
@@ -97,7 +104,13 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
 
   // Entry point for the MQTT client: one call per message received. Invalid messages are logged and dropped.
   entregar(topico: string, mensagem: Buffer): void {
-    const destino = this.validarDestino(topico, mensagem.toString());
+    const texto = mensagem.toString();
+    if (topico === TOPICO_UTILIZADOR_ATUALIZADO) {
+      this.processarUtilizadorAtualizado(texto);
+      return;
+    }
+
+    const destino = this.validarDestino(topico, texto);
     if ('erro' in destino) {
       this.logger.warn(
         JSON.stringify({
@@ -110,6 +123,41 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
     }
     const nome = topico.replace(/^eventos\//, '').replace('/', '.');
     this.server.to(destino.salas).emit(nome, destino.corpo);
+  }
+
+  private processarUtilizadorAtualizado(texto: string): void {
+    const lido = lerObjetoJson(texto);
+    if ('motivo' in lido) {
+      this.logger.warn(
+        JSON.stringify({
+          evento: 'mensagem_invalida',
+          topico: TOPICO_UTILIZADOR_ATUALIZADO,
+          erro: lido.motivo,
+        }),
+      );
+      return;
+    }
+
+    const { utilizador_id: utilizadorId, ativo } = lido.corpo;
+    if (
+      typeof utilizadorId !== 'number' ||
+      !Number.isInteger(utilizadorId) ||
+      typeof ativo !== 'boolean'
+    ) {
+      this.logger.warn(
+        JSON.stringify({
+          evento: 'mensagem_invalida',
+          topico: TOPICO_UTILIZADOR_ATUALIZADO,
+          erro: 'utilizador_id ou ativo em falta ou inválido',
+        }),
+      );
+      return;
+    }
+
+    this.utilizadorAtivo.definirEstado(utilizadorId, ativo);
+    if (!ativo) {
+      this.server.in(salaUtilizador(utilizadorId)).disconnectSockets(true);
+    }
   }
 
   // Checks the topic and payload, and returns the rooms the event goes to.
@@ -160,6 +208,8 @@ export class EventosGateway implements OnGatewayInit, OnGatewayConnection {
       secret: getJwtSecret(),
     });
     if (typeof utilizador.exp !== 'number') throw new Error(TOKEN_INVALIDO);
+    const ativo = await this.utilizadorAtivo.estaAtivo(utilizador.sub);
+    if (!ativo) throw new Error(TOKEN_INVALIDO);
     socket.data = { utilizador };
   }
 }

@@ -85,11 +85,12 @@ describe('broker (KAN-56)', { skip }, () => {
       assert.equal(await recebida, 'sensores/SNS-SIM-003/leitura');
     }));
 
-  test('svc-core publica eventos do Inventário e Rotas e controla o dynamic security', () =>
+  test('svc-core publica eventos do Inventário, Rotas e Utilizadores e controla o dynamic security', () =>
     comCliente(servico('svc-core'), async (c) => {
       await publica(c, 'eventos/contentor/atualizado');
       await publica(c, 'eventos/recolha/registada');
       await publica(c, 'eventos/rota/gerada');
+      await publica(c, 'eventos/utilizador/atualizado');
       await podeSubscrever(c, '$CONTROL/dynamic-security/v1/response');
       await publica(c, '$CONTROL/dynamic-security/v1');
       await recusaPublicar(c, 'eventos/nivel/atualizado');
@@ -110,9 +111,15 @@ describe('broker (KAN-56)', { skip }, () => {
       await recusaSubscrever(c, '$share/outro/sensores/+/leitura');
     }));
 
-  test('svc-experience só subscreve os eventos que envia aos browsers', () =>
+  test('svc-experience só subscreve os eventos que envia aos browsers ou usa para revogação', () =>
     comCliente(servico('svc-experience'), async (c) => {
-      for (const filtro of ['eventos/recolha/registada', 'eventos/nivel/atualizado', 'eventos/alerta/#', 'eventos/rota/#']) {
+      for (const filtro of [
+        'eventos/recolha/registada',
+        'eventos/nivel/atualizado',
+        'eventos/alerta/#',
+        'eventos/rota/#',
+        'eventos/utilizador/atualizado',
+      ]) {
         await podeSubscrever(c, filtro);
       }
       await recusaPublicar(c, 'eventos/alerta/criado');
