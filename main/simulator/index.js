@@ -103,29 +103,7 @@ function ligarSensor(id, password) {
 const guardarAdicionados = (lista) => guardarSensores(ficheiroSensores, lista);
 const controlo = criarControlo({ sensores, zonas, speed, inicio, publicar, ligarSensor, guardarSensores: guardarAdicionados });
 
-// Saved sensors join at once and keep retrying while the broker is down; only a refused login drops one.
-for (const c of lerSensores(ficheiroSensores)) {
-  if (!c?.sensor_id || !zonas[c.zona] || sensores.some((x) => x.id === c.sensor_id)) {
-    console.error(`sensor guardado ignorado: ${JSON.stringify(c?.sensor_id)}`);
-    continue;
-  }
-  const client = ligarSensorMqtt(c.sensor_id, c.password);
-  const s = { id: c.sensor_id, zona: c.zona, password: c.password, taxa_pct_h: c.taxa_pct_h, nivel: Math.random() * 50, buffer: [], client, origem: 'adicionado' };
-  sensores.push(s);
-  client.once('connect', () => client.off('error', recusado));
-  const recusado = (err) => {
-    if (!recusadoPorCredenciais(err)) return;
-    client.end(true);
-    sensores.splice(sensores.indexOf(s), 1);
-    try {
-      controlo.guardar();
-    } catch (e) {
-      console.error(`${s.id}: não foi possível guardar a lista: ${e.message}`);
-    }
-    console.error(`${s.id}: password MQTT recusada, sensor removido dos guardados`);
-  };
-  client.on('error', recusado);
-}
+controlo.restaurarGuardados(lerSensores(ficheiroSensores), ligarSensorMqtt);
 
 // Test-only: learns about pickups so the sensor restarts from an empty container. Sensors themselves never subscribe (NFR-34).
 const observador = ligar('sim-observador', env.OBSERVER_USERNAME, env.OBSERVER_PASSWORD);

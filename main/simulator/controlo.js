@@ -1,6 +1,6 @@
 // Live control of the simulator (KAN-71): global state and commands, free of MQTT and of the HTTP server so it can be tested alone.
 // Failures carry an HTTP-style status (400/404/409/422/503; the HTTP layer adds 201/204) only because that is the vocabulary the API answers with.
-import { horaAcores, silencioso, taxaAtual } from './sim.js';
+import { horaAcores, recusadoPorCredenciais, silencioso, taxaAtual } from './sim.js';
 
 const numero = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 const positivo = (v) => numero(v, 0, Infinity) && v > 0;
@@ -36,6 +36,11 @@ export class BrokerIndisponivel extends Error {
 // Sensors from SENSORS/SENSORS_JSON have no origem; only added ones can be removed.
 const adicionado = (s) => s.origem === 'adicionado';
 
+// The one place that builds an added sensor and maps it to and from the persisted shape.
+const novoAdicionado = ({ id, zona, password, nivel, taxa_pct_h, client }) => ({ id, zona, password, taxa_pct_h, nivel, buffer: [], client, origem: 'adicionado' });
+const persistido = (s) => ({ sensor_id: s.id, password: s.password, zona: s.zona, taxa_pct_h: s.taxa_pct_h });
+const deGuardado = (c, extra) => novoAdicionado({ id: c.sensor_id, zona: c.zona, password: c.password, taxa_pct_h: c.taxa_pct_h, ...extra });
+
 export function criarControlo({
   sensores,
   zonas,
@@ -49,7 +54,6 @@ export function criarControlo({
   guardarSensores = () => {},
 }) {
   const emAdicao = new Set(); // ids being connected, so two concurrent adds cannot both pass the duplicate check
-  const persistido = (s) => ({ sensor_id: s.id, password: s.password, zona: s.zona, taxa_pct_h: s.taxa_pct_h });
   // Saves the given would-be list of added sensors; callers save before changing anything, so a failure leaves state untouched.
   const guardarAdicionados = (lista = sensores.filter(adicionado)) => guardarSensores(lista.map(persistido));
   const resumo = (s, hora) => ({
@@ -63,7 +67,6 @@ export function criarControlo({
     origem: s.origem ?? 'ambiente',
   });
   const ctl = {
-    guardar: guardarAdicionados,
     pausado: false,
     speed,
     zonas,
@@ -109,7 +112,7 @@ export function criarControlo({
       emAdicao.add(id);
       try {
         const client = await ligarSensor(id, password);
-        const s = { id, zona, password, nivel, buffer: [], client, origem: 'adicionado' };
+        const s = novoAdicionado({ id, zona, password, nivel, client });
         try {
           guardarAdicionados([...sensores.filter(adicionado), s]);
         } catch (err) {
@@ -134,6 +137,33 @@ export function criarControlo({
       guardarAdicionados(sensores.filter((x) => adicionado(x) && x !== sensores[i]));
       sensores[i].client.end(true);
       sensores.splice(i, 1);
+    },
+
+    // Saved sensors join at once and keep retrying while the broker is down; only a refused login drops one.
+    restaurarGuardados(lista, ligar, erro = console.error) {
+      for (const c of lista) {
+        if (!c?.sensor_id || !Object.hasOwn(ctl.zonas, c.zona) || sensores.some((x) => x.id === c.sensor_id)) {
+          erro(`sensor guardado ignorado: ${JSON.stringify(c?.sensor_id)}`);
+          continue;
+        }
+        const client = ligar(c.sensor_id, c.password);
+        const s = deGuardado(c, { nivel: Math.random() * 50, client });
+        sensores.push(s);
+        const recusado = (err) => {
+          if (!recusadoPorCredenciais(err)) return;
+          client.end(true);
+          const i = sensores.indexOf(s);
+          if (i >= 0) sensores.splice(i, 1);
+          try {
+            guardarAdicionados();
+          } catch (e) {
+            erro(`${s.id}: não foi possível guardar a lista: ${e.message}`);
+          }
+          erro(`${s.id}: password MQTT recusada, sensor removido dos guardados`);
+        };
+        client.once('connect', () => client.off('error', recusado));
+        client.on('error', recusado);
+      }
     },
 
     patchGlobal(body) {

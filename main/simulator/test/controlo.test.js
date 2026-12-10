@@ -260,3 +260,37 @@ test('falha ao guardar: adicionar, remover e alterar deixam a lista como estava;
   assert.throws(() => ctl.patchSensor('SNS-9', { zona: 'residencial' }), /EACCES/);
   assert.equal(sensores.at(-1).zona, 'turistica');
 });
+
+test('restaurar junta os sensores guardados; um login recusado larga o sensor e guarda; inválidos e repetidos são ignorados', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { ctl, sensores, guardados } = comLigacao();
+  const clientes = [];
+  const ligar = () => {
+    const c = Object.assign(new EventEmitter(), { fechado: false, end() { this.fechado = true; } });
+    clientes.push(c);
+    return c;
+  };
+  const avisos = [];
+  ctl.restaurarGuardados(
+    [
+      { sensor_id: 'R1', password: 'p1', zona: 'turistica', taxa_pct_h: 5 },
+      { sensor_id: 'R2', password: 'p2', zona: 'residencial' },
+      { sensor_id: 'A', password: 'p', zona: 'turistica' },
+      { sensor_id: 'R3', password: 'p', zona: 'inexistente' },
+    ],
+    ligar,
+    (m) => avisos.push(m),
+  );
+  assert.deepEqual(sensores.map((s) => s.id), ['A', 'B', 'R1', 'R2']);
+  assert.equal(sensores[2].origem, 'adicionado');
+  assert.equal(sensores[2].taxa_pct_h, 5);
+  assert.equal(avisos.length, 2);
+  clientes[0].emit('error', Object.assign(new Error('x'), { code: 3 })); // not a credentials refusal
+  assert.equal(sensores.length, 4);
+  clientes[0].emit('error', Object.assign(new Error('x'), { code: 0x86 }));
+  assert.equal(clientes[0].fechado, true);
+  assert.deepEqual(sensores.map((s) => s.id), ['A', 'B', 'R2']);
+  assert.deepEqual(guardados.at(-1), [{ sensor_id: 'R2', password: 'p2', zona: 'residencial', taxa_pct_h: undefined }]);
+  clientes[1].emit('connect');
+  assert.equal(clientes[1].listenerCount('error'), 0);
+});
