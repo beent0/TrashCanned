@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ZONAS_PADRAO, atrasoReligacao, guardar, horaAcores, proximoNivel, recusadoPorCredenciais, sensoresDaConfig, silencioso, taxaAtual } from '../sim.js';
+import { ZONAS_PADRAO, atrasoReligacao, guardar, horaAcores, proximoNivel, recusadoPorCredenciais, religarComAtraso, sensoresDaConfig, silencioso, taxaAtual } from '../sim.js';
 
 const { turistica, residencial } = ZONAS_PADRAO;
 const HORA = 3_600_000;
@@ -71,4 +71,31 @@ test('recusadoPorCredenciais reconhece os códigos CONNACK de login recusado, e 
   for (const code of [4, 5, 0x86, 0x87]) assert.equal(recusadoPorCredenciais({ code }), true);
   for (const code of [2, 0x80, 0x88, 'ECONNREFUSED', undefined]) assert.equal(recusadoPorCredenciais({ code }), false);
   assert.equal(recusadoPorCredenciais(undefined), false);
+});
+
+test('religarComAtraso: um cliente terminado nunca religa, nem com o temporizador pendente', async () => {
+  const { EventEmitter } = await import('node:events');
+  const novo = () => {
+    const c = Object.assign(new EventEmitter(), { disconnecting: false, religacoes: 0, reconnect() { this.religacoes++; this.disconnecting = false; } });
+    const pendentes = [];
+    religarComAtraso(c, { atraso: () => 1, agendar: (f) => pendentes.push(f) - 1, cancelar: (i) => i !== undefined && (pendentes[i] = null) });
+    return { c, pendentes };
+  };
+  const a = novo();
+  a.c.emit('close');
+  a.pendentes[0]();
+  assert.equal(a.c.religacoes, 1);
+  const b = novo();
+  b.c.emit('close');
+  b.c.disconnecting = true; // end() called while the timer is pending
+  b.pendentes[0]();
+  assert.equal(b.c.religacoes, 0);
+  const d = novo();
+  d.c.emit('close');
+  d.c.emit('end');
+  assert.equal(d.pendentes[0], null);
+  const e = novo();
+  e.c.disconnecting = true;
+  e.c.emit('close');
+  assert.equal(e.pendentes.length, 0);
 });

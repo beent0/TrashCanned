@@ -7,11 +7,11 @@ import { guardarSensores, lerSensores } from './persistencia.js';
 import { criarServidor } from './servidor.js';
 import {
   ZONAS_PADRAO,
-  atrasoReligacao,
   guardar,
   horaAcores,
   proximoNivel,
   recusadoPorCredenciais,
+  religarComAtraso,
   sensoresDaConfig,
   taxaAtual,
 } from './sim.js';
@@ -26,7 +26,6 @@ const zonas = { ...ZONAS_PADRAO, ...JSON.parse(env.ZONAS_JSON || '{}') };
 
 const configs = sensoresDaConfig(env, zonas);
 
-// MQTT.js only retries at a fixed period, so reconnection is driven here with backoff.
 function ligar(nome, username, password) {
   const client = mqtt.connect(url, {
     clientId: nome,
@@ -36,15 +35,8 @@ function ligar(nome, username, password) {
     protocolVersion: 5,
     reconnectPeriod: 0,
   });
-  let tentativa = 0;
-  client.on('connect', () => {
-    tentativa = 0;
-    console.log(`${nome}: ligado a ${url}`);
-  });
-  // end() marks the client as disconnecting: a removed or refused sensor must not come back.
-  client.on('close', () => {
-    if (!client.disconnecting) setTimeout(() => client.reconnect(), atrasoReligacao(tentativa++));
-  });
+  client.on('connect', () => console.log(`${nome}: ligado a ${url}`));
+  religarComAtraso(client);
   client.on('error', (err) => console.error(`${nome}: ${err.message}`));
   return client;
 }
