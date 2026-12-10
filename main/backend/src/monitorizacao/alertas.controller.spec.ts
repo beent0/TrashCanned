@@ -117,6 +117,31 @@ describe('AlertasController (Monitorizacao)', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 
+  it('obtém um alerta pelo id em snake_case', async () => {
+    expect(await controller.obter(305)).toEqual({
+      id: 305,
+      tipo: 'CONTENTOR_CHEIO',
+      estado: 'ATIVO',
+      data: '2026-06-01T10:00:00.000Z',
+      descricao: 'Contentor Dumpster_01 atingiu 96.0% (limiar crítico 95%).',
+      contentor_id: 'Dumpster_01',
+      sensor_id: 'SNS-SIM-001',
+      reconhecido_por_id: null,
+      resolvido_por_id: null,
+    });
+    expect(findUnique).toHaveBeenCalledWith({ where: { id: 305 } });
+  });
+
+  it('devolve 404 ao obter alerta inexistente', async () => {
+    findUnique.mockResolvedValue(null);
+    await expect(controller.obter(999)).rejects.toThrow(NotFoundException);
+  });
+
+  it('rejeita alertaId não positivo em obter com 400', async () => {
+    await expect(controller.obter(0)).rejects.toThrow(BadRequestException);
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+
   it('reconhece um alerta ATIVO e publica o evento atualizado', async () => {
     const resultado = await controller.reconhecer(305, { utilizador_id: 2 });
 
