@@ -2,7 +2,7 @@ import { ModuleRef } from '@nestjs/core';
 import { connect } from 'mqtt';
 import { MqttService } from './mqtt.service';
 import { IngestaoLeituras } from './ingestao-leituras';
-import { PrismaService } from '../prisma/prisma.service';
+import { VerificacaoBaseDados } from '../prisma/verificacao-base-dados';
 import { SincronizacaoContentores } from './sincronizacao-contentores';
 
 jest.mock('mqtt', () => ({ connect: jest.fn() }));
@@ -20,7 +20,7 @@ describe('MqttService', () => {
     endAsync: jest.Mock;
   };
   let servico: MqttService;
-  let baseDados: { $queryRaw: jest.Mock };
+  let baseDados: { verificar: jest.Mock };
 
   beforeEach(() => {
     process.env.MQTT_URL = 'mqtt://broker:1883';
@@ -33,10 +33,10 @@ describe('MqttService', () => {
       endAsync: jest.fn().mockResolvedValue(undefined),
     };
     connectMock.mockReset().mockReturnValue(cliente as never);
-    baseDados = { $queryRaw: jest.fn().mockResolvedValue([]) };
+    baseDados = { verificar: jest.fn().mockResolvedValue(undefined) };
     servico = new MqttService(
       { get: jest.fn() } as unknown as ModuleRef,
-      baseDados as unknown as PrismaService,
+      baseDados as unknown as VerificacaoBaseDados,
     );
   });
 
@@ -74,7 +74,7 @@ describe('MqttService', () => {
     };
     new MqttService(
       modulo as unknown as ModuleRef,
-      baseDados as unknown as PrismaService,
+      baseDados as unknown as VerificacaoBaseDados,
     ).onModuleInit();
 
     const chamadas = cliente.on.mock.calls as [string, () => void][];
@@ -136,7 +136,7 @@ describe('MqttService', () => {
     };
     const comLeitura = new MqttService(
       modulo as unknown as ModuleRef,
-      baseDados as unknown as PrismaService,
+      baseDados as unknown as VerificacaoBaseDados,
     );
     comLeitura.onModuleInit();
     const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
@@ -170,7 +170,7 @@ describe('MqttService', () => {
       };
       const comLeitura = new MqttService(
         modulo as unknown as ModuleRef,
-        baseDados as unknown as PrismaService,
+        baseDados as unknown as VerificacaoBaseDados,
       );
       comLeitura.onModuleInit();
       const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
@@ -228,7 +228,7 @@ describe('MqttService', () => {
     };
     const comLeitura = new MqttService(
       modulo as unknown as ModuleRef,
-      baseDados as unknown as PrismaService,
+      baseDados as unknown as VerificacaoBaseDados,
     );
     comLeitura.onModuleInit();
     const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
@@ -261,7 +261,7 @@ describe('MqttService', () => {
   it('só entra nos grupos $share depois de a base de dados responder, tentando de novo a cada 2 s', async () => {
     jest.useFakeTimers();
     try {
-      baseDados.$queryRaw
+      baseDados.verificar
         .mockRejectedValueOnce(new Error('connection refused'))
         .mockResolvedValue([]);
       servico.onModuleInit();
@@ -297,6 +297,25 @@ describe('MqttService', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('várias ligações durante uma verificação da base de dados não abrem verificações em paralelo', async () => {
+    let responder!: () => void;
+    baseDados.verificar.mockReturnValue(
+      new Promise<void>((r) => (responder = r)),
+    );
+    servico.onModuleInit();
+    const aoLigar = (cliente.on.mock.calls as [string, () => void][]).find(
+      ([e]) => e === 'connect',
+    )![1];
+
+    aoLigar();
+    aoLigar();
+    responder();
+    await new Promise((r) => setImmediate(r));
+
+    expect(baseDados.verificar).toHaveBeenCalledTimes(1);
+    expect(cliente.subscribe).toHaveBeenCalledTimes(1);
   });
 
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {

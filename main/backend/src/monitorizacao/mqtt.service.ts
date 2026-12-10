@@ -9,7 +9,7 @@ import { connect, MqttClient } from 'mqtt';
 import { comTimeout } from '../com-timeout';
 import { EstadoMqtt } from '../estado-mqtt';
 import { terminarClienteMqtt } from '../terminar-mqtt';
-import { PrismaService } from '../prisma/prisma.service';
+import { VerificacaoBaseDados } from '../prisma/verificacao-base-dados';
 import { IngestaoLeituras } from './ingestao-leituras';
 import { Publicador } from './publicador';
 import { ProcessamentoRecolhas } from './processamento-recolhas';
@@ -30,7 +30,6 @@ const ESPERA_MAXIMA_UNSUBSCRIBE_MS = 2_000;
 
 // Until the database first answers, readings would only fail and sit un-acked: wait and retry this often.
 const INTERVALO_VERIFICACAO_BASE_DADOS_MS = 2_000;
-const TIMEOUT_VERIFICACAO_BASE_DADOS_MS = 2_000;
 
 const SUBSCRICOES = [
   SUBSCRICAO_LEITURAS,
@@ -52,11 +51,12 @@ export class MqttService
   // The database answered once: later reconnects subscribe straight away.
   private baseDadosConfirmada = false;
   private temporizadorBaseDados?: NodeJS.Timeout;
+  private aVerificarBaseDados = false;
 
   // IngestaoLeituras depends on Publicador (this class), so it is resolved lazily to avoid a cycle.
   constructor(
     private readonly moduleRef: ModuleRef,
-    private readonly prisma: PrismaService,
+    private readonly baseDados: VerificacaoBaseDados,
   ) {
     super();
   }
@@ -152,13 +152,12 @@ export class MqttService
   // shortcut: only the first check gates; a database outage later behaves as before (see done(error) above).
   private async subscreverComBaseDados(cliente: MqttClient): Promise<void> {
     clearTimeout(this.temporizadorBaseDados);
-    if (this.encerrando) return;
+    // A check already running subscribes when it answers: another connect must not start a parallel loop.
+    if (this.encerrando || this.aVerificarBaseDados) return;
     if (!this.baseDadosConfirmada) {
+      this.aVerificarBaseDados = true;
       try {
-        await comTimeout(
-          this.prisma.$queryRaw`SELECT 1`,
-          TIMEOUT_VERIFICACAO_BASE_DADOS_MS,
-        );
+        await this.baseDados.verificar();
         this.baseDadosConfirmada = true;
       } catch (erro) {
         this.logger.warn(
@@ -167,6 +166,7 @@ export class MqttService
             erro: String(erro),
           }),
         );
+        this.aVerificarBaseDados = false;
         if (this.encerrando) return;
         this.temporizadorBaseDados = setTimeout(
           () => void this.subscreverComBaseDados(cliente),
@@ -174,6 +174,7 @@ export class MqttService
         );
         return;
       }
+      this.aVerificarBaseDados = false;
     }
     // Disconnected meanwhile: the next connect event subscribes.
     if (this.encerrando || !cliente.connected) return;
