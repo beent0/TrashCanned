@@ -44,8 +44,10 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 29. [[29 Leitura de rotas e vista em tempo real no dashboard|Leitura de rotas na API e vista de rotas em tempo real]] — *KAN-87 · 2026-12-08*
 30. [[30 Ciclo de vida das rotas aprovar, ajustar, iniciar e registar recolhas|Ciclo de vida das rotas: aprovar, ajustar, iniciar e registar recolhas]] — *KAN-57 · 2026-12-08*
 
+30. [[30 Ciclo de vida das rotas aprovar, ajustar, iniciar e registar recolhas|Ciclo de vida das rotas: aprovar, ajustar, iniciar e registar recolhas]] — *KAN-57 · 2026-12-08*
 30  [[Desativação lógica de utilizadores (sem `DELETE`), trilha de auditoria e credenciais MQTT únicas de sensores *KAN-59  · 2026-12-09*.]]
 31. [[31 Simulador do operador na rota em curso|Simulador do operador na rota em curso]] — *KAN-72 · 2026-12-09*
+30. [[30 Testes de detecao de sensores sem comunicacao em PostgreSQL|Testes de deteção de sensores sem comunicação em PostgreSQL]] — *KAN-88 · 2026-12-09*
 32. [[32 Limite de login por cliente atrás do Ingress|Limite de login por cliente atrás do Ingress]] — *KAN-94 · 2026-12-09*
 33. [[33 Painel de alertas ligado à API|Painel de alertas ligado à API]] — *KAN-93 · 2026-12-09*
 34. [[34 Registo de calibrações de sensores|Registo de calibrações de sensores]] — *KAN-92 · 2026-12-09*
@@ -57,6 +59,8 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 35. [[35 Aprovação de rotas recusa contentores já numa rota ativa|Aprovação de rotas recusa contentores já numa rota ativa]] — *KAN-95 · 2026-12-10*
 40. [[40 Remoção de sensores revoga as credenciais MQTT antes de apagar|Remoção de sensores revoga as credenciais MQTT antes de apagar]] — *KAN-99 · 2026-12-10*
 36. [[36 Zona dos contentores decidida só pelo core|Zona dos contentores decidida só pelo core]] — *KAN-96 · 2026-12-10*
+40. [[40 Correção da calibração acompanha o sensor|Correção da calibração acompanha o sensor]] — *KAN-108 · 2026-12-10*
+41. [[41 OpenRouteService em api.heigit.org|OpenRouteService em api.heigit.org]] — *KAN-108 · 2026-12-10*
 
 ## Temas
 

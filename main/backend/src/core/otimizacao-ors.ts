@@ -16,7 +16,8 @@ export interface RespostaOtimizacao {
   sequencia_paragens: { contentor_id: string; ordem: number }[];
 }
 
-const URL_ORS = 'https://api.openrouteservice.org/optimization';
+// api.openrouteservice.org was shut down in Nov 2026; HeiGIT serves the same VROOM API here.
+const URL_ORS = 'https://api.heigit.org/vroom/v0';
 const TIMEOUT_MS = 10_000;
 
 interface RespostaVroom {
