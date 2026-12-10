@@ -306,9 +306,9 @@ export class ProcessInventarioService {
   async removerSensor(id: string): Promise<void> {
     const anterior = await this.obterSensor(id);
 
-    // Revogar antes de apagar: se falhar, nada mudou e o pedido pode
-    // repetir-se; revogar um cliente que já não existe conta como sucesso
-    // (KAN-99).
+    // Revoke before deleting: if it fails nothing has changed and the request
+    // can be retried; revoking a client that no longer exists counts as
+    // success (KAN-99).
     try {
       await this.mqtt.revogarClienteSensor(id);
     } catch (err) {
