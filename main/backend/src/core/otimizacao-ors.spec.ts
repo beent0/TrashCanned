@@ -1,5 +1,13 @@
-import { ServiceUnavailableException } from '@nestjs/common';
-import { OtimizacaoOrs, PedidoOtimizacao } from './otimizacao-ors';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  OtimizacaoOrs,
+  PedidoDirecoes,
+  PedidoOtimizacao,
+} from './otimizacao-ors';
+import { SystemOtimizacaoController } from './system-otimizacao.controller';
 
 const DEPOSITO: [number, number] = [37.7445, -25.652];
 
@@ -190,3 +198,124 @@ function respostaOrs(corpo: unknown, status = 200) {
     json: () => Promise.resolve(corpo),
   };
 }
+
+const PEDIDO_DIRECOES: PedidoDirecoes = {
+  ponto_partida: DEPOSITO,
+  paragens: [
+    [37.739612, -25.668739],
+    [37.74389, -25.57314],
+  ],
+};
+
+const RESPOSTA_DIRECOES = {
+  routes: [
+    {
+      summary: { distance: 18432, duration: 1520 },
+    },
+  ],
+};
+
+describe('OtimizacaoOrs.direcoes (KAN-91)', () => {
+  const chaveOriginal = process.env.ORS_API_KEY;
+  let fetchSpy: jest.SpyInstance;
+  const adaptador = new OtimizacaoOrs();
+  const controller = new SystemOtimizacaoController(adaptador);
+
+  beforeEach(() => {
+    process.env.ORS_API_KEY = 'chave-teste';
+    fetchSpy = jest.spyOn(global, 'fetch');
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+    if (chaveOriginal === undefined) delete process.env.ORS_API_KEY;
+    else process.env.ORS_API_KEY = chaveOriginal;
+  });
+
+  it('without ORS_API_KEY answers 503 and never calls ORS', async () => {
+    delete process.env.ORS_API_KEY;
+
+    await expect(adaptador.direcoes(PEDIDO_DIRECOES)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('asks ORS /v2/directions/driving-hgv for the closed loop in [lng, lat] order', async () => {
+    fetchSpy.mockResolvedValue(respostaOrs(RESPOSTA_DIRECOES));
+
+    await adaptador.direcoes(PEDIDO_DIRECOES);
+
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      'https://api.openrouteservice.org/v2/directions/driving-hgv',
+    );
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>).Authorization).toBe(
+      'chave-teste',
+    );
+    expect(JSON.parse(init.body as string)).toEqual({
+      coordinates: [
+        [-25.652, 37.7445],
+        [-25.668739, 37.739612],
+        [-25.57314, 37.74389],
+        [-25.652, 37.7445],
+      ],
+      instructions: false,
+      geometry: false,
+    });
+  });
+
+  it('converts summary distance and duration into km and integer minutes', async () => {
+    fetchSpy.mockResolvedValue(respostaOrs(RESPOSTA_DIRECOES));
+
+    await expect(adaptador.direcoes(PEDIDO_DIRECOES)).resolves.toEqual({
+      distancia_total_km: 18.43,
+      duracao_total_min: 25,
+    });
+  });
+
+  it.each([
+    ['a 5xx', () => Promise.resolve(respostaOrs({ error: 'boom' }, 502))],
+    ['a 4xx', () => Promise.resolve(respostaOrs({ error: 'quota' }, 403))],
+    [
+      'a timeout',
+      () => Promise.reject(new DOMException('timeout', 'TimeoutError')),
+    ],
+    ['a network error', () => Promise.reject(new TypeError('fetch failed'))],
+    [
+      'unreadable JSON',
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.reject(new SyntaxError('x')),
+        }),
+    ],
+    [
+      'a route without summary',
+      () => Promise.resolve(respostaOrs({ routes: [{}] })),
+    ],
+  ])('turns %s into a 503', async (_caso, resposta) => {
+    fetchSpy.mockImplementation(resposta);
+
+    await expect(adaptador.direcoes(PEDIDO_DIRECOES)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+
+  it('SystemOtimizacaoController validates ponto_partida and paragens[] with 400 and delegates valid requests', async () => {
+    expect(() =>
+      controller.direcoes({ ponto_partida: DEPOSITO, paragens: [] }),
+    ).toThrow(BadRequestException);
+    expect(() => controller.direcoes({ paragens: [[37.7, -25.6]] })).toThrow(
+      BadRequestException,
+    );
+
+    fetchSpy.mockResolvedValue(respostaOrs(RESPOSTA_DIRECOES));
+    await expect(controller.direcoes(PEDIDO_DIRECOES)).resolves.toEqual({
+      distancia_total_km: 18.43,
+      duracao_total_min: 25,
+    });
+  });
+});

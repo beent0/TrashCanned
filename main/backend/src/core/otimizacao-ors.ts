@@ -16,7 +16,19 @@ export interface RespostaOtimizacao {
   sequencia_paragens: { contentor_id: string; ordem: number }[];
 }
 
+export interface PedidoDirecoes {
+  ponto_partida: Coordenadas;
+  paragens: Coordenadas[];
+}
+
+export interface RespostaDirecoes {
+  distancia_total_km: number;
+  duracao_total_min: number;
+}
+
 const URL_ORS = 'https://api.openrouteservice.org/optimization';
+const URL_DIRECOES =
+  'https://api.openrouteservice.org/v2/directions/driving-hgv';
 const TIMEOUT_MS = 10_000;
 
 interface RespostaVroom {
@@ -28,6 +40,15 @@ interface RespostaVroom {
   }[];
 }
 
+interface RespostaOrsDirecoes {
+  routes?: {
+    summary?: {
+      distance?: number;
+      duration?: number;
+    };
+  }[];
+}
+
 // ORS works in [lng, lat]; the API in [lat, lng].
 const paraOrs = ([lat, lng]: Coordenadas): [number, number] => [lng, lat];
 
@@ -36,8 +57,8 @@ const indisponivel = (motivo: string) =>
     `Serviço de otimização indisponível (${motivo}).`,
   );
 
-// System adapter for OpenRouteService /optimization (VROOM). Any failure is a 503,
-// so route generation has one signal to fall back on (KAN-28).
+// System adapter for OpenRouteService /optimization (VROOM) and /directions.
+// Any failure is a 503, so route generation and adjustment have one signal to fall back on.
 @Injectable()
 export class OtimizacaoOrs {
   async calcular(pedido: PedidoOtimizacao): Promise<RespostaOtimizacao> {
@@ -101,6 +122,49 @@ export class OtimizacaoOrs {
         contentor_id: c!.contentor_id,
         ordem: i + 1,
       })),
+    };
+  }
+
+  async direcoes(pedido: PedidoDirecoes): Promise<RespostaDirecoes> {
+    const chave = process.env.ORS_API_KEY;
+    if (!chave) throw indisponivel('ORS_API_KEY não definida');
+
+    const deposito = paraOrs(pedido.ponto_partida);
+    const corpo = {
+      coordinates: [deposito, ...pedido.paragens.map(paraOrs), deposito],
+      instructions: false,
+      geometry: false,
+    };
+
+    let resposta: Response;
+    try {
+      resposta = await fetch(URL_DIRECOES, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: chave },
+        body: JSON.stringify(corpo),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch {
+      throw indisponivel('sem resposta do ORS');
+    }
+    if (!resposta.ok) throw indisponivel(`ORS respondeu ${resposta.status}`);
+
+    const dados = (await resposta
+      .json()
+      .catch(() => null)) as RespostaOrsDirecoes | null;
+    const summary =
+      dados?.routes?.length === 1 ? dados.routes[0]?.summary : undefined;
+    if (
+      !summary ||
+      typeof summary.distance !== 'number' ||
+      typeof summary.duration !== 'number'
+    ) {
+      throw indisponivel('resposta do ORS incompleta');
+    }
+
+    return {
+      distancia_total_km: Math.round(summary.distance / 10) / 100,
+      duracao_total_min: Math.round(summary.duration / 60),
     };
   }
 }
