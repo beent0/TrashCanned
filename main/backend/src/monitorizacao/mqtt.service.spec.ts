@@ -318,6 +318,47 @@ describe('MqttService', () => {
     expect(cliente.subscribe).toHaveBeenCalledTimes(1);
   });
 
+  it('com o broker em baixo no SIGTERM, uma religação durante a espera deixa os grupos $share da sessão retomada', async () => {
+    let terminarLeitura!: () => void;
+    const processarLeitura = jest.fn(
+      () => new Promise<void>((r) => (terminarLeitura = r)),
+    );
+    const modulo = {
+      get: jest.fn((tipo: unknown) =>
+        tipo === IngestaoLeituras ? { processarLeitura } : {},
+      ),
+    };
+    const comLeitura = new MqttService(
+      modulo as unknown as ModuleRef,
+      baseDados as unknown as VerificacaoBaseDados,
+    );
+    comLeitura.onModuleInit();
+    const { customHandleAcks } = connectMock.mock.calls[0][1] as unknown as {
+      customHandleAcks: (...a: unknown[]) => void;
+    };
+    customHandleAcks('sensores/s1/leitura', Buffer.from('{}'), {}, jest.fn());
+    const aoLigar = (cliente.on.mock.calls as [string, () => void][]).find(
+      ([e]) => e === 'connect',
+    )![1];
+
+    cliente.connected = false;
+    const encerramento = comLeitura.onApplicationShutdown();
+    await new Promise((r) => setImmediate(r));
+    expect(cliente.unsubscribeAsync).not.toHaveBeenCalled();
+
+    // The broker comes back while the drain waits: the persisted session still holds the $share subscriptions.
+    cliente.connected = true;
+    aoLigar();
+    expect(cliente.unsubscribeAsync).toHaveBeenCalledWith([
+      '$share/monitorizacao/sensores/+/leitura',
+      '$share/monitorizacao/eventos/recolha/registada',
+      '$share/monitorizacao/eventos/contentor/#',
+    ]);
+
+    terminarLeitura();
+    await encerramento;
+  });
+
   it('sem MQTT_URL não liga nem falha ao encerrar', async () => {
     delete process.env.MQTT_URL;
 

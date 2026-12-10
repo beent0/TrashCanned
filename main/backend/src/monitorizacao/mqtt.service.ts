@@ -114,7 +114,22 @@ export class MqttService
         JSON.stringify({ evento: 'erro_mqtt', erro: erro.message }),
       ),
     );
-    cliente.on('connect', () => void this.subscreverComBaseDados(cliente));
+    cliente.on('connect', () => {
+      // Back during shutdown (the unsubscribe was skipped while the broker was down): the resumed session still
+      // holds the $share subscriptions, so leave them; readings already delivered are drained as usual.
+      if (this.encerrando) {
+        this.cliente?.unsubscribeAsync(SUBSCRICOES).catch((erro: unknown) =>
+          this.logger.warn(
+            JSON.stringify({
+              evento: 'erro_unsubscribe',
+              erro: String(erro),
+            }),
+          ),
+        );
+        return;
+      }
+      void this.subscreverComBaseDados(cliente);
+    });
     this.cliente = cliente;
   }
 
