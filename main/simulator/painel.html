@@ -232,7 +232,7 @@ function mostrar(novo) {
     preencher($('.picos', tr), picosTexto(z.picos));
   }
   pintarMarcadores();
-  for (const tr of corpoSensores.children) tr.classList.toggle('selecionada', tr.dataset.id === selecionado);
+  destacarLinha();
 }
 
 // Same thresholds and colours as corDoContentor in the dashboard (MapaContentores.tsx).
@@ -247,9 +247,13 @@ const marcadores = new Map(); // sensor_id -> { marker, c }
 let mapa;
 let selecionado;
 
+function destacarLinha() {
+  for (const tr of $('#sensores').children) tr.classList.toggle('selecionada', tr.dataset.id === selecionado);
+}
+
 function selecionar(sensorId) {
   selecionado = sensorId;
-  for (const tr of $('#sensores').children) tr.classList.toggle('selecionada', tr.dataset.id === sensorId);
+  destacarLinha();
   $(`#sensores tr[data-id="${CSS.escape(sensorId)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   pintarMarcadores();
 }
