@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { getInternalServiceToken } from '../auth/auth.types';
 import type {
+  CalibracaoCreateDto,
+  CalibracaoDto,
   ContentorCreateDto,
   ContentorDependenciasDto,
   ContentorDto,
@@ -408,6 +410,29 @@ export class ExperienceInventarioService {
     return this.callService<SensorDto>(
       this.getCoreUrl(),
       '/process/sensores',
+      'core',
+      {
+        method: 'POST',
+        body: JSON.stringify(body ?? {}),
+      },
+    );
+  }
+
+  listarCalibracoes(id: string): Promise<CalibracaoDto[]> {
+    return this.callService<CalibracaoDto[]>(
+      this.getCoreUrl(),
+      `/process/sensores/${encodeURIComponent(id)}/calibracoes`,
+      'core',
+    );
+  }
+
+  criarCalibracao(
+    id: string,
+    body: Partial<CalibracaoCreateDto>,
+  ): Promise<CalibracaoDto> {
+    return this.callService<CalibracaoDto>(
+      this.getCoreUrl(),
+      `/process/sensores/${encodeURIComponent(id)}/calibracoes`,
       'core',
       {
         method: 'POST',
