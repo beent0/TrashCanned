@@ -23,7 +23,7 @@ function responder(status: number, corpo: unknown) {
 afterEach(() => vi.restoreAllMocks());
 
 describe('alertasApi', () => {
-  it('lists open alerts with the bearer token and maps them', async () => {
+  it('lista os alertas abertos com o token e mapeia-os (com a data real)', async () => {
     const f = responder(200, { total: 1, page: 1, limit: 100, items: [evento] });
     const lista = await listarAlertasAbertos('tok');
     expect(f).toHaveBeenCalledWith('/api/v1/exp/alertas?estado=ATIVO,RECONHECIDO&limit=100', {
@@ -45,7 +45,7 @@ describe('alertasApi', () => {
   it.each([
     ['RECONHECIDO', 'reconhecer'],
     ['RESOLVIDO', 'resolver'],
-  ] as const)('PATCHes %s to /%s and returns the mapped alert', async (estado, caminho) => {
+  ] as const)('envia PATCH %s para /%s e devolve o alerta mapeado', async (estado, caminho) => {
     const f = responder(200, { ...evento, estado });
     const alerta = await mudarEstadoAlerta('tok', '7', estado);
     expect(f).toHaveBeenCalledWith(`/api/v1/exp/alertas/7/${caminho}`, {
@@ -55,13 +55,13 @@ describe('alertasApi', () => {
     expect(alerta).toMatchObject({ id: '7', estado, data: evento.data });
   });
 
-  it('reports 401 as session expired', async () => {
+  it('trata o 401 como sessão expirada', async () => {
     responder(401, { message: 'x' });
     await expect(listarAlertasAbertos('tok')).rejects.toBeInstanceOf(SessaoExpirada);
     await expect(mudarEstadoAlerta('tok', '7', 'RESOLVIDO')).rejects.toBeInstanceOf(SessaoExpirada);
   });
 
-  it('carries the API message on other errors', async () => {
+  it('devolve a mensagem da API nos outros erros', async () => {
     responder(409, { message: 'Alerta já resolvido.' });
     await expect(mudarEstadoAlerta('tok', '7', 'RECONHECIDO')).rejects.toThrow('Alerta já resolvido.');
   });

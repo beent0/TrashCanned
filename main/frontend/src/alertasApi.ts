@@ -46,6 +46,6 @@ export async function mudarEstadoAlerta(
   id: string,
   estado: 'RECONHECIDO' | 'RESOLVIDO',
 ): Promise<Alerta> {
-  const accao = estado === 'RECONHECIDO' ? 'reconhecer' : 'resolver';
-  return mapearAlertaEvento(await pedir<AlertaEvento>(`/api/v1/exp/alertas/${id}/${accao}`, token, 'PATCH'));
+  const acao = estado === 'RECONHECIDO' ? 'reconhecer' : 'resolver';
+  return mapearAlertaEvento(await pedir<AlertaEvento>(`/api/v1/exp/alertas/${id}/${acao}`, token, 'PATCH'));
 }
