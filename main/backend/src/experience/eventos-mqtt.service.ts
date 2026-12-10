@@ -10,15 +10,17 @@ import { terminarClienteMqtt } from '../terminar-mqtt';
 import {
   TOPICO_NIVEL_ATUALIZADO,
   TOPICO_RECOLHA_REGISTADA,
+  TOPICO_UTILIZADOR_ATUALIZADO,
 } from '../monitorizacao/topicos';
 import { EventosGateway } from './eventos.gateway';
 
-// No $share: every replica needs every event for its own browsers (KAN-46).
+// No $share: every replica needs every event for its own browsers (KAN-46, KAN-102).
 const SUBSCRICOES = [
   TOPICO_NIVEL_ATUALIZADO,
   'eventos/alerta/#',
   'eventos/rota/#',
   TOPICO_RECOLHA_REGISTADA,
+  TOPICO_UTILIZADOR_ATUALIZADO,
 ];
 
 @Injectable()

@@ -71,6 +71,7 @@ role svc-core \
   publishClientSend eventos/contentor/atualizado \
   publishClientSend eventos/recolha/registada \
   publishClientSend 'eventos/rota/#' \
+  publishClientSend eventos/utilizador/atualizado \
   publishClientSend '$CONTROL/dynamic-security/v1' \
   subscribePattern '$CONTROL/dynamic-security/v1/response'
 # Mosquitto checks shared subscriptions against the full $share/<group>/ filter, so the group is part of the ACL.
@@ -85,7 +86,8 @@ role svc-experience \
   subscribePattern eventos/recolha/registada \
   subscribePattern eventos/nivel/atualizado \
   subscribePattern 'eventos/alerta/#' \
-  subscribePattern 'eventos/rota/#'
+  subscribePattern 'eventos/rota/#' \
+  subscribePattern eventos/utilizador/atualizado
 
 client svc-core "$MQTT_SVC_CORE_PASSWORD" svc-core
 client svc-monitorizacao "$MQTT_SVC_MONITORIZACAO_PASSWORD" svc-monitorizacao

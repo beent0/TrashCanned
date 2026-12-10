@@ -6,6 +6,7 @@ import { LoginRateLimiter } from './login-rate-limiter';
 import { ParceiroApiKeyGuard } from './parceiro-api-key.guard';
 import { RolesGuard } from './roles.guard';
 import { ServiceAuthGuard } from './service-auth.guard';
+import { UtilizadorAtivoService } from './utilizador-ativo.service';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { ServiceAuthGuard } from './service-auth.guard';
     ServiceAuthGuard,
     ParceiroApiKeyGuard,
     LoginRateLimiter,
+    UtilizadorAtivoService,
   ],
   exports: [
     JwtModule,
@@ -28,6 +30,7 @@ import { ServiceAuthGuard } from './service-auth.guard';
     ServiceAuthGuard,
     ParceiroApiKeyGuard,
     LoginRateLimiter,
+    UtilizadorAtivoService,
   ],
 })
 export class AuthModule {}

@@ -13,12 +13,14 @@ import {
   TOKEN_INVALIDO,
 } from './auth.types';
 import { IS_PUBLIC_KEY } from './decorators';
+import { UtilizadorAtivoService } from './utilizador-ativo.service';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwtService: JwtService,
     private readonly reflector: Reflector,
+    private readonly utilizadorAtivo: UtilizadorAtivoService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -39,14 +41,21 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException(TOKEN_INVALIDO);
     }
 
+    let payload: JwtUserPayload;
     try {
-      const payload = await this.jwtService.verifyAsync<JwtUserPayload>(token, {
+      payload = await this.jwtService.verifyAsync<JwtUserPayload>(token, {
         secret: getJwtSecret(),
       });
-      request.user = payload;
-      return true;
     } catch {
       throw new UnauthorizedException(TOKEN_INVALIDO);
     }
+
+    const ativo = await this.utilizadorAtivo.estaAtivo(payload.sub);
+    if (!ativo) {
+      throw new UnauthorizedException(TOKEN_INVALIDO);
+    }
+
+    request.user = payload;
+    return true;
   }
 }

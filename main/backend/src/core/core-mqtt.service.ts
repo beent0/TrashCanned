@@ -23,7 +23,9 @@ import {
   TOPICO_RECOLHA_REGISTADA,
   TOPICO_ROTA_ATUALIZADA,
   TOPICO_ROTA_GERADA,
+  TOPICO_UTILIZADOR_ATUALIZADO,
 } from './topicos';
+import { UtilizadorAtualizadoEvento } from './utilizadores.types';
 
 interface DynsecCommandResponse {
   command?: string;
@@ -184,6 +186,14 @@ export class CoreMqttService
     return this.publicar(TOPICO_RECOLHA_REGISTADA, evento, {
       rota_id: evento.rota_id,
       recolha_id: evento.recolha_id,
+    });
+  }
+
+  publicarUtilizadorAtualizado(
+    evento: UtilizadorAtualizadoEvento,
+  ): Promise<void> {
+    return this.publicar(TOPICO_UTILIZADOR_ATUALIZADO, evento, {
+      utilizador_id: evento.utilizador_id,
     });
   }
 

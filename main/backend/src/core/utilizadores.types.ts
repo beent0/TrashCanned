@@ -27,6 +27,11 @@ export interface UtilizadorPatchDto {
   ativo?: boolean;
 }
 
+export interface UtilizadorAtualizadoEvento {
+  utilizador_id: number;
+  ativo: boolean;
+}
+
 export interface AuditoriaDto {
   id: string;
   utilizador_id: number;

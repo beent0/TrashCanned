@@ -37,6 +37,11 @@ export class ProcessUtilizadoresController {
     });
   }
 
+  @Get('utilizadores/:utilizadorId')
+  obterUtilizador(@Param('utilizadorId', ParseIntPipe) utilizadorId: number) {
+    return this.utilizadores.obterUtilizador(utilizadorId);
+  }
+
   @Post('utilizadores')
   criarUtilizador(
     @Body() body: Partial<UtilizadorCreateDto>,

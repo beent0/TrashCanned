@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   ExecutionContext,
   ForbiddenException,
   HttpException,
@@ -12,11 +13,13 @@ import {
   AuthenticatedRequest,
   getInternalServiceToken,
   getJwtSecret,
+  TOKEN_INVALIDO,
 } from './auth.types';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { LoginRateLimiter } from './login-rate-limiter';
 import { RolesGuard } from './roles.guard';
 import { ServiceAuthGuard } from './service-auth.guard';
+import { UtilizadorAtivoService } from './utilizador-ativo.service';
 
 function mockContext(req: Partial<AuthenticatedRequest>): ExecutionContext {
   return {
@@ -29,25 +32,113 @@ function mockContext(req: Partial<AuthenticatedRequest>): ExecutionContext {
 }
 
 describe('Auth Guards & RateLimiter', () => {
+  describe('UtilizadorAtivoService', () => {
+    let fetchSpy: jest.SpyInstance;
+    const ttlOriginal = process.env.UTILIZADOR_ATIVO_CACHE_TTL_MS;
+
+    beforeEach(() => {
+      fetchSpy = jest.spyOn(global, 'fetch');
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+      if (ttlOriginal === undefined) {
+        delete process.env.UTILIZADOR_ATIVO_CACHE_TTL_MS;
+      } else {
+        process.env.UTILIZADOR_ATIVO_CACHE_TTL_MS = ttlOriginal;
+      }
+    });
+
+    it('reutiliza cache dentro do TTL, reconsulta após expiração, trata 404 como false e atualiza via definirEstado', async () => {
+      process.env.UTILIZADOR_ATIVO_CACHE_TTL_MS = '50';
+      const service = new UtilizadorAtivoService();
+
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 7, ativo: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+      // Duas verificações dentro do TTL -> apenas 1 chamada HTTP ao core
+      await expect(service.estaAtivo(7)).resolves.toBe(true);
+      await expect(service.estaAtivo(7)).resolves.toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Aguarda expiração do TTL e reconsulta o core
+      await new Promise((r) => setTimeout(r, 70));
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 7, ativo: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      await expect(service.estaAtivo(7)).resolves.toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+      // Atualização imediata via MQTT (definirEstado) invalida a cache sem novo fetch
+      service.definirEstado(7, false);
+      await expect(service.estaAtivo(7)).resolves.toBe(false);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+      // 404 Not Found é tratado como conta inativa (false)
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ message: 'Utilizador não encontrado.' }),
+          {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+      await expect(service.estaAtivo(999)).resolves.toBe(false);
+    });
+
+    it('propaga erros transitórios (502/500) sem mascarar como conta desativada', async () => {
+      const service = new UtilizadorAtivoService();
+
+      fetchSpy.mockRejectedValueOnce(new TypeError('fetch failed'));
+      await expect(service.estaAtivo(10)).rejects.toThrow(BadGatewayException);
+
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'Erro interno' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      await expect(service.estaAtivo(11)).rejects.toThrow(HttpException);
+    });
+  });
+
   describe('JwtAuthGuard', () => {
     const jwtService = new JwtService({ secret: getJwtSecret() });
+    let utilizadorAtivo: UtilizadorAtivoService;
+
+    beforeEach(() => {
+      utilizadorAtivo = new UtilizadorAtivoService();
+      jest.spyOn(utilizadorAtivo, 'estaAtivo').mockResolvedValue(true);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
 
     it('permite rotas marcadas como @Public()', async () => {
       const reflector = {
         getAllAndOverride: jest.fn().mockReturnValue(true),
       } as unknown as Reflector;
-      const guard = new JwtAuthGuard(jwtService, reflector);
+      const guard = new JwtAuthGuard(jwtService, reflector, utilizadorAtivo);
 
       await expect(
         guard.canActivate(mockContext({ headers: {} })),
       ).resolves.toBe(true);
     });
 
-    it('aceita Bearer JWT válido e preenche req.user', async () => {
+    it('aceita Bearer JWT válido de conta ativa e preenche req.user', async () => {
       const reflector = {
         getAllAndOverride: jest.fn().mockReturnValue(false),
       } as unknown as Reflector;
-      const guard = new JwtAuthGuard(jwtService, reflector);
+      const guard = new JwtAuthGuard(jwtService, reflector, utilizadorAtivo);
       const token = await jwtService.signAsync({
         sub: 1,
         email: 'admin@trashcanned.pt',
@@ -65,11 +156,30 @@ describe('Auth Guards & RateLimiter', () => {
       });
     });
 
+    it('rejeita com 401 TOKEN_INVALIDO quando o token é válido mas a conta está desativada', async () => {
+      const reflector = {
+        getAllAndOverride: jest.fn().mockReturnValue(false),
+      } as unknown as Reflector;
+      jest.spyOn(utilizadorAtivo, 'estaAtivo').mockResolvedValueOnce(false);
+      const guard = new JwtAuthGuard(jwtService, reflector, utilizadorAtivo);
+      const token = await jwtService.signAsync({
+        sub: 3,
+        email: 'operador@trashcanned.pt',
+        role: Role.OPERADOR,
+      });
+
+      await expect(
+        guard.canActivate(
+          mockContext({ headers: { authorization: `Bearer ${token}` } }),
+        ),
+      ).rejects.toThrow(new UnauthorizedException(TOKEN_INVALIDO));
+    });
+
     it('rejeita token em falta ou inválido com 401', async () => {
       const reflector = {
         getAllAndOverride: jest.fn().mockReturnValue(false),
       } as unknown as Reflector;
-      const guard = new JwtAuthGuard(jwtService, reflector);
+      const guard = new JwtAuthGuard(jwtService, reflector, utilizadorAtivo);
 
       await expect(
         guard.canActivate(mockContext({ headers: {} })),

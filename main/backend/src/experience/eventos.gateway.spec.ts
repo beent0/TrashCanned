@@ -7,6 +7,7 @@ import { AddressInfo } from 'net';
 import { io, Socket } from 'socket.io-client';
 import { AuthModule } from '../auth/auth.module';
 import { getJwtSecret } from '../auth/auth.types';
+import { UtilizadorAtivoService } from '../auth/utilizador-ativo.service';
 import { EventosGateway } from './eventos.gateway';
 
 interface Ligacao {
@@ -18,6 +19,8 @@ describe('EventosGateway', () => {
   let app: INestApplication;
   let gateway: EventosGateway;
   let jwt: JwtService;
+  let utilizadorAtivo: UtilizadorAtivoService;
+  let estaAtivoSpy: jest.SpyInstance;
   let url: string;
   const abertas: Socket[] = [];
 
@@ -34,6 +37,14 @@ describe('EventosGateway', () => {
     url = `http://127.0.0.1:${port}`;
     gateway = app.get(EventosGateway);
     jwt = app.get(JwtService);
+    utilizadorAtivo = app.get(UtilizadorAtivoService);
+  });
+
+  beforeEach(() => {
+    utilizadorAtivo.limparCache();
+    estaAtivoSpy = jest
+      .spyOn(utilizadorAtivo, 'estaAtivo')
+      .mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -385,6 +396,47 @@ describe('EventosGateway', () => {
     expect(await recusa({ token: expirado })).toBe(
       'Token em falta, expirado ou inválido.',
     );
+  });
+
+  it('recusa a ligação no handshake quando o utilizador está desativado', async () => {
+    estaAtivoSpy.mockResolvedValueOnce(false);
+    expect(await recusa({ token: token(12, Role.OPERADOR) })).toBe(
+      'Token em falta, expirado ou inválido.',
+    );
+  });
+
+  it('desliga de imediato os sockets do utilizador desativado, mantém os outros ligados e volta a permitir após reativação', async () => {
+    estaAtivoSpy.mockRestore();
+    utilizadorAtivo.definirEstado(12, true);
+    utilizadorAtivo.definirEstado(4, true);
+
+    const operador = await ligar(12, Role.OPERADOR);
+    const supervisor = await ligar(4, Role.SUPERVISOR);
+
+    const desconexao = new Promise<string>((resolve) =>
+      operador.socket.once('disconnect', resolve),
+    );
+
+    entregar('eventos/utilizador/atualizado', {
+      utilizador_id: 12,
+      ativo: false,
+    });
+
+    expect(await desconexao).toBe('io server disconnect');
+    expect(supervisor.socket.connected).toBe(true);
+
+    // Reconexão subsequente do utilizador 12 falha no handshake
+    expect(await recusa({ token: token(12, Role.OPERADOR) })).toBe(
+      'Token em falta, expirado ou inválido.',
+    );
+
+    // Reativação volta a permitir a ligação
+    entregar('eventos/utilizador/atualizado', {
+      utilizador_id: 12,
+      ativo: true,
+    });
+    const reconectado = await ligar(12, Role.OPERADOR);
+    expect(reconectado.socket.connected).toBe(true);
   });
 
   it('desliga o socket quando o token expira', async () => {
