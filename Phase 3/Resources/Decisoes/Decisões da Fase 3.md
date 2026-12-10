@@ -66,6 +66,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 44. [[44 Trajeto das rotas pelas ruas com ORS directions|Trajeto das rotas pelas ruas com ORS directions]] — *KAN-110 · 2026-12-10*
 45. [[45 Mapa da rota com paragens numeradas e depósito S|Mapa da rota com paragens numeradas e depósito S]] — *KAN-110 · 2026-12-10*
 46. [[46 Trajeto pedido só quando a rota ou a ordem mudam|Trajeto pedido só quando a rota ou a ordem mudam]] — *KAN-110 · 2026-12-10*
+49. [[49 Limites de tempo no pool do Postgres e fim do Prisma limitado|Limites de tempo no pool do Postgres e fim do Prisma limitado]] — *KAN-109 · 2026-12-10*
 
 ## Temas
 
