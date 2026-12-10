@@ -20,6 +20,13 @@ function restaurar(chave: string, valor: string | undefined): void {
   else process.env[chave] = valor;
 }
 
+// Closes the app as on a SIGTERM: Nest's close(signal) is not in INestApplication's type.
+function fecharComSigterm(app: INestApplication<App>): Promise<void> {
+  return (app as unknown as { close(signal: string): Promise<void> }).close(
+    'SIGTERM',
+  );
+}
+
 describe.each<[string, Type, string]>([
   ['core', CoreModule, '/api/v1/process/contentores'],
   ['experience', ExperienceModule, '/api/v1/exp/me'],
@@ -258,9 +265,7 @@ describe.each<[string, Type, boolean]>([
     });
 
     // close(signal) runs the same hooks as a real SIGTERM; Nest's typings leave the parameter out.
-    const encerramento = (
-      app as unknown as { close(signal: string): Promise<void> }
-    ).close('SIGTERM');
+    const encerramento = fecharComSigterm(app);
     await new Promise((r) => setTimeout(r, 200));
     await request(servidor).get('/api/v1/health/ready').expect(503);
     await request(servidor).get('/api/v1/health/live').expect(200);
@@ -369,9 +374,7 @@ describe.each<[string, Type]>([
       return desligar();
     });
 
-    await (app as unknown as { close(signal: string): Promise<void> }).close(
-      'SIGTERM',
-    );
+    await fecharComSigterm(app);
 
     expect(ouviaAoDesligar).toBe(false);
   }, 15_000);
@@ -386,9 +389,7 @@ describe.each<[string, Type]>([
       .mockImplementation(() => undefined);
     const inicio = Date.now();
 
-    await (app as unknown as { close(signal: string): Promise<void> }).close(
-      'SIGTERM',
-    );
+    await fecharComSigterm(app);
     const avisos = aviso.mock.calls.map(([mensagem]) => String(mensagem));
     aviso.mockRestore();
 
