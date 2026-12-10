@@ -35,7 +35,7 @@ const ROTAS = [
   ['PATCH', /^\/sensores\/([^/]+)$/, (c, id, corpo) => c.patchSensor(id, corpo), estadoOk],
   ['PATCH', /^\/global$/, (c, _, corpo) => c.patchGlobal(corpo), estadoOk],
   ['PUT', /^\/zonas\/([^/]+)$/, (c, nome, corpo) => c.putZona(nome, corpo), estadoOk],
-  ['POST', /^\/(sensores)$/, (c, _, corpo) => c.adicionarSensor(corpo), (_, r) => [201, r.sensor]],
+  ['POST', /^\/sensores$/, (c, _, corpo) => c.adicionarSensor(corpo), (_, r) => [201, r.sensor]],
   ['DELETE', /^\/sensores\/([^/]+)$/, (c, id) => c.removerSensor(id), () => [204]],
 ];
 
