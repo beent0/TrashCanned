@@ -3,7 +3,7 @@ import type { Alerta, Contentor, Rota } from '../types/trashcanned';
 export const CONTENTORES_MOCK: Contentor[] = [
   {
     id: 'CNT-MIR-001',
-    zona: 'Miradouro / Centro',
+    zona: 'Porto / Marina',
     latitude: 37.7396,
     longitude: -25.6687,
     capacidade_litros: 1100,
@@ -29,7 +29,7 @@ export const CONTENTORES_MOCK: Contentor[] = [
   },
   {
     id: 'CNT-MIR-003',
-    zona: 'Porto / Marina',
+    zona: 'Miradouro / Centro',
     latitude: 37.7418,
     longitude: -25.6752,
     capacidade_litros: 800,
