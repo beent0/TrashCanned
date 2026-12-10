@@ -10,9 +10,10 @@ import {
   Patch,
   Post,
   Query,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import type { JwtUserPayload } from '../auth/auth.types';
+import { TOKEN_INVALIDO, type JwtUserPayload } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
 import type {
   CalibracaoInputDto,
@@ -78,8 +79,11 @@ export class ExperienceSensoresController {
   criarCalibracao(
     @Param('sensorId') sensorId: string,
     @Body() body: Partial<CalibracaoInputDto>,
-    @CurrentUser() user: JwtUserPayload,
+    @CurrentUser() user: JwtUserPayload | undefined,
   ) {
+    if (!user) {
+      throw new UnauthorizedException(TOKEN_INVALIDO);
+    }
     // tecnico_id always comes from the JWT; a body value is ignored.
     return this.inventario.criarCalibracao(sensorId, {
       ...body,
