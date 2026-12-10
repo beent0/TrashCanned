@@ -49,8 +49,9 @@ export function criarControlo({
   guardarSensores = () => {},
 }) {
   const emAdicao = new Set(); // ids being connected, so two concurrent adds cannot both pass the duplicate check
-  const guardarAdicionados = () =>
-    guardarSensores(sensores.filter(adicionado).map((s) => ({ sensor_id: s.id, password: s.password, zona: s.zona, taxa_pct_h: s.taxa_pct_h })));
+  const persistido = (s) => ({ sensor_id: s.id, password: s.password, zona: s.zona, taxa_pct_h: s.taxa_pct_h });
+  // Saves the given would-be list of added sensors; callers save before changing anything, so a failure leaves state untouched.
+  const guardarAdicionados = (lista = sensores.filter(adicionado)) => guardarSensores(lista.map(persistido));
   const resumo = (s, hora) => ({
     id: s.id,
     zona: s.zona,
@@ -81,10 +82,13 @@ export function criarControlo({
         silenciado: booleano,
       });
       if (erro) return { status: 400, erro };
+      if (adicionado(s) && ('zona' in body || 'taxa_pct_h' in body)) {
+        const novo = { ...s, ...('zona' in body && { zona: body.zona }), ...('taxa_pct_h' in body && { taxa_pct_h: body.taxa_pct_h ?? undefined }) };
+        guardarAdicionados(sensores.filter(adicionado).map((x) => (x === s ? novo : x)));
+      }
       if ('zona' in body) s.zona = body.zona;
       if ('taxa_pct_h' in body) s.taxa_pct_h = body.taxa_pct_h ?? undefined;
       if ('silenciado' in body) s.silenciado = body.silenciado;
-      if (adicionado(s) && ('zona' in body || 'taxa_pct_h' in body)) guardarAdicionados();
       if ('nivel' in body) {
         s.nivel = body.nivel;
         if (!ctl.silente(s)) publicar(s);
@@ -106,8 +110,13 @@ export function criarControlo({
       try {
         const client = await ligarSensor(id, password);
         const s = { id, zona, password, nivel, buffer: [], client, origem: 'adicionado' };
+        try {
+          guardarAdicionados([...sensores.filter(adicionado), s]);
+        } catch (err) {
+          client.end(true);
+          throw err;
+        }
         sensores.push(s);
-        guardarAdicionados();
         return { status: 201, sensor: resumo(s, horaAcores(new Date(agora()))) };
       } catch (err) {
         if (err instanceof LoginRecusado) return { status: 422, erro: err.message };
@@ -122,9 +131,9 @@ export function criarControlo({
       const i = sensores.findIndex((x) => x.id === id);
       if (i < 0) return { status: 404, erro: `sensor desconhecido: ${id}` };
       if (!adicionado(sensores[i])) return { status: 409, erro: `${id} vem da configuração do ambiente e não pode ser removido` };
+      guardarAdicionados(sensores.filter((x) => adicionado(x) && x !== sensores[i]));
       sensores[i].client.end(true);
       sensores.splice(i, 1);
-      guardarAdicionados();
     },
 
     patchGlobal(body) {

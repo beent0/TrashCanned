@@ -90,7 +90,14 @@ export function criarServidor({ controlo, password, pagina, apiUrl, apiKey, fetc
       } catch (err) {
         return responder(res, 400, { erro: `pedido inválido: ${err.message}` });
       }
-      const resultado = await comando(controlo, alvo, corpo);
+      let resultado;
+      try {
+        resultado = await comando(controlo, alvo, corpo);
+      } catch (err) {
+        // The real error stays in the log: it could echo paths or credentials.
+        console.error(`${req.method} ${req.url}: ${err.stack ?? err}`);
+        return responder(res, 500, { erro: 'Erro interno do simulador' });
+      }
       if (resultado?.erro) return responder(res, resultado.status, { erro: resultado.erro });
       const [status, resposta] = sucesso(controlo, resultado);
       if (resposta === undefined) {

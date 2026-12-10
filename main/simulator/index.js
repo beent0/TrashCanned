@@ -117,7 +117,11 @@ for (const c of lerSensores(ficheiroSensores)) {
     if (!recusadoPorCredenciais(err)) return;
     client.end(true);
     sensores.splice(sensores.indexOf(s), 1);
-    controlo.guardar();
+    try {
+      controlo.guardar();
+    } catch (e) {
+      console.error(`${s.id}: não foi possível guardar a lista: ${e.message}`);
+    }
     console.error(`${s.id}: password MQTT recusada, sensor removido dos guardados`);
   };
   client.on('error', recusado);

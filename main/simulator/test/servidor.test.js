@@ -246,3 +246,33 @@ test('DELETE /sensores/:id: 404 desconhecido, 409 sensor do ambiente', async () 
     assert.equal(typeof (await r.json()).erro, 'string');
   });
 });
+
+test('um comando que lança dá 500 genérico, sem expor o erro, e o servidor continua', async () => {
+  const controlo = criarControlo({
+    sensores: [],
+    zonas: structuredClone(ZONAS_PADRAO),
+    speed: 1,
+    inicio: Date.now(),
+    publicar: () => {},
+    ligarSensor: async () => ({ end() {} }),
+    guardarSensores: () => {
+      throw new Error('EACCES /data/segredo');
+    },
+  });
+  const s = criarServidor({ controlo, password: SENHA, pagina: '' });
+  await new Promise((r) => s.listen(0, r));
+  const erro = console.error;
+  console.error = () => {};
+  try {
+    const b = `http://127.0.0.1:${s.address().port}`;
+    const r = await enviar(b, 'POST', '/sensores', NOVO);
+    assert.equal(r.status, 500);
+    const texto = await r.text();
+    assert.deepEqual(JSON.parse(texto), { erro: 'Erro interno do simulador' });
+    assert.ok(!texto.includes('EACCES'));
+    assert.equal((await fetch(`${b}/estado`, { headers: auth(SENHA) })).status, 200);
+  } finally {
+    console.error = erro;
+    s.close();
+  }
+});

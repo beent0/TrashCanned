@@ -125,6 +125,7 @@ test('zona desconhecida dá 404; definição inválida dá 400 e não muda nada'
 
 // Adding and removing sensors at runtime (KAN-113).
 function comLigacao({ recusa, indisponivel } = {}) {
+  const falha = { guardar: false };
   const guardados = [];
   const fechados = [];
   const ligados = [];
@@ -142,9 +143,12 @@ function comLigacao({ recusa, indisponivel } = {}) {
       if (indisponivel) throw new BrokerIndisponivel();
       return { end: () => fechados.push(id) };
     },
-    guardarSensores: (lista) => guardados.push(lista),
+    guardarSensores: (lista) => {
+      if (falha.guardar) throw new Error('EACCES');
+      guardados.push(lista);
+    },
   });
-  return { ctl, sensores: base.sensores, guardados, fechados, ligados };
+  return { ctl, sensores: base.sensores, guardados, fechados, ligados, falha };
 }
 
 test('adicionar liga, junta o sensor à lista, guarda-o e não expõe a password', async () => {
@@ -238,4 +242,21 @@ test('mudar a zona de um sensor adicionado guarda a lista de novo', async () => 
   guardados.length = 0;
   ctl.patchSensor('SNS-9', { zona: 'residencial' });
   assert.equal(guardados[0][0].zona, 'residencial');
+});
+
+test('falha ao guardar: adicionar, remover e alterar deixam a lista como estava; o cliente novo é fechado', async () => {
+  const { ctl, sensores, fechados, falha } = comLigacao();
+  falha.guardar = true;
+  await assert.rejects(ctl.adicionarSensor({ sensor_id: 'SNS-9', password: 'pw', zona: 'turistica' }), /EACCES/);
+  assert.deepEqual(sensores.map((s) => s.id), ['A', 'B']);
+  assert.deepEqual(fechados, ['SNS-9']);
+  falha.guardar = false;
+  await ctl.adicionarSensor({ sensor_id: 'SNS-9', password: 'pw', zona: 'turistica' });
+  fechados.length = 0;
+  falha.guardar = true;
+  assert.throws(() => ctl.removerSensor('SNS-9'), /EACCES/);
+  assert.deepEqual(sensores.map((s) => s.id), ['A', 'B', 'SNS-9']);
+  assert.deepEqual(fechados, []);
+  assert.throws(() => ctl.patchSensor('SNS-9', { zona: 'residencial' }), /EACCES/);
+  assert.equal(sensores.at(-1).zona, 'turistica');
 });
