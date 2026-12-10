@@ -78,6 +78,7 @@ describe('AlertasController (Monitorizacao, Postgres)', () => {
     const depois = await prisma.alerta.findUniqueOrThrow({
       where: { id: alerta.id },
     });
+    expect(depois.estado).toBe('RESOLVIDO');
     expect(depois.resolvidoPorId).toBeNull();
     expect(publicar).not.toHaveBeenCalled();
   });
