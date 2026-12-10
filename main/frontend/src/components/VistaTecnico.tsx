@@ -197,6 +197,10 @@ export function VistaTecnico({
           const res = await fetch(`/api/v1/exp/sensores/${sensor.id}/calibracoes`, {
             headers: { Authorization: `Bearer ${token}` },
           });
+          if (res.status === 401) {
+            onSessaoExpirada();
+            return;
+          }
           if (res.ok) {
             const historico = ((await res.json()) as CalibracaoApi[]).map(paraCalibracao);
             setSensores((prev) =>
@@ -210,7 +214,7 @@ export function VistaTecnico({
         }
       }
     },
-    [isOffline, token],
+    [isOffline, token, onSessaoExpirada],
   );
 
   useEffect(() => {
@@ -298,6 +302,7 @@ export function VistaTecnico({
           }),
         });
         if (res.status === 401) {
+          setASubmeter(false);
           onSessaoExpirada();
           return;
         }
@@ -320,6 +325,8 @@ export function VistaTecnico({
           ? {
               ...s,
               ultima_calibracao: novaCalibracao.data_calibracao,
+              // The form sends no novo_estado, so the server marks the sensor FUNCIONAL.
+              estado: 'FUNCIONAL',
               calibracoes: [novaCalibracao, ...(s.calibracoes ?? [])],
             }
           : s,
