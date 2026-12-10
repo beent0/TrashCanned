@@ -28,6 +28,18 @@ interface Props {
   onIniciarRota: (rotaId: string) => void;
   onRegistarRecolha: (rotaId: string, contentorId: string, paragemId?: number) => void;
   simuladorOperador?: boolean;
+  // KAN-110: street path [lat, lng][] for a route; null when ORS cannot draw it.
+  obterTrajeto?: (rotaId: string) => Promise<Ponto[] | null>;
+}
+
+// Numbered round marker (KAN-110): stops show their ordem, the depot an S.
+function marcadorNumerado(texto: string, fundo: string, borda: string): L.DivIcon {
+  return L.divIcon({
+    className: '',
+    html: `<div style="width:22px;height:22px;border-radius:50%;background:${fundo};border:2px solid ${borda};color:#fff;font:700 11px/18px system-ui,sans-serif;text-align:center;box-sizing:border-box;box-shadow:0 1px 3px rgba(0,0,0,.4)">${texto}</div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  });
 }
 
 function tituloRota(id: string): string {
@@ -58,6 +70,7 @@ export function VistaRotas({
   onIniciarRota,
   onRegistarRecolha,
   simuladorOperador = false,
+  obterTrajeto,
 }: Props) {
   const rotasVisiveis =
     perfil === 'OPERADOR' ? rotas.filter((r) => r.estado !== 'GERADA') : rotas;
@@ -113,6 +126,31 @@ export function VistaRotas({
     };
   }, [modoAjustar, rotaAtiva]);
 
+  // Fetch the street path only when the route or its stop order changes: live
+  // sensor events rebuild rotaAtiva often and must not spend the ORS quota.
+  const chaveTrajeto = rotaAtiva
+    ? `${rotaAtiva.id}:${rotaAtiva.paragens.map((p) => p.contentor_id).join(',')}`
+    : '';
+  const [trajeto, setTrajeto] = useState<{ chave: string; pontos: Ponto[] | null } | null>(
+    null,
+  );
+  const rotaIdTrajeto = rotaAtiva?.id;
+  useEffect(() => {
+    if (!obterTrajeto || !rotaIdTrajeto) return;
+    let cancelado = false;
+    obterTrajeto(rotaIdTrajeto)
+      .catch(() => null)
+      .then((pontos) => {
+        if (!cancelado) setTrajeto({ chave: chaveTrajeto, pontos });
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [obterTrajeto, rotaIdTrajeto, chaveTrajeto]);
+  const trajetoAtual = trajeto?.chave === chaveTrajeto ? trajeto : null;
+  // No fetcher (offline demo) or ORS failed: straight lines between the stops.
+  const linhasRetas = !obterTrajeto || (trajetoAtual !== null && trajetoAtual.pontos === null);
+
   useEffect(() => {
     const group = layerGroupRef.current;
     const map = mapRef.current;
@@ -125,27 +163,20 @@ export function VistaRotas({
       [rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude],
     ];
 
-    // Linha laranja fiel ao mockup do Figma
-    L.polyline(pontos, { color: '#f97316', weight: 4 }).addTo(group);
+    // Linha laranja fiel ao mockup do Figma: pelas ruas quando o ORS a desenha (KAN-110).
+    // While the street path loads, no line, so it does not jump from straight to streets.
+    const linha = trajetoAtual?.pontos ?? (linhasRetas ? pontos : null);
+    if (linha) L.polyline(linha, { color: '#f97316', weight: 4 }).addTo(group);
 
-    L.circleMarker([rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude], {
-      radius: 7,
-      fillColor: '#f97316',
-      color: '#ffffff',
-      weight: 2,
-      fillOpacity: 1,
+    L.marker([rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude], {
+      icon: marcadorNumerado('S', '#1f2937', '#f97316'),
     })
       .bindTooltip('Depósito (Início / Fim)')
       .addTo(group);
 
     rotaAtiva.paragens.forEach((p) => {
-      L.circleMarker([p.latitude, p.longitude], {
-        radius: 9,
-        fillColor: p.recolhido ? '#9cd35e' : '#f97316',
-        color: '#ffffff',
-        weight: 2,
-        fillOpacity: 1,
-      })
+      const cor = p.recolhido ? '#9cd35e' : '#f97316';
+      L.marker([p.latitude, p.longitude], { icon: marcadorNumerado(String(p.ordem), cor, cor) })
         .bindTooltip(
           `#${p.ordem} · ${p.contentor_id} (${p.recolhido ? 'Recolhido' : 'Pendente'})`,
         )
@@ -155,7 +186,7 @@ export function VistaRotas({
     if (pontos.length > 1) {
       map.fitBounds(L.latLngBounds(pontos), { padding: [24, 24], maxZoom: 14 });
     }
-  }, [rotaAtiva, modoAjustar]);
+  }, [rotaAtiva, modoAjustar, trajetoAtual, linhasRetas]);
 
   // Where the demo truck is now, per route; never sent to the backend.
   // The leg lives here too: live sensor events rebuild rotaAtiva and re-run the effect, which must not restart it.
@@ -485,6 +516,11 @@ export function VistaRotas({
             ? ` · ${rotaAtiva.duracao_estimada_min} min`
             : ''}
         </div>
+        {obterTrajeto && linhasRetas && (
+          <div style={{ textAlign: 'center', marginTop: '4px', fontSize: '12px', color: 'var(--text-muted)' }}>
+            Trajeto aproximado (ORS indisponível)
+          </div>
+        )}
       </div>
 
       {/* Lista de Paragens (ou Cartão de Recolha Ativa quando EM_CURSO) */}
