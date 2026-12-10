@@ -11,6 +11,7 @@ import {
   type NivelAtualizadoEvento,
   useEventosTempoReal,
 } from './useEventosTempoReal';
+import { listarTodasPaginas, PaginacaoNaoAutorizada } from './paginacaoApi';
 
 const TOKEN_KEY = 'trashcanned_access_token';
 const DEPOSITO_PADRAO = { latitude: 37.7445, longitude: -25.652 };
@@ -260,22 +261,19 @@ export function App() {
     [token, sessaoExpirada],
   );
 
-  const carregarContentores = useCallback(
+const carregarContentores = useCallback(
     (signal?: AbortSignal) => {
       const tokenPedido = token;
       if (!tokenPedido || tokenPedido === 'modo-offline') return;
-      fetch('/api/v1/exp/contentores?limit=100', {
-        headers: { Authorization: `Bearer ${tokenPedido}` },
+      listarTodasPaginas<ContentorApi>('/api/v1/exp/contentores', tokenPedido, {
         signal,
+        onHttpError: () => {
+          throw new Error('Erro ao carregar os contentores.');
+        },
       })
-        .then(async (res) => {
+        .then((items) => {
           if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
-          if (res.status === 401) return sessaoExpirada();
-          if (!res.ok) return setErro('Erro ao carregar os contentores.');
-          const pagina = (await res.json()) as { items: ContentorApi[] };
-          if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
-
-          const mapeados: Contentor[] = pagina.items.map((item, idx) => ({
+          const mapeados: Contentor[] = items.map((item, idx) => ({
             id: item.id,
             zona: item.zona,
             latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
@@ -295,7 +293,12 @@ export function App() {
         .catch((err: unknown) => {
           if ((err as { name?: string })?.name === 'AbortError') return;
           if (tokenAtualRef.current !== tokenPedido) return;
-          setErro('Sem ligação à API (a mostrar dados mock).');
+          if (err instanceof PaginacaoNaoAutorizada) return sessaoExpirada();
+          setErro(
+            err instanceof Error && err.message === 'Erro ao carregar os contentores.'
+              ? err.message
+              : 'Sem ligação à API (a mostrar dados mock).',
+          );
         });
     },
     [token, sessaoExpirada],
@@ -306,7 +309,7 @@ export function App() {
       const tokenPedido = token;
       if (!tokenPedido || tokenPedido === 'modo-offline') return;
       const inicioPedidoMs = Date.now();
-      listarAlertasAbertos(tokenPedido)
+      listarAlertasAbertos(tokenPedido, signal)
         .then((listaApi) => {
           if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
           setAlertas((atuais) => {
@@ -319,6 +322,7 @@ export function App() {
           });
         })
         .catch((e: Error) => {
+          if ((e as { name?: string })?.name === 'AbortError') return;
           if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
           if (e instanceof SessaoExpirada) {
             sessaoExpirada();
@@ -336,34 +340,35 @@ export function App() {
       if (!tokenPedido || tokenPedido === 'modo-offline') return;
       setACarregarRotas(true);
       try {
-        const res = await fetch('/api/v1/exp/rotas?limit=100', {
-          headers: { Authorization: `Bearer ${tokenPedido}` },
+        const items = await listarTodasPaginas<RotaApi>('/api/v1/exp/rotas', tokenPedido, {
           signal,
+          onHttpError: async (res) => {
+            if (res.status === 403) {
+              throw new Error('FORBIDDEN');
+            }
+            throw new Error(await lerMensagemErro(res, 'Erro ao carregar as rotas.'));
+          },
         });
         if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
-        if (res.status === 401) {
+        setRotasApi(items);
+        setErroRotas(null);
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        if (tokenAtualRef.current !== tokenPedido) return;
+        if (err instanceof PaginacaoNaoAutorizada) {
           sessaoExpirada();
           return;
         }
-        if (res.status === 403) {
+        if (err instanceof Error && err.message === 'FORBIDDEN') {
           setRotasApi([]);
           setErroRotas(null);
           return;
         }
-        if (!res.ok) {
-          const msg = await lerMensagemErro(res, 'Erro ao carregar as rotas.');
-          if (tokenAtualRef.current === tokenPedido) setErroRotas(msg);
-          return;
-        }
-        const pagina = (await res.json()) as { items: RotaApi[] };
-        if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
-        setRotasApi(pagina.items);
-        setErroRotas(null);
-      } catch (err: unknown) {
-        if ((err as { name?: string })?.name === 'AbortError') return;
-        if (tokenAtualRef.current === tokenPedido) {
-          setErroRotas('Sem ligação à API ao carregar as rotas.');
-        }
+        setErroRotas(
+          err instanceof Error && err.message !== 'Failed to fetch'
+            ? err.message
+            : 'Sem ligação à API ao carregar as rotas.',
+        );
       } finally {
         if (tokenAtualRef.current === tokenPedido) {
           setACarregarRotas(false);
@@ -380,21 +385,18 @@ export function App() {
         return;
       }
       try {
-        const res = await fetch('/api/v1/exp/utilizadores?role=OPERADOR&ativo=true&limit=100', {
-          headers: { Authorization: `Bearer ${tokenPedido}` },
-          signal,
-        });
+        const items = await listarTodasPaginas<OperadorRota>(
+          '/api/v1/exp/utilizadores?role=OPERADOR&ativo=true',
+          tokenPedido,
+          { signal },
+        );
         if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
-        if (res.status === 401) {
-          sessaoExpirada();
-          return;
-        }
-        if (!res.ok) return;
-        const pagina = (await res.json()) as { items: OperadorRota[] };
-        if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
-        setOperadoresApi(pagina.items.map((op) => ({ id: op.id, nome: op.nome })));
+        setOperadoresApi(items.map((op) => ({ id: op.id, nome: op.nome })));
       } catch (err: unknown) {
         if ((err as { name?: string })?.name === 'AbortError') return;
+        if (err instanceof PaginacaoNaoAutorizada && tokenAtualRef.current === tokenPedido) {
+          sessaoExpirada();
+        }
       }
     },
     [token, utilizador?.role, sessaoExpirada],

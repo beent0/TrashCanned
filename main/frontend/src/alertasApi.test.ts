@@ -26,9 +26,12 @@ describe('alertasApi', () => {
   it('lista os alertas abertos com o token e mapeia-os (com a data real)', async () => {
     const f = responder(200, { total: 1, page: 1, limit: 100, items: [evento] });
     const lista = await listarAlertasAbertos('tok');
-    expect(f).toHaveBeenCalledWith('/api/v1/exp/alertas?estado=ATIVO,RECONHECIDO&limit=100', {
-      headers: { Authorization: 'Bearer tok' },
-    });
+    expect(f).toHaveBeenCalledWith(
+      '/api/v1/exp/alertas?estado=ATIVO,RECONHECIDO&limit=100&offset=0',
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer tok' },
+      }),
+    );
     expect(lista).toEqual([
       {
         id: '7',
