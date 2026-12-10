@@ -80,9 +80,11 @@ describe('broker (KAN-56)', { skip }, () => {
   test('leitura de um sensor chega à Monitorização pela subscrição partilhada', () =>
     comCliente(servico('svc-monitorizacao'), async (mon) => {
       await podeSubscrever(mon, '$share/monitorizacao/sensores/+/leitura');
-      const recebida = new Promise((resolve) => mon.on('message', (topico) => resolve(topico)));
-      await comCliente(sensor('SNS-SIM-003'), (s) => publica(s, 'sensores/SNS-SIM-003/leitura'));
-      assert.equal(await recebida, 'sensores/SNS-SIM-003/leitura');
+      // nfr34.test.js publishes as SNS-SIM-001/002 in parallel into the same group: wait for this sensor's reading.
+      const topico = 'sensores/SNS-SIM-003/leitura';
+      const recebida = new Promise((resolve) => mon.on('message', (t) => t === topico && resolve()));
+      await comCliente(sensor('SNS-SIM-003'), (s) => publica(s, topico));
+      await recebida;
     }));
 
   test('svc-core publica eventos do Inventário e Rotas e controla o dynamic security', () =>
