@@ -1400,7 +1400,7 @@ paths:
       tags:
       - Process - Inventário
       summary: Remover contentor (409 se estiver numa rota ativa)
-      description: 'Publica no Mosquitto (MQTT): contentor.atualizado (REMOVIDO).'
+      description: 'A Monitorização consome contentor.atualizado (REMOVIDO): resolve os alertas abertos do contentor, sem resolvido_por_id, e publica alerta.atualizado para cada um. Publica no Mosquitto (MQTT): contentor.atualizado (REMOVIDO).'
       x-eventos-publicados:
       - contentor.atualizado (REMOVIDO)
       security:
