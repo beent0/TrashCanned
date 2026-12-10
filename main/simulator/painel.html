@@ -241,8 +241,7 @@ function faixaDoNivel(nivel, c) {
   if (nivel >= (c.limiar_aviso ?? 80)) return 'aviso';
   return 'normal';
 }
-const CORES = { critico: '#ef4444', aviso: '#facc15', normal: '#9cd35e' };
-const corDoNivel = (nivel, c) => CORES[faixaDoNivel(nivel, c)];
+const corDoNivel = (nivel, c) => getComputedStyle(document.documentElement).getPropertyValue(`--status-${faixaDoNivel(nivel, c)}`).trim();
 
 const marcadores = new Map(); // sensor_id -> { marker, c }
 let mapa;
