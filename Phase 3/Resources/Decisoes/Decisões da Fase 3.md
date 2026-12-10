@@ -50,6 +50,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 33. [[33 Painel de alertas ligado à API|Painel de alertas ligado à API]] — *KAN-93 · 2026-12-09*
 34. [[34 Registo de calibrações de sensores|Registo de calibrações de sensores]] — *KAN-92 · 2026-12-09*
 35. [[35 Aprovação de rotas recusa contentores já numa rota ativa|Aprovação de rotas recusa contentores já numa rota ativa]] — *KAN-95 · 2026-12-10*
+36. [[36 Distância e duração por estrada ao ajustar rotas com ORS directions|Distância e duração por estrada ao ajustar rotas com ORS directions]] — *KAN-91 · 2026-12-10*
 
 ## Temas
 
