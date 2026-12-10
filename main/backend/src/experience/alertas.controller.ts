@@ -1,10 +1,8 @@
 import {
-  BadGatewayException,
   BadRequestException,
   Controller,
   ForbiddenException,
   Get,
-  HttpException,
   Param,
   ParseIntPipe,
   Patch,
@@ -12,13 +10,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
-import {
-  getInternalServiceToken,
-  type JwtUserPayload,
-} from '../auth/auth.types';
+import { type JwtUserPayload } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
 import { inteiro, lerEstadosAlerta, lerTiposAlerta } from '../consultas';
 import { AlertaTipo } from '../monitorizacao/alertas';
+import { chamarServicoInterno, urlMonitorizacao } from '../servicos-internos';
 
 interface ListarQuery {
   estado?: string;
@@ -41,39 +37,8 @@ function tiposVisiveisParaRole(role: Role): AlertaTipo[] | undefined {
   return undefined;
 }
 
-async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
-  const indisponivel = 'Serviço de monitorização indisponível.';
-  let resposta: Response;
-  try {
-    resposta = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${getInternalServiceToken()}`,
-        ...init?.headers,
-      },
-    });
-  } catch {
-    throw new BadGatewayException(indisponivel);
-  }
-  const dados = (await resposta.json().catch(() => ({}))) as unknown;
-  if (!resposta.ok) {
-    throw new HttpException(
-      (dados as { message?: string })?.message ?? indisponivel,
-      resposta.status,
-    );
-  }
-  return dados as T;
-}
-
 @Controller('exp/alertas')
 export class AlertasController {
-  private getMonitorizacaoUrl(): string {
-    return (
-      process.env.MONITORIZACAO_URL ??
-      `http://127.0.0.1:${process.env.PORT ?? 3000}`
-    );
-  }
-
   @Roles(Role.ADMIN, Role.SUPERVISOR, Role.OPERADOR, Role.TECNICO)
   @Get()
   async listar(
@@ -114,8 +79,9 @@ export class AlertasController {
     if (tiposEfetivos) params.set('tipo', tiposEfetivos.join(','));
     if (query.contentor_id) params.set('contentor_id', query.contentor_id);
 
-    return pedir(
-      `${this.getMonitorizacaoUrl()}/api/v1/process/alertas?${params.toString()}`,
+    return chamarServicoInterno(
+      urlMonitorizacao(),
+      `/process/alertas?${params.toString()}`,
     );
   }
 
@@ -148,18 +114,25 @@ export class AlertasController {
     if (alertaId < 1) {
       throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
     }
-    const alertaUrl = `${this.getMonitorizacaoUrl()}/api/v1/process/alertas/${alertaId}`;
-    const { tipo } = await pedir<{ tipo: AlertaTipo }>(alertaUrl);
+
+    const alerta = await chamarServicoInterno<{ tipo: AlertaTipo }>(
+      urlMonitorizacao(),
+      `/process/alertas/${alertaId}`,
+    );
     const permitidos = tiposVisiveisParaRole(user.role);
-    if (permitidos && !permitidos.includes(tipo)) {
+    if (permitidos && !permitidos.includes(alerta.tipo)) {
       throw new ForbiddenException(
-        `Sem permissão para alterar alertas do tipo ${tipo}.`,
+        `Sem permissão para alterar alertas do tipo ${alerta.tipo}.`,
       );
     }
-    return pedir(`${alertaUrl}/${acao}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ utilizador_id: user.sub }),
-    });
+
+    return chamarServicoInterno(
+      urlMonitorizacao(),
+      `/process/alertas/${alertaId}/${acao}`,
+      {
+        method: 'PATCH',
+        body: { utilizador_id: user.sub },
+      },
+    );
   }
 }

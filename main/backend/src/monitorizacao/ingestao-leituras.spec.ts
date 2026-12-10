@@ -325,13 +325,9 @@ describe('IngestaoLeituras.processarLeitura', () => {
       ]);
     });
 
-    it('um salto além dos dois limiares cria os dois alertas', async () => {
+    it('um salto além dos dois limiares cria só o CONTENTOR_CHEIO', async () => {
       await leituraA(96.2);
       expect(alertasCriados().map((p) => p.objeto)).toEqual([
-        expect.objectContaining({
-          tipo: 'CONTENTOR_QUASE_CHEIO',
-          descricao: 'Dumpster_01 atingiu 96.2% (limiar de aviso 80%).',
-        }),
         expect.objectContaining({
           tipo: 'CONTENTOR_CHEIO',
           descricao: 'Dumpster_01 atingiu 96.2% (limiar crítico 95%).',
@@ -372,7 +368,6 @@ describe('IngestaoLeituras.processarLeitura', () => {
       repo.alertas.push(existente('CONTENTOR_CHEIO', 'RESOLVIDO'));
       await leituraA(97);
       expect(alertasCriados().map((p) => p.objeto)).toEqual([
-        expect.objectContaining({ tipo: 'CONTENTOR_QUASE_CHEIO' }),
         expect.objectContaining({ tipo: 'CONTENTOR_CHEIO' }),
       ]);
     });
@@ -381,7 +376,7 @@ describe('IngestaoLeituras.processarLeitura', () => {
       await leituraA(96, '2026-06-01T10:00:00Z');
       pub.publicados = [];
       await leituraA(40, '2026-06-01T10:05:00Z');
-      expect(repo.alertas.map((a) => a.estado)).toEqual(['ATIVO', 'ATIVO']);
+      expect(repo.alertas.map((a) => a.estado)).toEqual(['ATIVO']);
       expect(
         pub.publicados.filter((p) => p.topico.startsWith('eventos/alerta/')),
       ).toEqual([]);
@@ -398,7 +393,7 @@ describe('IngestaoLeituras.processarLeitura', () => {
       repo.alertas.forEach((a) => (a.estado = 'RESOLVIDO'));
       pub.publicados = [];
       await leituraA(97, '2026-06-01T10:05:00Z');
-      expect(alertasCriados()).toHaveLength(2);
+      expect(alertasCriados()).toHaveLength(1);
     });
 
     it.each(['2026-06-01T09:00:00Z', '2026-06-01T10:00:00Z'])(
@@ -413,15 +408,46 @@ describe('IngestaoLeituras.processarLeitura', () => {
     it('usa os limiares do próprio contentor', async () => {
       repo.limiarAviso = 70;
       repo.limiarCritico = 92.5;
-      await leituraA(92.5);
+      await leituraA(75, '2026-06-01T10:00:00Z');
+      await leituraA(92.5, '2026-06-01T10:05:00Z');
       expect(alertasCriados().map((p) => p.objeto)).toEqual([
         expect.objectContaining({
-          descricao: 'Dumpster_01 atingiu 92.5% (limiar de aviso 70%).',
+          descricao: 'Dumpster_01 atingiu 75.0% (limiar de aviso 70%).',
         }),
         expect.objectContaining({
           descricao: 'Dumpster_01 atingiu 92.5% (limiar crítico 92.5%).',
         }),
       ]);
+    });
+
+    const atualizados = () =>
+      pub.publicados.filter((p) => p.topico === 'eventos/alerta/atualizado');
+
+    it.each(['ATIVO', 'RECONHECIDO'] as const)(
+      'cruzar o limiar crítico com um QUASE_CHEIO %s resolve-o e abre o CHEIO',
+      async (estado) => {
+        repo.alertas.push(existente('CONTENTOR_QUASE_CHEIO', estado));
+        await leituraA(96);
+        expect(repo.alertas.map((a) => [a.tipo, a.estado])).toEqual([
+          ['CONTENTOR_QUASE_CHEIO', 'RESOLVIDO'],
+          ['CONTENTOR_CHEIO', 'ATIVO'],
+        ]);
+        expect(repo.alertas[0].resolvidoPorId).toBeNull();
+        expect(alertasCriados()).toHaveLength(1);
+        expect(atualizados().map((p) => p.objeto)).toEqual([
+          expect.objectContaining({ id: 99, estado: 'RESOLVIDO' }),
+        ]);
+      },
+    );
+
+    it('com um CHEIO aberto, uma leitura entre aviso e crítico não abre nada', async () => {
+      repo.alertas.push(existente('CONTENTOR_CHEIO', 'ATIVO'));
+      await leituraA(85);
+      expect(repo.alertas.map((a) => [a.tipo, a.estado])).toEqual([
+        ['CONTENTOR_CHEIO', 'ATIVO'],
+      ]);
+      expect(alertasCriados()).toEqual([]);
+      expect(atualizados()).toEqual([]);
     });
 
     it('abaixo do limiar de aviso não cria alerta', async () => {
@@ -432,7 +458,7 @@ describe('IngestaoLeituras.processarLeitura', () => {
     it('cria alerta para leitura posterior à última recolha', async () => {
       repo.ultimaRecolha = new Date('2026-06-01T10:00:00Z');
       await leituraA(97, '2026-06-01T10:00:01Z');
-      expect(alertasCriados()).toHaveLength(2);
+      expect(alertasCriados()).toHaveLength(1);
     });
   });
 
@@ -508,18 +534,19 @@ describe('IngestaoLeituras.processarLeitura', () => {
       ]);
     });
 
-    it('deixa os alertas de enchimento abertos e continua a abri-los', async () => {
+    it('o SENSOR_SEM_COMUNICACAO fecha-se à parte e o QUASE_CHEIO escala para CHEIO', async () => {
       repo.alertas = [
         { ...semComunicacao(), tipo: 'CONTENTOR_QUASE_CHEIO', sensorId: null },
       ];
       repo.alertas.push(semComunicacao());
       await leituraA('2026-06-01T10:00:00Z', 96);
       expect(repo.alertas.map((a) => [a.tipo, a.estado])).toEqual([
-        ['CONTENTOR_QUASE_CHEIO', 'ATIVO'],
+        ['CONTENTOR_QUASE_CHEIO', 'RESOLVIDO'],
         ['SENSOR_SEM_COMUNICACAO', 'RESOLVIDO'],
         ['CONTENTOR_CHEIO', 'ATIVO'],
       ]);
       expect(pub.publicados.map((p) => p.topico)).toEqual([
+        'eventos/alerta/atualizado',
         'eventos/alerta/atualizado',
         'eventos/alerta/criado',
         'eventos/nivel/atualizado',

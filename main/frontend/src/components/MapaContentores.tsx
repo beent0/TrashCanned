@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { Contentor } from '../types/trashcanned';
+import { CENTRO_PADRAO } from '../coordenadas';
 
 interface Props {
   contentores: Contentor[];
@@ -63,7 +64,7 @@ export function MapaContentores({ contentores, selecionadoId, onSelecionar }: Pr
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const map = L.map(containerRef.current).setView([37.7415, -25.6700], 14);
+    const map = L.map(containerRef.current).setView(CENTRO_PADRAO, 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);

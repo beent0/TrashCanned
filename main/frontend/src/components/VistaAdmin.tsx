@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import type { Contentor, PerfilUtilizador } from '../types/trashcanned';
+import { SeletorLocalizacaoMapa } from './SeletorLocalizacaoMapa';
 
 export interface UtilizadorAdmin {
   id: number;
@@ -255,6 +256,7 @@ export function VistaAdmin({
   const [contentorEmEdicao, setContentorEmEdicao] = useState<ContentorAdminDto | null>(null);
   const [formCntId, setFormCntId] = useState('');
   const [formCntZona, setFormCntZona] = useState('');
+  const [seletorMapaAberto, setSeletorMapaAberto] = useState(false);
   const [formCntLat, setFormCntLat] = useState('37.7400');
   const [formCntLon, setFormCntLon] = useState('-25.6680');
   const [formCntCapacidade, setFormCntCapacidade] = useState('1100');
@@ -1990,6 +1992,20 @@ export function VistaAdmin({
       {/* =====================================================================
           MODAL: CRIAR / EDITAR CONTENTOR
          ===================================================================== */}
+      {modalContentorAberto && seletorMapaAberto && (
+        <SeletorLocalizacaoMapa
+          latInicial={formCntLat}
+          lonInicial={formCntLon}
+          contentores={contentores.filter((c) => c.id !== contentorEmEdicao?.id)}
+          onConfirmar={(lat, lon) => {
+            setFormCntLat(String(lat));
+            setFormCntLon(String(lon));
+            setSeletorMapaAberto(false);
+          }}
+          onCancelar={() => setSeletorMapaAberto(false)}
+        />
+      )}
+
       {modalContentorAberto && (
         <div
           onClick={() => setModalContentorAberto(false)}
@@ -2080,6 +2096,11 @@ export function VistaAdmin({
                     required
                   />
                 </div>
+              </div>
+              <div>
+                <button type="button" className="tc-btn-dark" onClick={() => setSeletorMapaAberto(true)}>
+                  Selecionar no mapa
+                </button>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
