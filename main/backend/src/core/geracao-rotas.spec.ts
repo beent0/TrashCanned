@@ -6,6 +6,7 @@ import {
   GeracaoRotas,
   PublicadorRotas,
 } from './geracao-rotas';
+import { RotaDoDia } from './gravacao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { Coordenadas } from './rotas-util';
 import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
@@ -41,7 +42,7 @@ class ClienteEmMemoria implements ClienteRotas {
   contentoresElegiveis() {
     return Promise.resolve(this.elegiveis);
   }
-  contentoresPendentes(ignorar?: { data: string; depositoId: number }) {
+  contentoresPendentes(ignorar?: RotaDoDia) {
     return Promise.resolve(
       ignorar
         ? this.pendentes
