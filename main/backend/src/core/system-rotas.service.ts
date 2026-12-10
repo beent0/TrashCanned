@@ -334,6 +334,10 @@ export class SystemRotasService {
     // GERADA routes may share bins (generation skips only active ones), so
     // approval is the gate; the lock queues approvals so both cannot pass (KAN-95).
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${CHAVE_LOCK_APROVACAO[0]}::int, ${CHAVE_LOCK_APROVACAO[1]}::int)`;
+    // Row lock: a stop change cannot slip in between the bin check and the update.
+    if ((await this.bloquearRota(tx, id)) !== RotaEstado.GERADA) {
+      throw await this.semTransicao(tx, id);
+    }
     const pendentes = new Set(await this.contentoresPendentes(tx));
     const ocupados = (
       await tx.paragem.findMany({

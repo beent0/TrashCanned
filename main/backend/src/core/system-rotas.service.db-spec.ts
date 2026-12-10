@@ -201,6 +201,22 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
       });
     });
 
+    it('answers 409 for a route already APROVADA, about its state, not its own bins', async () => {
+      const id = await rota(RotaEstado.APROVADA, ['C1'], {
+        operadorId: OPERADOR,
+      });
+
+      await expect(
+        rotas.atualizar(id, {
+          estado: RotaEstado.APROVADA,
+          operador_id: OUTRO_OPERADOR,
+          supervisor_id: SUPERVISOR,
+        }),
+      ).rejects.toThrow(
+        `A rota ${id} foi alterada entretanto (está APROVADA).`,
+      );
+    });
+
     it('waits for an approval in flight, then answers 409 for a bin it took', async () => {
       const primeira = await rota(RotaEstado.GERADA, ['C1']);
       const segunda = await rota(RotaEstado.GERADA, ['C1'], {
