@@ -297,6 +297,19 @@ describe('ProcessInventarioService', () => {
       expect(mqttMock.publicarContentorAtualizado).not.toHaveBeenCalled();
     });
 
+    it('devolve a calibração guardada mesmo se a publicação falhar (evita duplicados ao repetir)', async () => {
+      fetchSpy
+        .mockResolvedValueOnce(ok(calibracao, 201))
+        .mockResolvedValueOnce(ok(sensor('CNT-MIR-005')));
+      mqttMock.publicarContentorAtualizado.mockRejectedValueOnce(
+        new Error('broker em baixo'),
+      );
+
+      await expect(
+        service.criarCalibracao('SNS-MIR-005A', entrada),
+      ).resolves.toEqual(calibracao);
+    });
+
     it('propaga o erro da System API e não publica', async () => {
       fetchSpy.mockResolvedValueOnce({
         ok: false,

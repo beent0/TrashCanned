@@ -278,14 +278,26 @@ export class ProcessInventarioService {
       },
     );
 
-    const { contentor_id } = await this.obterSensor(id);
-    if (contentor_id) {
-      // No op or contentor: Monitorização only applies the correction.
-      await this.mqtt.publicarContentorAtualizado({
-        contentor_id,
-        sensor_id: id,
-        correcao_pp: calibracao.correcao_pp,
-      });
+    // The calibration is already saved: a failed publish is logged, not returned, so a retry never duplicates it.
+    try {
+      const { contentor_id } = await this.obterSensor(id);
+      if (contentor_id) {
+        // No op or contentor: Monitorização only applies the correction.
+        await this.mqtt.publicarContentorAtualizado({
+          contentor_id,
+          sensor_id: id,
+          correcao_pp: calibracao.correcao_pp,
+        });
+      }
+    } catch (err) {
+      this.logger.error(
+        JSON.stringify({
+          evento: 'calibracao_nao_publicada',
+          sensor_id: id,
+          calibracao_id: calibracao.id,
+          erro: err instanceof Error ? err.message : String(err),
+        }),
+      );
     }
 
     return calibracao;
