@@ -68,6 +68,9 @@ export class CoreMqttService
       username: process.env.MQTT_USERNAME,
       password: process.env.MQTT_PASSWORD,
       protocolVersion: 5,
+      // A refused CONNACK (e.g. Not authorized before mosquitto-init created this user) would otherwise stop
+      // mqtt.js reconnecting for good, leaving the pod unready (KAN-74).
+      reconnectOnConnackError: true,
       clean: true,
       clientId: `svc-core-${process.env.HOSTNAME ?? 'local'}-${randomBytes(3).toString('hex')}`,
     });

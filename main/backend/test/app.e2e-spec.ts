@@ -124,6 +124,15 @@ describe.each<[string, Type, boolean]>([
     restaurar('MQTT_URL', mqttUrlAntes);
   });
 
+  // mqtt.js stops reconnecting after a refused CONNACK unless told otherwise: a service that starts before
+  // mosquitto-init created its user would stay unready forever (seen in the kind smoke).
+  it('volta a tentar ligar-se ao broker depois de uma ligação recusada', () => {
+    expect(connectMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ reconnectOnConnackError: true }),
+    );
+  });
+
   it('GET /api/v1/health/ready responde 200 com a base de dados e o broker a responder', () => {
     return request(app.getHttpServer())
       .get('/api/v1/health/ready')

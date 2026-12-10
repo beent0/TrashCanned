@@ -41,6 +41,9 @@ export class EventosMqttService
       username: process.env.MQTT_USERNAME,
       password: process.env.MQTT_PASSWORD,
       protocolVersion: 5,
+      // A refused CONNACK (e.g. Not authorized before mosquitto-init created this user) would otherwise stop
+      // mqtt.js reconnecting for good, leaving the pod unready (KAN-74).
+      reconnectOnConnackError: true,
       // Clean session: missed events go to browsers that were disconnected too, and they reload over REST.
       clean: true,
       clientId: `svc-experience-${process.env.HOSTNAME ?? 'local'}`,

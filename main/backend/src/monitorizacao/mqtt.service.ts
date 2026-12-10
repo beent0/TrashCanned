@@ -85,6 +85,9 @@ export class MqttService
       username: process.env.MQTT_USERNAME,
       password: process.env.MQTT_PASSWORD,
       protocolVersion: 5,
+      // A refused CONNACK (e.g. Not authorized before mosquitto-init created this user) would otherwise stop
+      // mqtt.js reconnecting for good, leaving the pod unready (KAN-74).
+      reconnectOnConnackError: true,
       clean: false,
       // Covers reconnects of the same client id: network blips and crash restarts in the same pod (a graceful stop deletes the session).
       properties: { sessionExpiryInterval: 300 },
