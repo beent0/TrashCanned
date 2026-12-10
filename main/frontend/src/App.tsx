@@ -6,6 +6,7 @@ import { VistaRotas } from './components/VistaRotas';
 import { VistaTecnico } from './components/VistaTecnico';
 import { VistaAdmin } from './components/VistaAdmin';
 import { listarAlertasAbertos, mapearAlertaEvento, mudarEstadoAlerta, SessaoExpirada } from './alertasApi';
+import { VistaRelatorios } from './components/VistaRelatorios';
 import {
   type NivelAtualizadoEvento,
   useEventosTempoReal,
@@ -973,7 +974,7 @@ export function App() {
           />
         )}
 
-        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-60, KAN-61) */}
+        {/* ECRÃ 20: ADMINISTRAÇÃO (KAN-59) */}
         {secao === 'ADMIN' && (
           <VistaAdmin
             token={token}
@@ -984,14 +985,15 @@ export function App() {
           />
         )}
 
-        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-60, KAN-61) */}
-        {(secao === 'RELATORIOS') && (
-          <div className="tc-card">
-            <h2 style={{ marginTop: 0 }}>Secção: {secao}</h2>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: 0 }}>
-              Ecrã reservado para a próxima fase (Sprint 3) do perfil <strong>{perfil}</strong>.
-            </p>
-          </div>
+        {/* ECRÃ 19: RELATÓRIOS (KAN-61) */}
+        {secao === 'RELATORIOS' && (
+          <VistaRelatorios
+            token={token}
+            contentores={contentores}
+            alertas={alertas}
+            rotas={rotas}
+            onSessaoExpirada={sessaoExpirada}
+          />
         )}
       </main>
 
