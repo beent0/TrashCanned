@@ -97,6 +97,12 @@ function formatarDataHora(iso: string | null): string {
   });
 }
 
+function obterDataHoraLocalInput(): string {
+  const agora = new Date();
+  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
 function corEstadoSensor(estado: EstadoSensor): string {
   if (estado === 'FUNCIONAL') return 'var(--accent-lime)';
   if (estado === 'AVARIADO') return '#fca5a5';
@@ -120,9 +126,7 @@ export function VistaTecnico({
 
   // Modal de Calibração (Portátil · 22)
   const [sensorModalId, setSensorModalId] = useState<string | null>(null);
-  const [dataCalibracao, setDataCalibracao] = useState<string>(() =>
-    new Date().toISOString().slice(0, 16),
-  );
+  const [dataCalibracao, setDataCalibracao] = useState<string>(() => obterDataHoraLocalInput());
   const [leituraReferencia, setLeituraReferencia] = useState<string>('50');
   const [correcaoPp, setCorrecaoPp] = useState<string>('0');
   const [observacoes, setObservacoes] = useState<string>('');
@@ -185,7 +189,7 @@ export function VistaTecnico({
   const abrirModalCalibracao = useCallback(
     async (sensor: Sensor) => {
       setSensorModalId(sensor.id);
-      setDataCalibracao(new Date().toISOString().slice(0, 16));
+      setDataCalibracao(obterDataHoraLocalInput());
       setLeituraReferencia('50');
       setCorrecaoPp('0');
       setObservacoes('');
