@@ -277,10 +277,9 @@ async function carregarContentores() {
   try {
     const lista = await pedir('GET', '/contentores');
     erro.textContent = '';
-    mapa ??= L.map('mapa').setView([37.7415, -25.67], 14);
-    if (!mapa.tileLayerAdicionado) {
+    if (!mapa) {
+      mapa = L.map('mapa').setView([37.7415, -25.67], 14);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(mapa);
-      mapa.tileLayerAdicionado = true;
     }
     for (const { marker } of marcadores.values()) marker.remove();
     marcadores.clear();
