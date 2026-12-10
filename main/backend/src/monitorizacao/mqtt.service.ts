@@ -118,14 +118,7 @@ export class MqttService
       // Back during shutdown (the unsubscribe was skipped while the broker was down): the resumed session still
       // holds the $share subscriptions, so leave them; readings already delivered are drained as usual.
       if (this.encerrando) {
-        this.cliente?.unsubscribeAsync(SUBSCRICOES).catch((erro: unknown) =>
-          this.logger.warn(
-            JSON.stringify({
-              evento: 'erro_unsubscribe',
-              erro: String(erro),
-            }),
-          ),
-        );
+        void this.sairDosGrupos(cliente);
         return;
       }
       void this.subscreverComBaseDados(cliente);
@@ -142,18 +135,7 @@ export class MqttService
     // that may never come: skip it and force the end. The session then expires on its own (sessionExpiryInterval).
     const ligado = this.cliente.connected;
     // Leave the $share groups first: new messages go to the live replicas while this one finishes its own.
-    if (ligado) {
-      try {
-        await comTimeout(
-          this.cliente.unsubscribeAsync(SUBSCRICOES),
-          ESPERA_MAXIMA_UNSUBSCRIBE_MS,
-        );
-      } catch (erro) {
-        this.logger.warn(
-          JSON.stringify({ evento: 'erro_unsubscribe', erro: String(erro) }),
-        );
-      }
-    }
+    if (ligado) await this.sairDosGrupos(this.cliente);
     // Finish and ack what was already delivered, or it is dropped with the session below.
     await this.esperarProcessamento();
     // Expiry 0 deletes the session, so the broker stops sharing $share messages with this stopped instance.
@@ -199,6 +181,20 @@ export class MqttService
           JSON.stringify({ evento: 'erro_subscricao', erro: erro.message }),
         );
     });
+  }
+
+  // Never throws, and never waits on the broker past the cap.
+  private async sairDosGrupos(cliente: MqttClient): Promise<void> {
+    try {
+      await comTimeout(
+        cliente.unsubscribeAsync(SUBSCRICOES),
+        ESPERA_MAXIMA_UNSUBSCRIBE_MS,
+      );
+    } catch (erro) {
+      this.logger.warn(
+        JSON.stringify({ evento: 'erro_unsubscribe', erro: String(erro) }),
+      );
+    }
   }
 
   private async esperarProcessamento(): Promise<void> {
