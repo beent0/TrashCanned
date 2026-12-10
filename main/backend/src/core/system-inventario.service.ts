@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  Calibracao,
   Contentor,
   Prisma,
   RotaEstado,
@@ -15,6 +16,8 @@ import {
 import { isPrismaErrorCode } from '../prisma/erros-prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  CalibracaoCreateDto,
+  CalibracaoDto,
   ContentorCreateDto,
   ContentorDependenciasDto,
   ContentorDto,
@@ -546,6 +549,127 @@ export class SystemInventarioService {
     }
 
     return { page, limit, skip: (page - 1) * limit };
+  }
+
+  async listarCalibracoes(sensorId: string): Promise<CalibracaoDto[]> {
+    await this.obterSensor(sensorId);
+    const registos = await this.prisma.calibracao.findMany({
+      where: { sensorId },
+      include: { tecnico: { select: { nome: true } } },
+      orderBy: [{ data: 'desc' }, { id: 'desc' }],
+    });
+    return registos.map((c) => this.toCalibracaoDto(c));
+  }
+
+  async criarCalibracao(
+    sensorId: string,
+    body: Partial<CalibracaoCreateDto>,
+  ): Promise<CalibracaoDto> {
+    if (!body || typeof body !== 'object') {
+      throw new BadRequestException('Corpo do pedido inválido.');
+    }
+
+    // ISO date-time only (contract): Date() alone would accept '2026' or '1'.
+    const iso =
+      typeof body.data === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(body.data);
+    const data = new Date(iso ? (body.data as string) : Number.NaN);
+    if (Number.isNaN(data.getTime())) {
+      throw new BadRequestException('Campo data inválido.');
+    }
+    const leituraReferencia = this.validarIntervalo(
+      body.leitura_referencia,
+      'leitura_referencia',
+      0,
+      100,
+    );
+    const correcaoPp = this.validarIntervalo(
+      body.correcao_pp,
+      'correcao_pp',
+      -100,
+      100,
+    );
+    if (
+      body.observacoes !== undefined &&
+      body.observacoes !== null &&
+      typeof body.observacoes !== 'string'
+    ) {
+      throw new BadRequestException('Campo observacoes inválido.');
+    }
+    const novoEstado = body.novo_estado ?? SensorEstado.FUNCIONAL;
+    if (
+      novoEstado !== SensorEstado.FUNCIONAL &&
+      novoEstado !== SensorEstado.AVARIADO
+    ) {
+      throw new BadRequestException('Estado de sensor inválido.');
+    }
+    const tecnicoId = body.tecnico_id;
+    if (
+      typeof tecnicoId !== 'number' ||
+      !Number.isInteger(tecnicoId) ||
+      tecnicoId <= 0
+    ) {
+      throw new BadRequestException('Campo tecnico_id inválido.');
+    }
+
+    await this.obterSensor(sensorId);
+
+    try {
+      const [criada] = await this.prisma.$transaction([
+        this.prisma.calibracao.create({
+          data: {
+            sensorId,
+            tecnicoId,
+            data,
+            leituraReferencia,
+            correcaoPp,
+            observacoes: body.observacoes ?? null,
+            novoEstado,
+          },
+          include: { tecnico: { select: { nome: true } } },
+        }),
+        this.prisma.sensor.update({
+          where: { id: sensorId },
+          data: { ultimaCalibracao: data, estado: novoEstado },
+        }),
+      ]);
+      return this.toCalibracaoDto(criada);
+    } catch (err) {
+      if (isPrismaErrorCode(err, 'P2003')) {
+        throw new BadRequestException('Técnico não encontrado.');
+      }
+      throw err;
+    }
+  }
+
+  private validarIntervalo(
+    valor: unknown,
+    campo: string,
+    min: number,
+    max: number,
+  ): number {
+    if (typeof valor !== 'number' || !(valor >= min && valor <= max)) {
+      throw new BadRequestException(
+        `Campo ${campo} obrigatório (entre ${min} e ${max}).`,
+      );
+    }
+    return valor;
+  }
+
+  private toCalibracaoDto(
+    c: Calibracao & { tecnico: { nome: string } },
+  ): CalibracaoDto {
+    return {
+      id: c.id,
+      sensor_id: c.sensorId,
+      tecnico_id: c.tecnicoId,
+      tecnico_nome: c.tecnico.nome,
+      data: c.data.toISOString(),
+      leitura_referencia: Number(c.leituraReferencia),
+      correcao_pp: Number(c.correcaoPp),
+      observacoes: c.observacoes,
+      novo_estado: c.novoEstado,
+    };
   }
 
   private validarIdentificador(valor: unknown, campo: string): string {
