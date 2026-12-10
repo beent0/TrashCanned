@@ -4,62 +4,98 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simulador TrashCanned</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
-  :root { --fundo: #f6f7f5; --texto: #1d2320; --borda: #c9cfca; --verde: #2f7d4f; --ambar: #c27c0e; --vermelho: #b3261e; --cinza: #6b736e; }
+  /* Design tokens copied from main/frontend/src/theme.css so the panel matches the dashboard. */
+  :root {
+    --bg-dark: #293b27; --bg-main: #324631; --bg-card: #40563b; --bg-card-darker: #2a3c28;
+    --accent-lime: #b8e17a; --accent-lime-text: #1e2e1d;
+    --text-primary: #fff; --text-secondary: #cbd5c9; --text-muted: #9eb09c;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --status-normal: #9cd35e; --status-aviso: #facc15; --status-critico: #ef4444;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; font: 18px/1.4 system-ui, sans-serif; background: var(--fundo); color: var(--texto); }
-  h1 { font-size: 26px; margin: 0 0 12px; }
-  h2 { font-size: 20px; margin: 24px 0 8px; }
-  section { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 12px 16px; }
+  body { margin: 0; font: 15px/1.4 'Inter', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; background: var(--bg-main); color: var(--text-primary); }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-secondary); font-weight: 600; margin: 0 0 12px; }
+  .topo { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 12px 24px; background: var(--bg-dark); border-bottom: 1px solid var(--border-subtle); }
   .linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .cartao { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 16px 20px; margin-bottom: 16px; }
+  .colunas { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 24px; }
+  .mapa-cartao { position: sticky; top: 16px; margin-bottom: 0; }
+  #mapa { height: calc(100vh - 190px); min-height: 360px; border-radius: 12px; overflow: hidden; }
+  #erroMapa { color: var(--status-aviso); margin: 0 0 8px; }
+  #erroMapa:empty { display: none; }
+  .cabecalho-mapa { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .cabecalho-mapa h2 { margin: 0; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 8px 6px; border-bottom: 1px solid var(--borda); text-align: left; vertical-align: middle; }
-  th { font-size: 15px; color: var(--cinza); font-weight: 600; }
-  input, select, button { font: inherit; padding: 4px 8px; border: 1px solid var(--borda); border-radius: 6px; background: #fff; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: middle; }
+  th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
+  tr.selecionada td { background: rgba(184, 225, 122, 0.16); }
+  tr.selecionada td:first-child { box-shadow: inset 3px 0 0 var(--accent-lime); }
+  input, select { font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-card-darker); color: var(--text-primary); }
   input[type=number] { width: 6em; }
   input.picos { width: 16em; }
-  button { cursor: pointer; background: #eef1ee; }
-  button:hover { background: #e1e6e2; }
-  button.ativo { background: var(--ambar); color: #fff; border-color: var(--ambar); }
-  .barra { width: 140px; height: 14px; background: #e5e8e5; border-radius: 7px; overflow: hidden; display: inline-block; vertical-align: middle; }
-  .barra > div { height: 100%; background: var(--verde); }
-  .alto > div { background: var(--ambar); }
-  .cheio > div { background: var(--vermelho); }
+  button { font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--bg-dark); color: var(--accent-lime); border: none; border-radius: 8px; padding: 8px 16px; }
+  button:hover { filter: brightness(1.2); }
+  button.ativo { background: var(--accent-lime); color: var(--accent-lime-text); }
+  .barra { width: 140px; height: 14px; background: var(--bg-card-darker); border-radius: 7px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .barra > div { height: 100%; background: var(--status-normal); }
+  .alto > div { background: var(--status-aviso); }
+  .cheio > div { background: var(--status-critico); }
   .nivel { display: inline-block; width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
-  .etiqueta { font-size: 14px; padding: 2px 8px; border-radius: 10px; background: #e5e8e5; color: var(--cinza); }
-  .etiqueta.on { background: var(--vermelho); color: #fff; }
-  #mensagem { min-height: 1.4em; margin: 8px 0; color: var(--vermelho); }
+  .etiqueta { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--bg-card-darker); color: var(--text-secondary); }
+  .etiqueta.on { background: var(--status-critico); color: #fff; }
+  #mensagem { min-height: 1.4em; color: var(--status-critico); font-weight: 600; flex: 1 1 100%; }
+  #mensagem:empty { display: none; }
   .tabela { overflow-x: auto; }
+  @media (max-width: 1000px) {
+    .colunas { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .mapa-cartao { position: static; }
+    #mapa { height: 420px; min-height: 0; }
+  }
 </style>
 </head>
 <body>
-<h1>Simulador de sensores</h1>
-
-<section>
+<header class="topo">
+  <h1>Simulador de sensores</h1>
   <div class="linha">
     <button id="pausa" type="button">Pausar enchimento</button>
     <label>SPEED <input id="speed" type="number" min="0.1" max="1000" step="any"></label>
     <button id="aplicarSpeed" type="button">Aplicar</button>
     <span id="speedAtual" class="etiqueta"></span>
   </div>
-</section>
-<div id="mensagem" role="status"></div>
+  <div id="mensagem" role="status"></div>
+</header>
 
-<h2>Sensores</h2>
-<section class="tabela">
-  <table>
-    <thead><tr><th>Sensor</th><th>Nível</th><th>Definir nível</th><th>Zona</th><th>Taxa própria (pp/h)</th><th>Taxa atual</th><th>Silêncio</th></tr></thead>
-    <tbody id="sensores"></tbody>
-  </table>
-</section>
+<div class="colunas">
+  <div>
+    <section class="cartao tabela">
+      <h2>Sensores</h2>
+      <table>
+        <thead><tr><th>Sensor</th><th>Nível</th><th>Definir nível</th><th>Zona</th><th>Taxa própria (pp/h)</th><th>Taxa atual</th><th>Silêncio</th></tr></thead>
+        <tbody id="sensores"></tbody>
+      </table>
+    </section>
 
-<h2>Zonas</h2>
-<section class="tabela">
-  <table>
-    <thead><tr><th>Zona</th><th>Taxa base (pp/h)</th><th>Picos (hora Açores, de-até:fator)</th><th></th></tr></thead>
-    <tbody id="zonas"></tbody>
-  </table>
-</section>
+    <section class="cartao tabela">
+      <h2>Zonas</h2>
+      <table>
+        <thead><tr><th>Zona</th><th>Taxa base (pp/h)</th><th>Picos (hora Açores, de-até:fator)</th><th></th></tr></thead>
+        <tbody id="zonas"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="cartao mapa-cartao">
+    <div class="cabecalho-mapa"><h2>Mapa</h2><button id="atualizarMapa" type="button">Atualizar</button></div>
+    <div id="erroMapa" role="status"></div>
+    <div id="mapa"></div>
+  </section>
+</div>
 
 <script>
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -171,8 +207,9 @@ function mostrar(novo) {
     const tr = corpoSensores.querySelector(`tr[data-id="${CSS.escape(s.id)}"]`) || corpoSensores.appendChild(linhaSensor(s));
     const barra = $('.barra', tr);
     barra.firstElementChild.style.width = `${s.nivel}%`;
-    barra.classList.toggle('alto', s.nivel >= 70 && s.nivel < 90);
-    barra.classList.toggle('cheio', s.nivel >= 90);
+    const faixa = faixaDoNivel(s.nivel, marcadores.get(s.id)?.c ?? {});
+    barra.classList.toggle('alto', faixa === 'aviso');
+    barra.classList.toggle('cheio', faixa === 'critico');
     $('.nivel', tr).textContent = `${s.nivel.toFixed(1)} %`;
     const zona = $('.zona', tr);
     if (zona.options.length !== Object.keys(estado.zonas).length) {
@@ -194,7 +231,70 @@ function mostrar(novo) {
     preencher($('.base', tr), z.taxa_pct_h);
     preencher($('.picos', tr), picosTexto(z.picos));
   }
+  pintarMarcadores();
+  destacarLinha();
 }
+
+// Same thresholds and colours as corDoContentor in the dashboard (MapaContentores.tsx).
+function faixaDoNivel(nivel, c) {
+  if (nivel >= (c.limiar_critico ?? 95)) return 'critico';
+  if (nivel >= (c.limiar_aviso ?? 80)) return 'aviso';
+  return 'normal';
+}
+const corDoNivel = (nivel, c) => getComputedStyle(document.documentElement).getPropertyValue(`--status-${faixaDoNivel(nivel, c)}`).trim();
+
+const marcadores = new Map(); // sensor_id -> { marker, c }
+let mapa;
+let selecionado;
+
+function destacarLinha() {
+  for (const tr of $('#sensores').children) tr.classList.toggle('selecionada', tr.dataset.id === selecionado);
+}
+
+function selecionar(sensorId) {
+  selecionado = sensorId;
+  destacarLinha();
+  $(`#sensores tr[data-id="${CSS.escape(sensorId)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  pintarMarcadores();
+}
+
+// Updates existing markers in place; called on every poll.
+function pintarMarcadores() {
+  for (const [sensorId, { marker, c }] of marcadores) {
+    const nivel = estado?.sensores.find((s) => s.id === sensorId)?.nivel;
+    const cor = nivel === undefined ? '#9eb09c' : corDoNivel(nivel, c);
+    marker.setStyle({ color: sensorId === selecionado ? '#fff' : '#1e2e1d', fillColor: cor, weight: sensorId === selecionado ? 3 : 1.5 });
+    marker.setTooltipContent(`${c.id} · ${sensorId} · ${nivel === undefined ? '?' : nivel.toFixed(1)}%`);
+  }
+}
+
+async function carregarContentores() {
+  const erro = $('#erroMapa');
+  if (typeof L === 'undefined') {
+    erro.textContent = 'Mapa indisponível: Leaflet não carregou';
+    return;
+  }
+  try {
+    const lista = await pedir('GET', '/contentores');
+    erro.textContent = '';
+    if (!mapa) {
+      mapa = L.map('mapa').setView([37.7415, -25.67], 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(mapa);
+    }
+    for (const { marker } of marcadores.values()) marker.remove();
+    marcadores.clear();
+    for (const c of lista) {
+      const marker = L.circleMarker(c.localizacao, { radius: 11, fillOpacity: 0.9 }).bindTooltip('').addTo(mapa);
+      marker.on('click', () => selecionar(c.sensor_id));
+      marcadores.set(c.sensor_id, { marker, c });
+    }
+    pintarMarcadores();
+    if (lista.length) mapa.fitBounds(lista.map((c) => c.localizacao), { padding: [30, 30], maxZoom: 16 });
+  } catch (err) {
+    erro.textContent = err.message;
+  }
+}
+$('#atualizarMapa').onclick = carregarContentores;
 
 $('#pausa').onclick = () => enviar('PATCH', '/global', { pausado: !estado.pausado });
 $('#aplicarSpeed').onclick = () => {
@@ -210,6 +310,7 @@ async function atualizar() {
   }
 }
 atualizar();
+carregarContentores();
 setInterval(atualizar, 1000);
 </script>
 </body>

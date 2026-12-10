@@ -47,20 +47,10 @@ export interface LeituraAvaliada {
   dataHora: Date;
 }
 
-// The fill-level alert types, each with the container threshold that opens it.
-const REGRAS_ENCHIMENTO: {
-  tipo: AlertaTipo;
-  campo: 'limiarAviso' | 'limiarCritico';
-  nome: string;
-}[] = [
-  {
-    tipo: 'CONTENTOR_QUASE_CHEIO',
-    campo: 'limiarAviso',
-    nome: 'limiar de aviso',
-  },
-  { tipo: 'CONTENTOR_CHEIO', campo: 'limiarCritico', nome: 'limiar crítico' },
+const TIPOS_ENCHIMENTO: AlertaTipo[] = [
+  'CONTENTOR_QUASE_CHEIO',
+  'CONTENTOR_CHEIO',
 ];
-const TIPOS_ENCHIMENTO = REGRAS_ENCHIMENTO.map((r) => r.tipo);
 
 export function avaliarAlertas(
   leitura: LeituraAvaliada,
@@ -79,16 +69,29 @@ export function avaliarAlertas(
     return { criar: [], fechar };
 
   const nivel = leitura.nivelEnchimento;
-  const tiposAbertos = estado.abertos.map((a) => a.tipo);
-  const criar = REGRAS_ENCHIMENTO.map((r) => ({
-    ...r,
-    limiar: estado[r.campo],
-  }))
-    .filter((r) => nivel >= r.limiar && !tiposAbertos.includes(r.tipo))
-    .map((r) => ({
-      tipo: r.tipo,
-      descricao: `${leitura.contentorId} atingiu ${nivel.toFixed(1)}% (${r.nome} ${r.limiar}%).`,
-    }));
+  const criar: NovoAlerta[] = [];
+  const descricao = (nome: string, limiar: number) =>
+    `${leitura.contentorId} atingiu ${nivel.toFixed(1)}% (${nome} ${limiar}%).`;
+  // Fill alerts escalate: one per container, and an open CHEIO never regresses to QUASE_CHEIO.
+  if (nivel >= estado.limiarCritico) {
+    if (!estado.abertos.some((a) => a.tipo === 'CONTENTOR_CHEIO'))
+      criar.push({
+        tipo: 'CONTENTOR_CHEIO',
+        descricao: descricao('limiar crítico', estado.limiarCritico),
+      });
+    fechar.push(
+      ...estado.abertos
+        .filter((a) => a.tipo === 'CONTENTOR_QUASE_CHEIO')
+        .map((a) => a.id),
+    );
+  } else if (
+    nivel >= estado.limiarAviso &&
+    !estado.abertos.some((a) => TIPOS_ENCHIMENTO.includes(a.tipo))
+  )
+    criar.push({
+      tipo: 'CONTENTOR_QUASE_CHEIO',
+      descricao: descricao('limiar de aviso', estado.limiarAviso),
+    });
   return { criar, fechar };
 }
 

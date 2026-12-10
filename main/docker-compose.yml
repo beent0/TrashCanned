@@ -105,6 +105,8 @@ services:
       MQTT_PASSWORD: ${MQTT_SVC_EXPERIENCE_PASSWORD:-trashcanned-dev-experience}
       CORE_URL: http://core:3000
       MONITORIZACAO_URL: http://monitorizacao:3000
+      # Accepts X-API-Key on /exp/parceiro/*; the simulator's map uses the same key (KAN-112).
+      PARCEIRO_API_KEY: ${PARCEIRO_API_KEY:-}
       # Demo truck on the operator's route screen (KAN-72).
       SIMULADOR_OPERADOR: "true"
     ports: ["8080:3000"]
@@ -130,6 +132,9 @@ services:
       ZONAS_JSON: ${ZONAS_JSON:-}
       # Dashboard (KAN-71) is off while empty; the container always listens on 8090.
       SIM_ADMIN_PASSWORD: ${SIM_ADMIN_PASSWORD:-}
+      # Dashboard map (KAN-112): lists the containers through the partner API; empty key = map off.
+      SIM_API_URL: http://experience:3000/api/v1
+      SIM_PARCEIRO_API_KEY: ${PARCEIRO_API_KEY:-}
     ports: ["${SIM_HTTP_PORT:-8090}:8090"]
     volumes:
       - ./deploy/overlays/local/tls/ca.crt:/certs/ca.crt:ro
