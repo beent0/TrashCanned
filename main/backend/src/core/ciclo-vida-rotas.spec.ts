@@ -691,4 +691,64 @@ describe('CicloVidaRotas', () => {
       expect(recolha).toMatchObject({ id: 88, rota_concluida: true });
     });
   });
+
+  describe('trajeto (KAN-110)', () => {
+    const TRAJETO: [number, number][] = [
+      [37.7445, -25.652],
+      [37.74, -25.66],
+      [37.7445, -25.652],
+    ];
+
+    beforeEach(() => {
+      cliente.contentores.set('Dumpster_01', {
+        id: 'Dumpster_01',
+        localizacao: [37.739612, -25.668739],
+      });
+      cliente.contentores.set('Dumpster_02', {
+        id: 'Dumpster_02',
+        localizacao: [37.74389, -25.57314],
+      });
+    });
+
+    it('asks ORS for the loop from the route depot through the stops by ordem and returns the street path', async () => {
+      cliente.guardar(
+        rotaBase({
+          estado: RotaEstado.EM_CURSO,
+          paragens: [
+            { id: 52, ordem: 2, contentor_id: 'Dumpster_01', recolhida: false },
+            { id: 51, ordem: 1, contentor_id: 'Dumpster_02', recolhida: true },
+          ],
+        }),
+      );
+      cliente.respostaDirecoes = {
+        distancia_total_km: 18.43,
+        duracao_total_min: 25,
+        coordenadas: TRAJETO,
+      };
+
+      await expect(ciclo.trajeto(18)).resolves.toEqual({
+        coordenadas: TRAJETO,
+      });
+      expect(cliente.pedidosDirecoes).toEqual([
+        {
+          ponto_partida: [37.7445, -25.652],
+          paragens: [
+            [37.74389, -25.57314],
+            [37.739612, -25.668739],
+          ],
+        },
+      ]);
+    });
+
+    it('answers 404 for a route that does not exist', async () => {
+      expect(await estado(ciclo.trajeto(99))).toBe(404);
+    });
+
+    it('answers 503 when ORS is unavailable, so the map falls back to straight lines', async () => {
+      cliente.guardar(rotaBase());
+      cliente.respostaDirecoes = null;
+
+      expect(await estado(ciclo.trajeto(18))).toBe(503);
+    });
+  });
 });

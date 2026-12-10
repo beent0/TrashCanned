@@ -15,7 +15,7 @@ import { inteiro, inteiroOpcional, lerEstadoRota } from '../consultas';
 import { chamarServicoInterno, urlSystem } from '../servicos-internos';
 import { CicloVidaRotas } from './ciclo-vida-rotas';
 import { GeracaoRotas, MotivoSemRota } from './geracao-rotas';
-import { eDataValida } from './rotas-util';
+import { Coordenadas, eDataValida } from './rotas-util';
 import { PaginaRotasDto, RecolhaDto, RotaDto } from './rotas.types';
 
 // An integer id from the body, or 400.
@@ -105,6 +105,14 @@ export class ProcessRotasController {
       urlSystem(),
       `/system/rotas/${rotaId}`,
     );
+  }
+
+  // KAN-110: street path for the route map; 503 when ORS is unavailable.
+  @Get(':rotaId/trajeto')
+  trajeto(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+  ): Promise<{ coordenadas: Coordenadas[] }> {
+    return this.ciclo.trajeto(rotaId);
   }
 
   // Manual generation (UC19); the 06:00 job calls the same GeracaoRotas.
