@@ -24,6 +24,7 @@ import {
   RecolhaDto,
   RecolhaInseridaDto,
   RotaDto,
+  TrajetoDto,
   SubstituicaoParagensDto,
 } from './rotas.types';
 
@@ -229,7 +230,7 @@ export class CicloVidaRotas {
 
   // KAN-110: the street path for the map, from the stored stop order, so it
   // follows manual reorders and the fallback. 503 when ORS cannot draw it.
-  async trajeto(rotaId: number): Promise<{ coordenadas: Coordenadas[] }> {
+  async trajeto(rotaId: number): Promise<TrajetoDto> {
     const rota = await this.obterRota(rotaId);
     const ordenadas = [...rota.paragens].sort((a, b) => a.ordem - b.ordem);
     const [deposito, contentores] = await Promise.all([

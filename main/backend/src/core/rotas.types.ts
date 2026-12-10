@@ -47,6 +47,11 @@ export interface RotaDto {
   }[];
 }
 
+// KAN-110: the route's street path depot → stops → depot, in [lat, lng].
+export interface TrajetoDto {
+  coordenadas: Coordenadas[];
+}
+
 export interface PaginaRotasDto {
   items: RotaDto[];
   page: number;

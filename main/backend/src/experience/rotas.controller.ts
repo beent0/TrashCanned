@@ -16,7 +16,12 @@ import { Role } from '@prisma/client';
 import { type JwtUserPayload, TOKEN_INVALIDO } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
 import { inteiro, lerEstadoRota } from '../consultas';
-import type { PaginaRotasDto, RecolhaDto, RotaDto } from '../core/rotas.types';
+import type {
+  PaginaRotasDto,
+  RecolhaDto,
+  RotaDto,
+  TrajetoDto,
+} from '../core/rotas.types';
 import { chamarServicoInterno, urlCore } from '../servicos-internos';
 
 interface GerarRotaBody {
@@ -84,9 +89,9 @@ export class ExperienceRotasController {
   async trajeto(
     @Param('rotaId', ParseIntPipe) rotaId: number,
     @CurrentUser() user: JwtUserPayload | undefined,
-  ): Promise<{ coordenadas: [number, number][] }> {
+  ): Promise<TrajetoDto> {
     await this.obter(rotaId, user);
-    return chamarServicoInterno<{ coordenadas: [number, number][] }>(
+    return chamarServicoInterno<TrajetoDto>(
       urlCore(),
       `/process/rotas/${rotaId}/trajeto`,
     );

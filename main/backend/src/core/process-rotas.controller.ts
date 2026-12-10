@@ -15,8 +15,8 @@ import { inteiro, inteiroOpcional, lerEstadoRota } from '../consultas';
 import { chamarServicoInterno, urlSystem } from '../servicos-internos';
 import { CicloVidaRotas } from './ciclo-vida-rotas';
 import { GeracaoRotas, MotivoSemRota } from './geracao-rotas';
-import { Coordenadas, eDataValida } from './rotas-util';
-import { PaginaRotasDto, RecolhaDto, RotaDto } from './rotas.types';
+import { eDataValida } from './rotas-util';
+import { PaginaRotasDto, RecolhaDto, RotaDto, TrajetoDto } from './rotas.types';
 
 // An integer id from the body, or 400.
 function idObrigatorio(nome: string, valor: unknown): number {
@@ -109,9 +109,7 @@ export class ProcessRotasController {
 
   // KAN-110: street path for the route map; 503 when ORS is unavailable.
   @Get(':rotaId/trajeto')
-  trajeto(
-    @Param('rotaId', ParseIntPipe) rotaId: number,
-  ): Promise<{ coordenadas: Coordenadas[] }> {
+  trajeto(@Param('rotaId', ParseIntPipe) rotaId: number): Promise<TrajetoDto> {
     return this.ciclo.trajeto(rotaId);
   }
 
