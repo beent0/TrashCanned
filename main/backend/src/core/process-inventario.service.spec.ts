@@ -275,6 +275,25 @@ describe('ProcessInventarioService', () => {
         sensor_associado_em: null,
       });
     });
+
+    it('remove sensor sem contentor: revoga e apaga, sem publicar', async () => {
+      fetchSpy.mockImplementationOnce((url: string) => {
+        chamadas.push(`GET ${new URL(url).pathname}`);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ ...sensor, contentor_id: null }),
+        });
+      });
+
+      await service.removerSensor(sensor.id);
+
+      expect(chamadas).toEqual([
+        `GET /api/v1/system/sensores/${sensor.id}`,
+        'revogar',
+        `DELETE /api/v1/system/sensores/${sensor.id}`,
+      ]);
+    });
   });
 
   it('altera contentor com sensor e publica o associado_em do sensor', async () => {
