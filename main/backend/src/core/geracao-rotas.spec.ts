@@ -6,6 +6,7 @@ import {
   GeracaoRotas,
   PublicadorRotas,
 } from './geracao-rotas';
+import { RotaDoDia } from './gravacao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { Coordenadas } from './rotas-util';
 import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
@@ -28,6 +29,8 @@ const contentor = (
 class ClienteEmMemoria implements ClienteRotas {
   elegiveis: ContentorElegivel[] = [];
   pendentes: string[] = [];
+  // Bins pending only because of the requested day's own route.
+  pendentesDaRotaDoDia: string[] = [];
   depositosGuardados: DepositoDto[] = [DEPOSITO_PD];
   rotasExistentes: { data: string; deposito_id: number; estado: RotaEstado }[] =
     [];
@@ -39,8 +42,12 @@ class ClienteEmMemoria implements ClienteRotas {
   contentoresElegiveis() {
     return Promise.resolve(this.elegiveis);
   }
-  contentoresPendentes() {
-    return Promise.resolve(this.pendentes);
+  contentoresPendentes(ignorar?: RotaDoDia) {
+    return Promise.resolve(
+      ignorar
+        ? this.pendentes
+        : [...this.pendentes, ...this.pendentesDaRotaDoDia],
+    );
   }
   depositos() {
     return Promise.resolve(this.depositosGuardados);
@@ -426,6 +433,66 @@ describe('GeracaoRotas', () => {
         expect(publicador.eventos).toEqual([]);
       },
     );
+  });
+
+  it('the 409 names the day as dd/mm/aaaa and the state in plain Portuguese', async () => {
+    cliente.rotasExistentes = [
+      { data: '2026-12-08', deposito_id: 1, estado: RotaEstado.EM_CURSO },
+    ];
+
+    await expect(geracao.gerar({ origem: 'manual' })).rejects.toThrow(
+      'A rota de 08/12/2026 já está em curso e não pode ser substituída.',
+    );
+  });
+
+  describe('test mode (ROTAS_TESTE=true)', () => {
+    beforeEach(() => {
+      process.env.ROTAS_TESTE = 'true';
+      cliente.elegiveis = [contentor('Dumpster_01', [37.739612, -25.668739])];
+    });
+    afterEach(() => {
+      delete process.env.ROTAS_TESTE;
+    });
+
+    it.each([RotaEstado.APROVADA, RotaEstado.EM_CURSO, RotaEstado.CONCLUIDA])(
+      'a manual request replaces a %s route, its bins eligible again',
+      async (estado) => {
+        cliente.rotasExistentes = [
+          { data: '2026-12-08', deposito_id: 1, estado },
+        ];
+        cliente.pendentesDaRotaDoDia = ['Dumpster_01'];
+
+        await expect(
+          geracao.gerar({ origem: 'manual' }),
+        ).resolves.toMatchObject({ gerada: true });
+        expect(cliente.gravadas[0].paragens).toEqual([
+          { contentor_id: 'Dumpster_01', ordem: 1 },
+        ]);
+        expect(cliente.substituicoes).toEqual([true]);
+      },
+    );
+
+    it('the job still skips a day that already has a route', async () => {
+      cliente.rotasExistentes = [
+        { data: '2026-12-08', deposito_id: 1, estado: RotaEstado.CONCLUIDA },
+      ];
+
+      await expect(geracao.gerar({ origem: 'temporizador' })).resolves.toEqual({
+        gerada: false,
+        motivo: 'rota_existente',
+      });
+    });
+
+    it('any value other than true leaves test mode off', async () => {
+      process.env.ROTAS_TESTE = '1';
+      cliente.rotasExistentes = [
+        { data: '2026-12-08', deposito_id: 1, estado: RotaEstado.CONCLUIDA },
+      ];
+
+      await expect(geracao.gerar({ origem: 'manual' })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
   });
 
   it('still returns the saved route when announcing it fails', async () => {

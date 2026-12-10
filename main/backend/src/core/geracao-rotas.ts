@@ -6,7 +6,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
-import { rotaNaoSubstituivel } from './gravacao-rotas';
+import {
+  modoTesteRotas,
+  RotaDoDia,
+  rotaNaoSubstituivel,
+} from './gravacao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import {
   Coordenadas,
@@ -26,7 +30,8 @@ export interface ContentorElegivel {
 // What route generation needs from monitorizacao and the System APIs.
 export abstract class ClienteRotas {
   abstract contentoresElegiveis(): Promise<ContentorElegivel[]>;
-  abstract contentoresPendentes(): Promise<string[]>;
+  // ignorar: leave out the bins of that day's own route.
+  abstract contentoresPendentes(ignorar?: RotaDoDia): Promise<string[]>;
   abstract depositos(): Promise<DepositoDto[]>;
   // null when there is no depot with this id.
   abstract deposito(id: number): Promise<DepositoDto | null>;
@@ -113,18 +118,22 @@ export class GeracaoRotas {
 
     // The job never touches a day that already has a route. A manual request
     // replaces a GERADA route and gets 409 once it is approved or further,
-    // checked before the bins (an approved route's bins are pending).
+    // checked before the bins (an approved route's bins are pending). In test
+    // mode it replaces the route in any state and reuses its bins (KAN-111).
     const estado = await this.cliente.estadoRota(data, deposito.id);
     if (estado && pedido.origem === 'temporizador') {
       return this.semRota('rota_existente', pedido, data);
     }
-    if (estado && estado !== RotaEstado.GERADA) {
+    const modoTeste = modoTesteRotas();
+    if (estado && estado !== RotaEstado.GERADA && !modoTeste) {
       throw rotaNaoSubstituivel(data, estado);
     }
 
     const [elegiveis, pendentes] = await Promise.all([
       this.cliente.contentoresElegiveis(),
-      this.cliente.contentoresPendentes(),
+      this.cliente.contentoresPendentes(
+        modoTeste ? { data, depositoId: deposito.id } : undefined,
+      ),
     ]);
     const contentores = elegiveis.filter((c) => !pendentes.includes(c.id));
     if (contentores.length === 0) {

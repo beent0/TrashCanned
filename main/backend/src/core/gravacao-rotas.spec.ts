@@ -44,6 +44,34 @@ describe('decidirGravacao', () => {
     },
   );
 
+  it.each([
+    RotaEstado.GERADA,
+    RotaEstado.APROVADA,
+    RotaEstado.EM_CURSO,
+    RotaEstado.CONCLUIDA,
+  ])('replaces a %s route in test mode', (estado) => {
+    expect(
+      decidirGravacao({
+        existente: { id: 7, estado },
+        paragens: PARAGENS,
+        pendentes: [],
+        modoTeste: true,
+      }),
+    ).toEqual({ acao: 'substituir', rotaId: 7, paragens: PARAGENS });
+  });
+
+  it('still refuses to replace when asked to create only (the job) in test mode', () => {
+    expect(
+      decidirGravacao({
+        existente: { id: 7, estado: RotaEstado.CONCLUIDA },
+        paragens: PARAGENS,
+        pendentes: [],
+        substituir: false,
+        modoTeste: true,
+      }),
+    ).toEqual({ acao: 'conflito', estado: RotaEstado.CONCLUIDA });
+  });
+
   it('drops bins still waiting on an active route and keeps the order of the rest', () => {
     expect(
       decidirGravacao({

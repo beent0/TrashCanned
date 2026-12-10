@@ -44,9 +44,25 @@ export class SystemRotasController {
     });
   }
 
+  // data + deposito_id: leave out that day's own route (test mode, KAN-111).
   @Get('contentores-pendentes')
-  contentoresPendentes(): Promise<string[]> {
-    return this.rotas.contentoresPendentes();
+  contentoresPendentes(
+    @Query('data') data?: unknown,
+    @Query('deposito_id') depositoId?: unknown,
+  ): Promise<string[]> {
+    if (data === undefined && depositoId === undefined) {
+      return this.rotas.contentoresPendentes();
+    }
+    if (!eDataValida(data)) {
+      throw new BadRequestException('data tem de ser AAAA-MM-DD.');
+    }
+    const deposito = inteiroOpcional('deposito_id', depositoId);
+    if (deposito === undefined) {
+      throw new BadRequestException('deposito_id é obrigatório com data.');
+    }
+    return this.rotas.contentoresPendentes({
+      ignorar: { data, depositoId: deposito },
+    });
   }
 
   @Get('recolhas/total')

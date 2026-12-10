@@ -1,11 +1,11 @@
 ---
-decisao: 49
+decisao: 51
 data: 2026-12-10
 tickets:
   - KAN-109
 ---
 
-# 49. Limites de tempo no pool do Postgres e fim do Prisma limitado
+# 51. Limites de tempo no pool do Postgres e fim do Prisma limitado
 
 *KAN-109 · 2026-12-10*
 
