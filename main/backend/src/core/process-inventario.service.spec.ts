@@ -1,4 +1,4 @@
-import { BadGatewayException, HttpException } from '@nestjs/common';
+import { BadGatewayException } from '@nestjs/common';
 import { SensorEstado, SensorTipo } from '@prisma/client';
 import { CoreMqttService } from './core-mqtt.service';
 import { ProcessInventarioService } from './process-inventario.service';
@@ -216,14 +216,11 @@ describe('ProcessInventarioService', () => {
         new Error('dynsec timeout'),
       );
 
-      const erro = await service
-        .removerSensor(sensor.id)
-        .catch((e: unknown) => e);
-
-      expect(erro).toBeInstanceOf(BadGatewayException);
-      expect((erro as BadGatewayException).message).toBe(
-        'Falhou a revogação das credenciais no broker MQTT; o sensor não foi removido.',
-      );
+      await expect(service.removerSensor(sensor.id)).rejects.toMatchObject({
+        status: 502,
+        message:
+          'Falhou a revogação das credenciais no broker MQTT; o sensor não foi removido.',
+      });
       expect(apagouNaSystem()).toBe(false);
       expect(mqttMock.publicarContentorAtualizado).not.toHaveBeenCalled();
     });
@@ -235,13 +232,10 @@ describe('ProcessInventarioService', () => {
         json: () => Promise.resolve({ message: 'System indisponível.' }),
       };
 
-      const erro = await service
-        .removerSensor(sensor.id)
-        .catch((e: unknown) => e);
-
-      expect(erro).toBeInstanceOf(HttpException);
-      expect((erro as HttpException).getStatus()).toBe(503);
-      expect((erro as HttpException).message).toBe('System indisponível.');
+      await expect(service.removerSensor(sensor.id)).rejects.toMatchObject({
+        status: 503,
+        message: 'System indisponível.',
+      });
       expect(chamadas).toEqual([
         `GET /api/v1/system/sensores/${sensor.id}`,
         'revogar',
@@ -254,14 +248,11 @@ describe('ProcessInventarioService', () => {
         new Error('broker indisponível'),
       );
 
-      const erro = await service
-        .removerSensor(sensor.id)
-        .catch((e: unknown) => e);
-
-      expect(erro).toBeInstanceOf(BadGatewayException);
-      expect((erro as BadGatewayException).message).toBe(
-        'Sensor removido, mas falhou a atualização do contentor na monitorização.',
-      );
+      await expect(service.removerSensor(sensor.id)).rejects.toMatchObject({
+        status: 502,
+        message:
+          'Sensor removido, mas falhou a atualização do contentor na monitorização.',
+      });
       expect(mqttMock.revogarClienteSensor).toHaveBeenCalledWith(sensor.id);
       expect(apagouNaSystem()).toBe(true);
     });
