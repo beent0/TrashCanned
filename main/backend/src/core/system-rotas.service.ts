@@ -9,7 +9,12 @@ import {
 import { Prisma, Role, RotaEstado } from '@prisma/client';
 import { isPrismaErrorCode } from '../prisma/erros-prisma';
 import { PrismaService } from '../prisma/prisma.service';
-import { decidirGravacao, rotaNaoSubstituivel } from './gravacao-rotas';
+import {
+  decidirGravacao,
+  modoTesteRotas,
+  RotaDoDia,
+  rotaNaoSubstituivel,
+} from './gravacao-rotas';
 import { RELOGIO } from './relogio';
 import { dataAcores, diaUtc, eDataValida } from './rotas-util';
 import {
@@ -226,9 +231,10 @@ export class SystemRotasService {
   }
 
   // Bins with an uncollected stop on an EM_CURSO route, or on an APROVADA one
-  // from today or later (any depot).
+  // from today or later (any depot). ignorar leaves out that day's own route.
   async contentoresPendentes(
     tx: Prisma.TransactionClient = this.prisma,
+    ignorar?: RotaDoDia,
   ): Promise<string[]> {
     // An APROVADA route can only start on its day (KAN-57): once that day has
     // passed in the Azores, its bins are free for the next route.
@@ -241,6 +247,12 @@ export class SystemRotasService {
             { estado: RotaEstado.EM_CURSO },
             { estado: RotaEstado.APROVADA, data: { gte: hoje } },
           ],
+          ...(ignorar && {
+            NOT: {
+              data: diaUtc(ignorar.data),
+              depositoId: ignorar.depositoId,
+            },
+          }),
         },
       },
       select: { contentorId: true },
@@ -265,11 +277,18 @@ export class SystemRotasService {
           },
           select: { id: true, estado: true },
         });
+        const modoTeste = modoTesteRotas();
         const decisao = decidirGravacao({
           existente,
           paragens: ordenadas,
-          pendentes: await this.contentoresPendentes(tx),
+          pendentes: await this.contentoresPendentes(
+            tx,
+            modoTeste
+              ? { data: pedido.data, depositoId: pedido.deposito_id }
+              : undefined,
+          ),
           substituir: pedido.substituir,
+          modoTeste,
         });
         if (decisao.acao === 'conflito') {
           throw rotaNaoSubstituivel(pedido.data, decisao.estado);
@@ -280,10 +299,20 @@ export class SystemRotasService {
           );
         }
         if (decisao.acao === 'substituir') {
+          // Test mode: the old route's collections go first, as they block
+          // deleting its stops.
+          if (modoTeste) {
+            await tx.recolha.deleteMany({
+              where: { paragem: { rotaId: decisao.rotaId } },
+            });
+          }
           // Only while still GERADA: a concurrent request may have replaced or
           // approved it since it was read.
           const { count } = await tx.rota.deleteMany({
-            where: { id: decisao.rotaId, estado: RotaEstado.GERADA },
+            where: {
+              id: decisao.rotaId,
+              ...(!modoTeste && { estado: RotaEstado.GERADA }),
+            },
           });
           if (count === 0) {
             throw new ConflictException(

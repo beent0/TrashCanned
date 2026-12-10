@@ -436,6 +436,77 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
     });
   });
 
+  describe('saving the day route in test mode (ROTAS_TESTE=true)', () => {
+    afterEach(() => {
+      delete process.env.ROTAS_TESTE;
+    });
+    const gravarDia = () =>
+      rotas.gravar({
+        data: '2026-12-08',
+        deposito_id: 1,
+        otimizada: false,
+        distancia_estimada_km: 5,
+        substituir: true,
+        paragens: [
+          { contentor_id: 'C2', ordem: 1 },
+          { contentor_id: 'C1', ordem: 2 },
+        ],
+      });
+    // An EM_CURSO day route with C1 collected and C2 still pending.
+    const emCursoComRecolha = async () => {
+      const id = await rota(RotaEstado.EM_CURSO, ['C1', 'C2'], {
+        operadorId: OPERADOR,
+        horaInicio: new Date('2026-12-08T08:00:00Z'),
+      });
+      const paragem = await prisma.paragem.findFirstOrThrow({
+        where: { rotaId: id, contentorId: 'C1' },
+      });
+      await rotas.inserirRecolha(id, paragem.id, {
+        data_hora: '2026-12-08T08:40:00.000Z',
+        observacoes: null,
+        operador_id: OPERADOR,
+      });
+      return id;
+    };
+
+    it('replaces an EM_CURSO route with pickups, its bins eligible again', async () => {
+      process.env.ROTAS_TESTE = 'true';
+      const antiga = await emCursoComRecolha();
+
+      const nova = await gravarDia();
+
+      expect(nova).toMatchObject({
+        estado: RotaEstado.GERADA,
+        paragens: [
+          { contentor_id: 'C2', ordem: 1 },
+          { contentor_id: 'C1', ordem: 2 },
+        ],
+      });
+      expect(nova.id).not.toBe(antiga);
+      expect(await prisma.rota.count()).toBe(1);
+      expect(await prisma.recolha.count()).toBe(0);
+    });
+
+    it('replaces a CONCLUIDA route again and again', async () => {
+      process.env.ROTAS_TESTE = 'true';
+      await rota(RotaEstado.CONCLUIDA, ['C1']);
+
+      await gravarDia();
+      const ultima = await gravarDia();
+
+      expect(await prisma.rota.findMany({ select: { id: true } })).toEqual([
+        { id: ultima.id },
+      ]);
+    });
+
+    it('without test mode answers 409 and keeps the route and its pickups', async () => {
+      await emCursoComRecolha();
+
+      expect(await estado(gravarDia())).toBe(409);
+      expect(await prisma.recolha.count()).toBe(1);
+    });
+  });
+
   describe('registering a pickup', () => {
     const INICIO = new Date('2026-12-08T08:00:00Z');
     const emCurso = (contentores = ['C1', 'C2']) =>

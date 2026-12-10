@@ -12,6 +12,7 @@ import {
   urlSystem,
 } from '../servicos-internos';
 import { ClienteRotas, ContentorElegivel } from './geracao-rotas';
+import { RotaDoDia } from './gravacao-rotas';
 import { PedidoOtimizacao, RespostaOtimizacao } from './otimizacao-ors';
 import { diaUtc } from './rotas-util';
 import { DepositoDto, RotaCreateDto, RotaDto } from './rotas.types';
@@ -46,10 +47,13 @@ export class ClienteRotasHttp implements ClienteRotas {
     );
   }
 
-  contentoresPendentes(): Promise<string[]> {
+  contentoresPendentes(ignorar?: RotaDoDia): Promise<string[]> {
+    const query = ignorar
+      ? `?data=${ignorar.data}&deposito_id=${ignorar.depositoId}`
+      : '';
     return chamarServicoInterno<string[]>(
       urlSystem(),
-      '/system/rotas/contentores-pendentes',
+      `/system/rotas/contentores-pendentes${query}`,
     );
   }
 
