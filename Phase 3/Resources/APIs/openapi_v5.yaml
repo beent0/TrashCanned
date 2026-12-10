@@ -2021,6 +2021,36 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /process/rotas/{rotaId}/trajeto:
+    get:
+      tags:
+      - Process - Rotas
+      summary: Trajeto da rota pelas ruas (KAN-110)
+      description: Pede ao ORS /directions (driving-hgv) o trajeto pela ordem atual das paragens. 503 se o ORS falhar ou a rota tiver mais de 48 paragens.
+      security:
+      - serviceAuth: []
+      parameters:
+      - name: rotaId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 18
+      responses:
+        '200':
+          description: Trajeto pelas ruas, depósito → paragens por ordem → depósito.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrajetoRota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /process/rotas/{rotaId}/aprovar:
     patch:
       tags:
@@ -3053,6 +3083,41 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /exp/rotas/{rotaId}/trajeto:
+    get:
+      tags:
+      - Experience - Web App
+      summary: Trajeto da rota pelas ruas (KAN-110)
+      description: 'Perfis: SUPERVISOR, OPERADOR (só a sua rota). 503 quando o ORS falha: o mapa desenha linhas retas.'
+      x-roles:
+      - SUPERVISOR
+      - OPERADOR
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: rotaId
+        in: path
+        required: true
+        schema:
+          type: integer
+          example: 18
+      responses:
+        '200':
+          description: Trajeto pelas ruas, depósito → paragens por ordem → depósito.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrajetoRota'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /exp/rotas/{rotaId}/aprovar:
     patch:
       tags:
@@ -4272,6 +4337,24 @@ components:
       required:
       - contentor_id
       - ordem
+    TrajetoRota:
+      type: object
+      required:
+      - coordenadas
+      properties:
+        coordenadas:
+          type: array
+          description: Pontos [latitude, longitude] da linha pelas ruas.
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+          example:
+          - [37.7445, -25.652]
+          - [37.7412, -25.6601]
+          - [37.7445, -25.652]
     Rota:
       type: object
       properties:
