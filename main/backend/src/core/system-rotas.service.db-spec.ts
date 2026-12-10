@@ -173,6 +173,114 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
       expect((await rotas.obter(id)).operador_id).toBe(OUTRO_OPERADOR);
     });
 
+    // KAN-95: generation lets two GERADA routes share a bin; approval is the gate.
+    it('answers 409 naming the bins already on another approved route, and leaves the route GERADA', async () => {
+      const hoje = await rota(RotaEstado.GERADA, ['C1', 'C2']);
+      const amanha = await rota(RotaEstado.GERADA, ['C3', 'C1'], {
+        data: '2026-12-09',
+      });
+      await rotas.atualizar(hoje, {
+        estado: RotaEstado.APROVADA,
+        operador_id: OPERADOR,
+        supervisor_id: SUPERVISOR,
+      });
+
+      const recusa = rotas.atualizar(amanha, {
+        estado: RotaEstado.APROVADA,
+        operador_id: OUTRO_OPERADOR,
+        supervisor_id: SUPERVISOR,
+      });
+
+      await expect(recusa).rejects.toThrow(
+        'Contentores já numa rota ativa: C1.',
+      );
+      expect(await estado(recusa)).toBe(409);
+      expect(await rotas.obter(amanha)).toMatchObject({
+        estado: RotaEstado.GERADA,
+        operador_id: null,
+      });
+    });
+
+    it('answers 409 for a route already APROVADA, about its state, not its own bins', async () => {
+      const id = await rota(RotaEstado.APROVADA, ['C1'], {
+        operadorId: OPERADOR,
+      });
+
+      await expect(
+        rotas.atualizar(id, {
+          estado: RotaEstado.APROVADA,
+          operador_id: OUTRO_OPERADOR,
+          supervisor_id: SUPERVISOR,
+        }),
+      ).rejects.toThrow(
+        `A rota ${id} foi alterada entretanto (está APROVADA).`,
+      );
+    });
+
+    it('waits for an approval in flight, then answers 409 for a bin it took', async () => {
+      const primeira = await rota(RotaEstado.GERADA, ['C1']);
+      const segunda = await rota(RotaEstado.GERADA, ['C1'], {
+        data: '2026-12-09',
+      });
+      // Another supervisor's approval in flight: holds the approval lock and has
+      // approved the first route, not yet committed.
+      const libertar = await segurarEmTransacao(
+        `SELECT pg_advisory_xact_lock(95, 1);
+         UPDATE core.rotas SET estado = 'APROVADA', operador_id = ${OPERADOR} WHERE id = ${primeira}`,
+      );
+
+      const resposta = estado(
+        rotas.atualizar(segunda, {
+          estado: RotaEstado.APROVADA,
+          operador_id: OUTRO_OPERADOR,
+          supervisor_id: SUPERVISOR,
+        }),
+      );
+      expect(await continuaPendente(resposta)).toBe(true);
+      await libertar();
+
+      expect(await resposta).toBe(409);
+    });
+
+    it('waits for a stop change in flight, then checks the new stops', async () => {
+      await rota(RotaEstado.APROVADA, ['C1'], { operadorId: OPERADOR });
+      const id = await rota(RotaEstado.GERADA, ['C2'], { data: '2026-12-09' });
+      // An adjustment in flight: holds the route row and swaps C2 for C1.
+      const libertar = await segurarEmTransacao(
+        `SELECT id FROM core.rotas WHERE id = ${id} FOR UPDATE;
+         DELETE FROM core.paragens WHERE rota_id = ${id};
+         INSERT INTO core.paragens (rota_id, contentor_id, ordem) VALUES (${id}, 'C1', 1)`,
+      );
+
+      const resposta = estado(
+        rotas.atualizar(id, {
+          estado: RotaEstado.APROVADA,
+          operador_id: OUTRO_OPERADOR,
+          supervisor_id: SUPERVISOR,
+        }),
+      );
+      expect(await continuaPendente(resposta)).toBe(true);
+      await libertar();
+
+      expect(await resposta).toBe(409);
+    });
+
+    it('approves a route whose bin is only on an APROVADA route from a past day', async () => {
+      await rota(RotaEstado.APROVADA, ['C1'], {
+        operadorId: OPERADOR,
+        data: '2026-12-07',
+      });
+      const id = await rota(RotaEstado.GERADA, ['C1']);
+
+      const aprovada = await rotas.atualizar(id, {
+        estado: RotaEstado.APROVADA,
+        operador_id: OUTRO_OPERADOR,
+        supervisor_id: SUPERVISOR,
+      });
+
+      expect(aprovada.estado).toBe(RotaEstado.APROVADA);
+    });
+
     it('answers 404 for a route that does not exist', async () => {
       expect(
         await estado(
