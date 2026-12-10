@@ -124,7 +124,9 @@ describe('AlertasController (Experience)', () => {
       estado: 'RECONHECIDO',
       reconhecido_por_id: 3,
     };
-    fetchFalso.mockResolvedValue(resposta(atualizado));
+    fetchFalso
+      .mockResolvedValueOnce(resposta(paginaExemplo.items[0]))
+      .mockResolvedValueOnce(resposta(atualizado));
 
     const resultado = await controller.reconhecer(
       305,
@@ -132,7 +134,14 @@ describe('AlertasController (Experience)', () => {
     );
     expect(resultado).toEqual(atualizado);
 
-    const [url, init] = fetchFalso.mock.calls[0] as [string, RequestInit];
+    const [urlAlerta, initAlerta] = fetchFalso.mock.calls[0] as [
+      string,
+      RequestInit | undefined,
+    ];
+    expect(new URL(urlAlerta).pathname).toBe('/api/v1/process/alertas/305');
+    expect(initAlerta?.method).toBeUndefined();
+
+    const [url, init] = fetchFalso.mock.calls[1] as [string, RequestInit];
     expect(new URL(url).pathname).toBe(
       '/api/v1/process/alertas/305/reconhecer',
     );
@@ -141,12 +150,18 @@ describe('AlertasController (Experience)', () => {
   });
 
   it('encaminha resolver para a Monitorização com utilizador_id do token', async () => {
-    const atualizado = {
+    const semComunicacao = {
       ...paginaExemplo.items[0],
+      tipo: 'SENSOR_SEM_COMUNICACAO',
+    };
+    const atualizado = {
+      ...semComunicacao,
       estado: 'RESOLVIDO',
       resolvido_por_id: 4,
     };
-    fetchFalso.mockResolvedValue(resposta(atualizado));
+    fetchFalso
+      .mockResolvedValueOnce(resposta(semComunicacao))
+      .mockResolvedValueOnce(resposta(atualizado));
 
     const resultado = await controller.resolver(
       305,
@@ -154,10 +169,26 @@ describe('AlertasController (Experience)', () => {
     );
     expect(resultado).toEqual(atualizado);
 
-    const [url, init] = fetchFalso.mock.calls[0] as [string, RequestInit];
+    const [url, init] = fetchFalso.mock.calls[1] as [string, RequestInit];
     expect(new URL(url).pathname).toBe('/api/v1/process/alertas/305/resolver');
     expect(init.method).toBe('PATCH');
     expect(JSON.parse(init.body as string)).toEqual({ utilizador_id: 4 });
+  });
+
+  it('TECNICO recebe 403 ao resolver um alerta CONTENTOR_CHEIO e nada é alterado', async () => {
+    fetchFalso.mockResolvedValue(resposta(paginaExemplo.items[0]));
+
+    await expect(
+      controller.resolver(305, utilizador(Role.TECNICO, 4)),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: 'Sem permissão para alterar alertas do tipo CONTENTOR_CHEIO.',
+    });
+
+    const metodos = fetchFalso.mock.calls.map(
+      ([, init]) => (init as RequestInit | undefined)?.method ?? 'GET',
+    );
+    expect(metodos).not.toContain('PATCH');
   });
 
   it('devolve 502 quando a Monitorização não responde', async () => {

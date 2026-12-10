@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   BadRequestException,
   Controller,
+  ForbiddenException,
   Get,
   HttpException,
   Param,
@@ -136,7 +137,7 @@ export class AlertasController {
     return this.alterarEstado(alertaId, 'resolver', user);
   }
 
-  private alterarEstado(
+  private async alterarEstado(
     alertaId: number,
     acao: 'reconhecer' | 'resolver',
     user: JwtUserPayload | undefined,
@@ -147,13 +148,18 @@ export class AlertasController {
     if (alertaId < 1) {
       throw new BadRequestException('alertaId tem de ser um inteiro positivo.');
     }
-    return pedir(
-      `${this.getMonitorizacaoUrl()}/api/v1/process/alertas/${alertaId}/${acao}`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ utilizador_id: user.sub }),
-      },
-    );
+    const alertaUrl = `${this.getMonitorizacaoUrl()}/api/v1/process/alertas/${alertaId}`;
+    const { tipo } = await pedir<{ tipo: AlertaTipo }>(alertaUrl);
+    const permitidos = tiposVisiveisParaRole(user.role);
+    if (permitidos && !permitidos.includes(tipo)) {
+      throw new ForbiddenException(
+        `Sem permissão para alterar alertas do tipo ${tipo}.`,
+      );
+    }
+    return pedir(`${alertaUrl}/${acao}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ utilizador_id: user.sub }),
+    });
   }
 }
