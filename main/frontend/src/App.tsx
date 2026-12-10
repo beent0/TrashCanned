@@ -212,10 +212,6 @@ export function App() {
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
   const podeVerRotas =
     utilizador?.role === 'SUPERVISOR' || utilizador?.role === 'OPERADOR';
-  const tokenAtualRef = useRef<string | null>(token);
-
-  tokenAtualRef.current = token;
-  const ultimoAlertaSocketMsRef = useRef<number>(0);
 
   const tokenAtualRef = useRef<string | null>(token);
   tokenAtualRef.current = token;
