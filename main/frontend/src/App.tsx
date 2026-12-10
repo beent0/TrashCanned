@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Alerta, Contentor, EstadoRota, ParagemRota, PerfilUtilizador, Rota } from './types/trashcanned';
 import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
@@ -189,7 +189,8 @@ export function App() {
   const [menuAberto, setMenuAberto] = useState(false);
 
   const [contentores, setContentores] = useState<Contentor[]>(() =>
-  localStorage.getItem(TOKEN_KEY) === 'modo-offline' ? CONTENTORES_MOCK : [],);
+    localStorage.getItem(TOKEN_KEY) === 'modo-offline' ? CONTENTORES_MOCK : [],
+  );
   const [filtroZona, setFiltroZona] = useState<string>('TODOS');
   const [selecionado, setSelecionado] = useState<Contentor | null>(null);
   const [alertas, setAlertas] = useState<Alerta[]>(() =>
@@ -211,6 +212,10 @@ export function App() {
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
   const podeVerRotas =
     utilizador?.role === 'SUPERVISOR' || utilizador?.role === 'OPERADOR';
+
+  const tokenAtualRef = useRef<string | null>(token);
+  tokenAtualRef.current = token;
+  const ultimoAlertaSocketMsRef = useRef<number>(0);
 
   const operadoresDisponiveis = useMemo(
     () => (token === 'modo-offline' ? OPERADORES_MOCK : operadoresApi),
@@ -255,100 +260,158 @@ export function App() {
     [token, sessaoExpirada],
   );
 
-  const carregarContentores = useCallback(() => {
-    if (!token || token === 'modo-offline') return;
-    fetch('/api/v1/exp/contentores?limit=100', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then(async (res) => {
-        if (res.status === 401) return sessaoExpirada();
-        if (!res.ok) return setErro('Erro ao carregar os contentores.');
-        const pagina = (await res.json()) as { items: ContentorApi[] };
-
-        const mapeados: Contentor[] = pagina.items.map((item, idx) => ({
-          id: item.id,
-          zona: item.zona,
-          latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
-          longitude: item.localizacao?.[1] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].longitude,
-          capacidade_litros: item.capacidade_l ?? 1000,
-          nivel_enchimento: item.nivel_atual ?? null,
-          limiar_aviso: item.limiar_aviso ?? 80,
-          limiar_critico: item.limiar_critico ?? 95,
-          estado: 'ATIVO',
-          sensor_id: item.sensor_id,
-          ultima_comunicacao: item.ultima_comunicacao ?? null,
-        }));
-
-        setContentores(mapeados);
-        setErro(null)
+  const carregarContentores = useCallback(
+    (signal?: AbortSignal) => {
+      const tokenPedido = token;
+      if (!tokenPedido || tokenPedido === 'modo-offline') return;
+      fetch('/api/v1/exp/contentores?limit=100', {
+        headers: { Authorization: `Bearer ${tokenPedido}` },
+        signal,
       })
-      .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
-  }, [token, sessaoExpirada]);
+        .then(async (res) => {
+          if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
+          if (res.status === 401) return sessaoExpirada();
+          if (!res.ok) return setErro('Erro ao carregar os contentores.');
+          const pagina = (await res.json()) as { items: ContentorApi[] };
+          if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
 
-  const carregarAlertas = useCallback(() => {
-    if (!token || token === 'modo-offline') return;
-    listarAlertasAbertos(token)
-      .then(setAlertas)
-      .catch((e: Error) => (e instanceof SessaoExpirada ? sessaoExpirada() : setErro(e.message)));
-  }, [token, sessaoExpirada]);
+          const mapeados: Contentor[] = pagina.items.map((item, idx) => ({
+            id: item.id,
+            zona: item.zona,
+            latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
+            longitude: item.localizacao?.[1] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].longitude,
+            capacidade_litros: item.capacidade_l ?? 1000,
+            nivel_enchimento: item.nivel_atual ?? null,
+            limiar_aviso: item.limiar_aviso ?? 80,
+            limiar_critico: item.limiar_critico ?? 95,
+            estado: 'ATIVO',
+            sensor_id: item.sensor_id,
+            ultima_comunicacao: item.ultima_comunicacao ?? null,
+          }));
 
-  const carregarRotas = useCallback(async () => {
-    if (!token || token === 'modo-offline') return;
-    setACarregarRotas(true);
-    try {
-      const res = await fetch('/api/v1/exp/rotas?limit=100', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        sessaoExpirada();
-        return;
-      }
-      if (res.status === 403) {
-        setRotasApi([]);
+          setContentores(mapeados);
+          setErro(null);
+        })
+        .catch((err: unknown) => {
+          if ((err as { name?: string })?.name === 'AbortError') return;
+          if (tokenAtualRef.current !== tokenPedido) return;
+          setErro('Sem ligação à API (a mostrar dados mock).');
+        });
+    },
+    [token, sessaoExpirada],
+  );
+
+  const carregarAlertas = useCallback(
+    (signal?: AbortSignal) => {
+      const tokenPedido = token;
+      if (!tokenPedido || tokenPedido === 'modo-offline') return;
+      const inicioPedidoMs = Date.now();
+      listarAlertasAbertos(tokenPedido)
+        .then((listaApi) => {
+          if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
+          setAlertas((atuais) => {
+            if (ultimoAlertaSocketMsRef.current < inicioPedidoMs) {
+              return listaApi;
+            }
+            const idsApi = new Set(listaApi.map((a) => a.id));
+            const recentesSocket = atuais.filter((a) => !idsApi.has(a.id));
+            return [...recentesSocket, ...listaApi];
+          });
+        })
+        .catch((e: Error) => {
+          if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
+          if (e instanceof SessaoExpirada) {
+            sessaoExpirada();
+          } else {
+            setErro(e.message);
+          }
+        });
+    },
+    [token, sessaoExpirada],
+  );
+
+  const carregarRotas = useCallback(
+    async (signal?: AbortSignal) => {
+      const tokenPedido = token;
+      if (!tokenPedido || tokenPedido === 'modo-offline') return;
+      setACarregarRotas(true);
+      try {
+        const res = await fetch('/api/v1/exp/rotas?limit=100', {
+          headers: { Authorization: `Bearer ${tokenPedido}` },
+          signal,
+        });
+        if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
+        if (res.status === 401) {
+          sessaoExpirada();
+          return;
+        }
+        if (res.status === 403) {
+          setRotasApi([]);
+          setErroRotas(null);
+          return;
+        }
+        if (!res.ok) {
+          const msg = await lerMensagemErro(res, 'Erro ao carregar as rotas.');
+          if (tokenAtualRef.current === tokenPedido) setErroRotas(msg);
+          return;
+        }
+        const pagina = (await res.json()) as { items: RotaApi[] };
+        if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
+        setRotasApi(pagina.items);
         setErroRotas(null);
-        return;
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        if (tokenAtualRef.current === tokenPedido) {
+          setErroRotas('Sem ligação à API ao carregar as rotas.');
+        }
+      } finally {
+        if (tokenAtualRef.current === tokenPedido) {
+          setACarregarRotas(false);
+        }
       }
-      if (!res.ok) {
-        const msg = await lerMensagemErro(res, 'Erro ao carregar as rotas.');
-        setErroRotas(msg);
-        return;
-      }
-      const pagina = (await res.json()) as { items: RotaApi[] };
-      setRotasApi(pagina.items);
-      setErroRotas(null);
-    } catch {
-      setErroRotas('Sem ligação à API ao carregar as rotas.');
-    } finally {
-      setACarregarRotas(false);
-    }
-  }, [token, sessaoExpirada]);
+    },
+    [token, sessaoExpirada],
+  );
 
-  const carregarOperadores = useCallback(async () => {
-    if (!token || token === 'modo-offline' || utilizador?.role !== 'SUPERVISOR') {
-      return;
-    }
-    try {
-      const res = await fetch('/api/v1/exp/utilizadores?role=OPERADOR&ativo=true&limit=100', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        sessaoExpirada();
+  const carregarOperadores = useCallback(
+    async (signal?: AbortSignal) => {
+      const tokenPedido = token;
+      if (!tokenPedido || tokenPedido === 'modo-offline' || utilizador?.role !== 'SUPERVISOR') {
         return;
       }
-      if (!res.ok) return;
-      const pagina = (await res.json()) as { items: OperadorRota[] };
-      setOperadoresApi(pagina.items.map((op) => ({ id: op.id, nome: op.nome })));
-    } catch {
-      // Mantém lista atual caso falhe
-    }
-  }, [token, utilizador?.role, sessaoExpirada]);
+      try {
+        const res = await fetch('/api/v1/exp/utilizadores?role=OPERADOR&ativo=true&limit=100', {
+          headers: { Authorization: `Bearer ${tokenPedido}` },
+          signal,
+        });
+        if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
+        if (res.status === 401) {
+          sessaoExpirada();
+          return;
+        }
+        if (!res.ok) return;
+        const pagina = (await res.json()) as { items: OperadorRota[] };
+        if (signal?.aborted || tokenAtualRef.current !== tokenPedido) return;
+        setOperadoresApi(pagina.items.map((op) => ({ id: op.id, nome: op.nome })));
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+      }
+    },
+    [token, utilizador?.role, sessaoExpirada],
+  );
 
   // Demo truck switch (KAN-72): off unless the API says otherwise.
   useEffect(() => {
-    fetch('/api/v1/exp/config')
+    const controller = new AbortController();
+    fetch('/api/v1/exp/config', { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
-      .then((cfg) => setSimuladorOperador(cfg?.simulador_operador === true))
+      .then((cfg) => {
+        if (!controller.signal.aborted) {
+          setSimuladorOperador(cfg?.simulador_operador === true);
+        }
+      })
       .catch(() => {});
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -357,23 +420,37 @@ export function App() {
       return;
     }
 
+    const controller = new AbortController();
+    const tokenPedido = token;
+
     fetch('/api/v1/exp/me', {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${tokenPedido}` },
+      signal: controller.signal,
     })
       .then(async (res) => {
+        if (controller.signal.aborted || tokenAtualRef.current !== tokenPedido) return;
         if (res.status === 401) return sessaoExpirada();
         if (res.ok) setUtilizador((await res.json()) as Utilizador);
       })
-      .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
+      .catch((err: unknown) => {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        if (tokenAtualRef.current === tokenPedido) {
+          setErro('Sem ligação à API (a mostrar dados mock).');
+        }
+      });
 
-    carregarContentores();
-    carregarAlertas();
+    carregarContentores(controller.signal);
+    carregarAlertas(controller.signal);
+
+    return () => controller.abort();
   }, [token, sessaoExpirada, carregarContentores, carregarAlertas]);
 
   useEffect(() => {
     if (!token || token === 'modo-offline' || !podeVerRotas) return;
-    void carregarRotas();
-    void carregarOperadores();
+    const controller = new AbortController();
+    void carregarRotas(controller.signal);
+    void carregarOperadores(controller.signal);
+    return () => controller.abort();
   }, [token, podeVerRotas, carregarRotas, carregarOperadores]);
 
   // Subscrição em tempo real via Socket.IO (KAN-46) quando autenticado com servidor
@@ -388,6 +465,7 @@ export function App() {
       );
     },
     alerta: (a) => {
+      ultimoAlertaSocketMsRef.current = Date.now();
       const alertaId = String(a.id);
       setAlertas((atuais) => [
         mapearAlertaEvento(a),
@@ -505,7 +583,7 @@ export function App() {
     setUtilizador(null);
     setMenuAberto(false);
     setSecao('MAPA');
-    setContentores(CONTENTORES_MOCK);
+    setContentores([]);
     // Mock alerts only through offline mode, so the next login never shows them.
     setAlertas([]);
     setRotasMock(ROTAS_MOCK);
@@ -522,10 +600,21 @@ export function App() {
       setAlertas((prev) => prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a)));
       return;
     }
-    if (!token) return;
-    mudarEstadoAlerta(token, id, novoEstado)
-      .then((novo) => setAlertas((prev) => prev.map((a) => (a.id === id ? novo : a))))
-      .catch((e: Error) => (e instanceof SessaoExpirada ? sessaoExpirada() : setErro(e.message)));
+    const tokenPedido = token;
+    if (!tokenPedido) return;
+    mudarEstadoAlerta(tokenPedido, id, novoEstado)
+      .then((novo) => {
+        if (tokenAtualRef.current !== tokenPedido) return;
+        setAlertas((prev) => prev.map((a) => (a.id === id ? novo : a)));
+      })
+      .catch((e: Error) => {
+        if (tokenAtualRef.current !== tokenPedido) return;
+        if (e instanceof SessaoExpirada) {
+          sessaoExpirada();
+        } else {
+          setErro(e.message);
+        }
+      });
   }
 
   async function aprovarRota(rotaId: string, operadorId: number) {
@@ -994,7 +1083,7 @@ export function App() {
         </div>
 
         {/* Seletor rápido de perfil quando em modo de simulação */}
-        {!utilizador && (
+        {token === 'modo-offline' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
             <span>Simular perfil:</span>
             <select
@@ -1075,37 +1164,37 @@ export function App() {
             <IconeContentorSvg cor={corDoContentor(selecionado)} tamanho={130} />
 
             {/* Cartão central de estado */}
-         <div className="tc-card" style={{ textAlign: 'center', minWidth: '240px', padding: '18px 28px' }}>
-           <div
-             style={{
-               fontSize: '20px',
-               fontWeight: 700,
-               color: corDoContentor(selecionado),
-               marginBottom: '6px',
-             }}
-           >
-             {selecionado.nivel_enchimento === null
-               ? 'Sem leituras'
-               : `${
-                   selecionado.nivel_enchimento >= selecionado.limiar_critico
-                     ? 'Crítico'
-                     : selecionado.nivel_enchimento >= selecionado.limiar_aviso
-                     ? 'Aviso'
-                     : 'Normal'
-                 } · ${selecionado.nivel_enchimento.toFixed(1).replace('.', ',')}%`}
-           </div>
-           <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-             {selecionado.nivel_enchimento === null
-               ? `Capacidade ${selecionado.capacidade_litros} L`
-               : `${Math.round((selecionado.nivel_enchimento / 100) * selecionado.capacidade_litros)} L / ${selecionado.capacidade_litros} L`}
-           </div>
-           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>
-             Última comunicação:{' '}
-             {selecionado.ultima_comunicacao
-               ? new Date(selecionado.ultima_comunicacao).toLocaleString('pt-PT')
-               : 'sem leituras'}
-           </div>
-         </div>
+            <div className="tc-card" style={{ textAlign: 'center', minWidth: '240px', padding: '18px 28px' }}>
+              <div
+                style={{
+                  fontSize: '20px',
+                  fontWeight: 700,
+                  color: corDoContentor(selecionado),
+                  marginBottom: '6px',
+                }}
+              >
+                {selecionado.nivel_enchimento === null
+                  ? 'Sem leituras'
+                  : `${
+                      selecionado.nivel_enchimento >= selecionado.limiar_critico
+                        ? 'Crítico'
+                        : selecionado.nivel_enchimento >= selecionado.limiar_aviso
+                        ? 'Aviso'
+                        : 'Normal'
+                    } · ${selecionado.nivel_enchimento.toFixed(1).replace('.', ',')}%`}
+              </div>
+              <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                {selecionado.nivel_enchimento === null
+                  ? `Capacidade ${selecionado.capacidade_litros} L`
+                  : `${Math.round((selecionado.nivel_enchimento / 100) * selecionado.capacidade_litros)} L / ${selecionado.capacidade_litros} L`}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>
+                Última comunicação:{' '}
+                {selecionado.ultima_comunicacao
+                  ? new Date(selecionado.ultima_comunicacao).toLocaleString('pt-PT')
+                  : 'sem leituras'}
+              </div>
+            </div>
 
             {/* Cartão Capacidade & Sensor */}
             <div className="tc-card" style={{ width: '100%', textAlign: 'center' }}>
