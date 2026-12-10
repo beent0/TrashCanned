@@ -1,5 +1,5 @@
 // Added sensors survive restarts (KAN-113): one small JSON file, written atomically because it holds MQTT passwords.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 // Missing file is normal; a corrupt one is reported but must not stop the environment sensors from starting.
@@ -25,6 +25,7 @@ export function lerSensores(ficheiro, erro = console.error) {
 export function guardarSensores(ficheiro, lista) {
   mkdirSync(dirname(ficheiro), { recursive: true });
   const temp = `${ficheiro}.tmp`;
+  rmSync(temp, { force: true }); // mode only applies on create, so a leftover temp must go first
   writeFileSync(temp, JSON.stringify(lista, null, 2), { mode: 0o600 });
   renameSync(temp, ficheiro);
 }

@@ -41,3 +41,11 @@ test('o ficheiro fica com modo 0600', () =>
     guardarSensores(f, lista);
     assert.equal((await stat(f)).mode & 0o777, 0o600);
   }));
+
+test('um temporário deixado com modo 0644 não afeta o modo final', () =>
+  comDir(async (dir) => {
+    const f = join(dir, 's.json');
+    await writeFile(`${f}.tmp`, 'velho', { mode: 0o644 });
+    guardarSensores(f, lista);
+    assert.equal((await stat(f)).mode & 0o777, 0o600);
+  }));
