@@ -188,6 +188,32 @@ export class SystemRotasService {
     };
   }
 
+  async contarRecolhas(
+    dataInicio: string,
+    dataFim: string,
+  ): Promise<{ total_recolhas: number }> {
+    if (!eDataValida(dataInicio) || !eDataValida(dataFim)) {
+      throw new BadRequestException(
+        'data_inicio e data_fim são obrigatórios no formato AAAA-MM-DD.',
+      );
+    }
+    if (dataInicio > dataFim) {
+      throw new BadRequestException(
+        'data_inicio não pode ser posterior a data_fim.',
+      );
+    }
+
+    const total = await this.prisma.recolha.count({
+      where: {
+        dataHora: {
+          gte: new Date(`${dataInicio}T00:00:00.000Z`),
+          lte: new Date(`${dataFim}T23:59:59.999Z`),
+        },
+      },
+    });
+    return { total_recolhas: total };
+  }
+
   async obter(id: number): Promise<RotaDto> {
     const rota = await this.prisma.rota.findUnique({
       where: { id },

@@ -61,6 +61,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 40. [[40 Correção da calibração acompanha o sensor|Correção da calibração acompanha o sensor]] — *KAN-108 · 2026-12-10*
 41. [[41 OpenRouteService em api.heigit.org|OpenRouteService em api.heigit.org]] — *KAN-108 · 2026-12-10*
 42. [[42 Distância e duração por estrada ao ajustar rotas com ORS directions|Distância e duração por estrada ao ajustar rotas com ORS directions]] — *KAN-91 · 2026-12-10*
+43. [[43 Câmara Municipal API de integração só de leitura (KAN-64)|Câmara Municipal: API de integração só de leitura]] — *KAN-64 · 2026-12-09*
 
 ## Temas
 

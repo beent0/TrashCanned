@@ -71,6 +71,31 @@ export class ProcessRotasController {
     );
   }
 
+  @Get('recolhas/total')
+  totalRecolhas(
+    @Query('data_inicio') dataInicio?: unknown,
+    @Query('data_fim') dataFim?: unknown,
+  ): Promise<{ total_recolhas: number }> {
+    if (!eDataValida(dataInicio) || !eDataValida(dataFim)) {
+      throw new BadRequestException(
+        'data_inicio e data_fim são obrigatórios no formato AAAA-MM-DD.',
+      );
+    }
+    if (dataInicio > dataFim) {
+      throw new BadRequestException(
+        'data_inicio não pode ser posterior a data_fim.',
+      );
+    }
+    const params = new URLSearchParams({
+      data_inicio: dataInicio,
+      data_fim: dataFim,
+    });
+    return chamarServicoInterno<{ total_recolhas: number }>(
+      urlSystem(),
+      `/system/rotas/recolhas/total?${params.toString()}`,
+    );
+  }
+
   @Get(':rotaId')
   obter(@Param('rotaId', ParseIntPipe) rotaId: number): Promise<RotaDto> {
     if (rotaId < 1) {
