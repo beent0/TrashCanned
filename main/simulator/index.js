@@ -105,7 +105,7 @@ console.log(`${sensores.length} sensores, intervalo ${intervalMs} ms, SPEED ${sp
 const httpPort = Number(env.SIM_HTTP_PORT || 8090);
 if (env.SIM_ADMIN_PASSWORD) {
   const pagina = readFileSync(new URL('./painel.html', import.meta.url), 'utf8');
-  criarServidor({ controlo, password: env.SIM_ADMIN_PASSWORD, pagina })
+  criarServidor({ controlo, password: env.SIM_ADMIN_PASSWORD, pagina, apiUrl: env.SIM_API_URL, apiKey: env.SIM_PARCEIRO_API_KEY })
     // Without a handler, a taken port would crash the process and stop the sensors too.
     .on('error', (err) => console.error(`painel do simulador desligado: ${err.message}`))
     .listen(httpPort, () => console.log(`painel do simulador na porta ${httpPort}`));
