@@ -3,8 +3,11 @@ import type { Alerta, Contentor, EstadoRota, ParagemRota, PerfilUtilizador, Rota
 import { ALERTAS_MOCK, CONTENTORES_MOCK, ROTAS_MOCK } from './mocks/dadosMock';
 import { corDoContentor, IconeContentorSvg, MapaContentores } from './components/MapaContentores';
 import { VistaRotas } from './components/VistaRotas';
+import { VistaTecnico } from './components/VistaTecnico';
+import { VistaAdmin } from './components/VistaAdmin';
+import { listarAlertasAbertos, mapearAlertaEvento, mudarEstadoAlerta, SessaoExpirada } from './alertasApi';
+import { VistaRelatorios } from './components/VistaRelatorios';
 import {
-  type AlertaEvento,
   type NivelAtualizadoEvento,
   useEventosTempoReal,
 } from './useEventosTempoReal';
@@ -110,18 +113,6 @@ function comNivel(c: Contentor, e: NivelAtualizadoEvento): Contentor {
   };
 }
 
-function mapearAlertaEvento(a: AlertaEvento): Alerta {
-  return {
-    id: String(a.id),
-    contentor_id: a.contentor_id ?? '',
-    sensor_id: a.sensor_id ?? null,
-    tipo: (a.tipo as Alerta['tipo']) ?? 'CONTENTOR_CHEIO',
-    descricao: a.descricao,
-    estado: a.estado,
-    data: new Date().toISOString(),
-  };
-}
-
 type SecaoAtiva = 'MAPA' | 'DETALHE_CONTENTOR' | 'ALERTAS' | 'ROTAS' | 'ADMIN' | 'TECNICO' | 'RELATORIOS';
 
 function LogoFolha({ tamanho = 32 }: { tamanho?: number }) {
@@ -187,7 +178,9 @@ export function App() {
   const [contentores, setContentores] = useState<Contentor[]>(CONTENTORES_MOCK);
   const [filtroZona, setFiltroZona] = useState<string>('TODOS');
   const [selecionado, setSelecionado] = useState<Contentor | null>(null);
-  const [alertas, setAlertas] = useState<Alerta[]>(ALERTAS_MOCK);
+  const [alertas, setAlertas] = useState<Alerta[]>(() =>
+    localStorage.getItem(TOKEN_KEY) === 'modo-offline' ? ALERTAS_MOCK : [],
+  );
   const [filtroTipoAlerta, setFiltroTipoAlerta] = useState<string>('TODOS');
   const [rotasMock, setRotasMock] = useState<Rota[]>(ROTAS_MOCK);
   const [rotasApi, setRotasApi] = useState<RotaApi[]>([]);
@@ -195,6 +188,8 @@ export function App() {
   const [aGerarRota, setAGerarRota] = useState(false);
   const [erroRotas, setErroRotas] = useState<string | null>(null);
   const [rotaSelecionadaId, setRotaSelecionadaId] = useState<string>('');
+  const [simuladorOperador, setSimuladorOperador] = useState(false);
+  const [sensorParaCalibrar, setSensorParaCalibrar] = useState<string | null>(null);
 
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
   const podeVerRotas =
@@ -211,6 +206,7 @@ export function App() {
   const sessaoExpirada = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
+    setAlertas([]);
   }, []);
 
   const carregarContentores = useCallback(() => {
@@ -241,6 +237,13 @@ export function App() {
         setErro(null);
       })
       .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
+  }, [token, sessaoExpirada]);
+
+  const carregarAlertas = useCallback(() => {
+    if (!token || token === 'modo-offline') return;
+    listarAlertasAbertos(token)
+      .then(setAlertas)
+      .catch((e: Error) => (e instanceof SessaoExpirada ? sessaoExpirada() : setErro(e.message)));
   }, [token, sessaoExpirada]);
 
   const carregarRotas = useCallback(async () => {
@@ -274,6 +277,14 @@ export function App() {
     }
   }, [token, sessaoExpirada]);
 
+  // Demo truck switch (KAN-72): off unless the API says otherwise.
+  useEffect(() => {
+    fetch('/api/v1/exp/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg) => setSimuladorOperador(cfg?.simulador_operador === true))
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!token || token === 'modo-offline') {
       if (!token) setUtilizador(null);
@@ -290,7 +301,8 @@ export function App() {
       .catch(() => setErro('Sem ligação à API (a mostrar dados mock).'));
 
     carregarContentores();
-  }, [token, sessaoExpirada, carregarContentores]);
+    carregarAlertas();
+  }, [token, sessaoExpirada, carregarContentores, carregarAlertas]);
 
   useEffect(() => {
     if (!token || token === 'modo-offline' || !podeVerRotas) return;
@@ -320,6 +332,7 @@ export function App() {
     },
     religado: () => {
       carregarContentores();
+      carregarAlertas();
       if (podeVerRotas) void carregarRotas();
     },
     sessaoExpirada,
@@ -414,7 +427,8 @@ export function App() {
     setUtilizador(null);
     setMenuAberto(false);
     setContentores(CONTENTORES_MOCK);
-    setAlertas(ALERTAS_MOCK);
+    // Mock alerts only through offline mode, so the next login never shows them.
+    setAlertas([]);
     setRotasMock(ROTAS_MOCK);
     setRotasApi([]);
     setErroRotas(null);
@@ -423,7 +437,14 @@ export function App() {
   }
 
   function atualizarEstadoAlerta(id: string, novoEstado: 'RECONHECIDO' | 'RESOLVIDO') {
-    setAlertas((prev) => prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a)));
+    if (token === 'modo-offline') {
+      setAlertas((prev) => prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a)));
+      return;
+    }
+    if (!token) return;
+    mudarEstadoAlerta(token, id, novoEstado)
+      .then((novo) => setAlertas((prev) => prev.map((a) => (a.id === id ? novo : a))))
+      .catch((e: Error) => (e instanceof SessaoExpirada ? sessaoExpirada() : setErro(e.message)));
   }
 
   function aprovarRota(rotaId: string) {
@@ -808,6 +829,20 @@ export function App() {
               <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>
                 Sensor associado · {selecionado.sensor_id ?? 'Sem sensor'}
               </div>
+              {selecionado.sensor_id && (perfil === 'TECNICO' || perfil === 'ADMIN') && (
+                <div style={{ marginTop: '12px' }}>
+                  <button
+                    type="button"
+                    className="tc-btn-primary"
+                    onClick={() => {
+                      setSensorParaCalibrar(selecionado.sensor_id);
+                      setSecao('TECNICO');
+                    }}
+                  >
+                    Dispositivos e calibração
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Cartão Localização e Zona */}
@@ -848,7 +883,7 @@ export function App() {
               >
                 <option value="TODOS" style={{ background: 'var(--bg-dark)' }}>Tipo: todos ▾</option>
                 <option value="CONTENTOR_CHEIO" style={{ background: 'var(--bg-dark)' }}>Tipo: CONTENTOR_CHEIO ▾</option>
-                <option value="AVISO_ENCHIMENTO" style={{ background: 'var(--bg-dark)' }}>Tipo: AVISO_ENCHIMENTO ▾</option>
+                <option value="CONTENTOR_QUASE_CHEIO" style={{ background: 'var(--bg-dark)' }}>Tipo: CONTENTOR_QUASE_CHEIO ▾</option>
               </select>
             </div>
 
@@ -924,17 +959,41 @@ export function App() {
             onAjustarParagens={ajustarParagensRota}
             onIniciarRota={iniciarRota}
             onRegistarRecolha={registarRecolha}
+            simuladorOperador={simuladorOperador}
           />
         )}
 
-        {/* PLACEHOLDERS PARA SPRINT 3 (KAN-59, KAN-60, KAN-61) */}
-        {(secao === 'ADMIN' || secao === 'TECNICO' || secao === 'RELATORIOS') && (
-          <div className="tc-card">
-            <h2 style={{ marginTop: 0 }}>Secção: {secao}</h2>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: 0 }}>
-              Ecrã reservado para a próxima fase (Sprint 3) do perfil <strong>{perfil}</strong>.
-            </p>
-          </div>
+        {/* ECRÃS 21 e 22: TÉCNICO — DISPOSITIVOS E CALIBRAÇÃO (KAN-60) */}
+        {secao === 'TECNICO' && (
+          <VistaTecnico
+            token={token}
+            contentores={contentores}
+            sensorInicialId={sensorParaCalibrar}
+            onLimparSensorInicial={() => setSensorParaCalibrar(null)}
+            onSessaoExpirada={sessaoExpirada}
+          />
+        )}
+
+        {/* ECRÃ 20: ADMINISTRAÇÃO (KAN-59) */}
+        {secao === 'ADMIN' && (
+          <VistaAdmin
+            token={token}
+            utilizadorAtualId={utilizador?.id ?? null}
+            contentoresFallback={contentores}
+            onSessaoExpirada={sessaoExpirada}
+            onContentoresAlterados={carregarContentores}
+          />
+        )}
+
+        {/* ECRÃ 19: RELATÓRIOS (KAN-61) */}
+        {secao === 'RELATORIOS' && (
+          <VistaRelatorios
+            token={token}
+            contentores={contentores}
+            alertas={alertas}
+            rotas={rotas}
+            onSessaoExpirada={sessaoExpirada}
+          />
         )}
       </main>
 

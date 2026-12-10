@@ -11,6 +11,7 @@ import { ESPERA_ENCERRAMENTO_MS } from '../encerramento';
 import { HealthController } from '../health.controller';
 import { AlertasController } from './alertas.controller';
 import { ExperienceAuthController } from './auth.controller';
+import { ConfigController } from './config.controller';
 import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
 import { ExperienceInventarioService } from './experience-inventario.service';
@@ -18,6 +19,8 @@ import { ExperienceRotasController } from './rotas.controller';
 import { ExperienceSensoresController } from './sensores.controller';
 import { EventosGateway } from './eventos.gateway';
 import { EventosMqttService } from './eventos-mqtt.service';
+import { ExperienceUtilizadoresController } from './utilizadores.controller';
+import { ExperienceUtilizadoresService } from './experience-utilizadores.service';
 
 // Web Experience API + WebSocket gateway; also serves the React build (copied to /app/public in the image).
 @Module({
@@ -38,6 +41,8 @@ import { EventosMqttService } from './eventos-mqtt.service';
     ExperienceSensoresController,
     ExperienceAuthController,
     ExperienceRotasController,
+    ExperienceUtilizadoresController,
+    ConfigController,
   ],
   providers: [
     ExperienceAuthService,
@@ -45,6 +50,7 @@ import { EventosMqttService } from './eventos-mqtt.service';
     EventosGateway,
     EventosMqttService,
     { provide: EstadoMqtt, useExisting: EventosMqttService },
+    ExperienceUtilizadoresService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

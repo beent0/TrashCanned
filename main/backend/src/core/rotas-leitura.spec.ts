@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, RotaEstado } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CicloVidaRotas } from './ciclo-vida-rotas';
 import { GeracaoRotas } from './geracao-rotas';
 import { ProcessRotasController } from './process-rotas.controller';
 import { SystemRotasController } from './system-rotas.controller';
@@ -66,7 +67,10 @@ describe('Leitura de rotas (System + Process)', () => {
           findUnique: jest.fn().mockResolvedValue(registoExemplo),
         },
       };
-      service = new SystemRotasService(prismaFalso as unknown as PrismaService);
+      service = new SystemRotasService(
+        prismaFalso as unknown as PrismaService,
+        () => new Date(),
+      );
       controller = new SystemRotasController(service);
     });
 
@@ -161,7 +165,10 @@ describe('Leitura de rotas (System + Process)', () => {
   describe('ProcessRotasController', () => {
     let fetchFalso: jest.SpyInstance;
     const geracaoFalsa = { gerar: jest.fn() } as unknown as GeracaoRotas;
-    const controller = new ProcessRotasController(geracaoFalsa);
+    const controller = new ProcessRotasController(
+      geracaoFalsa,
+      {} as CicloVidaRotas,
+    );
     const paginaExemplo = {
       total: 1,
       page: 1,
@@ -214,6 +221,76 @@ describe('Leitura de rotas (System + Process)', () => {
 
       fetchFalso.mockRejectedValueOnce(new TypeError('fetch failed'));
       await expect(controller.obter(14)).rejects.toThrow(BadGatewayException);
+    });
+  });
+
+  describe('ProcessRotasController: entrada do ciclo de vida (KAN-57)', () => {
+    const ciclo = {
+      aprovar: jest.fn().mockResolvedValue({ id: 14 }),
+      ajustar: jest.fn().mockResolvedValue({ id: 14 }),
+      iniciar: jest.fn().mockResolvedValue({ id: 14 }),
+      registarRecolha: jest.fn().mockResolvedValue({ id: 88 }),
+    };
+    const controller = new ProcessRotasController(
+      {} as GeracaoRotas,
+      ciclo as unknown as CicloVidaRotas,
+    );
+
+    beforeEach(() => jest.clearAllMocks());
+
+    it('aprovar encaminha os ids do operador e do supervisor', async () => {
+      await controller.aprovar(14, { operador_id: 12, supervisor_id: 3 });
+      expect(ciclo.aprovar).toHaveBeenCalledWith(14, {
+        operadorId: 12,
+        supervisorId: 3,
+      });
+    });
+
+    it.each([
+      ['sem operador_id', { supervisor_id: 3 }],
+      ['sem supervisor_id', { operador_id: 12 }],
+      ['operador_id em texto', { operador_id: '12', supervisor_id: 3 }],
+      ['supervisor_id a zero', { operador_id: 12, supervisor_id: 0 }],
+    ])('aprovar responde 400 %s', (_caso, body) => {
+      expect(() => controller.aprovar(14, body)).toThrow(BadRequestException);
+      expect(ciclo.aprovar).not.toHaveBeenCalled();
+    });
+
+    it('iniciar responde 400 sem operador_id inteiro', () => {
+      expect(() => controller.iniciar(14, { operador_id: 1.5 })).toThrow(
+        BadRequestException,
+      );
+      expect(ciclo.iniciar).not.toHaveBeenCalled();
+    });
+
+    it('ajustar passa as paragens em bruto ao ciclo de vida, que as valida', async () => {
+      await controller.ajustar(14, { paragens: 'nada' });
+      expect(ciclo.ajustar).toHaveBeenCalledWith(14, 'nada');
+    });
+
+    it('registarRecolha encaminha a recolha, com observacoes a null por omissão', async () => {
+      await controller.registarRecolha(14, 51, {
+        data_hora: '2026-12-08T08:40:00Z',
+        operador_id: 12,
+      });
+      expect(ciclo.registarRecolha).toHaveBeenCalledWith(14, 51, {
+        operadorId: 12,
+        dataHora: '2026-12-08T08:40:00Z',
+        observacoes: null,
+      });
+    });
+
+    it.each([
+      ['sem operador_id', { data_hora: '2026-12-08T08:40:00Z' }],
+      [
+        'com observacoes que não são texto',
+        { data_hora: '2026-12-08T08:40:00Z', operador_id: 12, observacoes: 7 },
+      ],
+    ])('registarRecolha responde 400 %s', (_caso, body) => {
+      expect(() => controller.registarRecolha(14, 51, body)).toThrow(
+        BadRequestException,
+      );
+      expect(ciclo.registarRecolha).not.toHaveBeenCalled();
     });
   });
 });
