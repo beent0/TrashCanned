@@ -16,7 +16,12 @@ import { Role } from '@prisma/client';
 import { type JwtUserPayload, TOKEN_INVALIDO } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../auth/decorators';
 import { inteiro, lerEstadoRota } from '../consultas';
-import type { PaginaRotasDto, RecolhaDto, RotaDto } from '../core/rotas.types';
+import type {
+  PaginaRotasDto,
+  RecolhaDto,
+  RotaDto,
+  TrajetoDto,
+} from '../core/rotas.types';
 import { chamarServicoInterno, urlCore } from '../servicos-internos';
 
 interface GerarRotaBody {
@@ -76,6 +81,20 @@ export class ExperienceRotasController {
       throw new ForbiddenException('Sem permissão para aceder a esta rota.');
     }
     return rota;
+  }
+
+  // KAN-110: street path for the route map; same access rule as the detail.
+  @Roles(Role.SUPERVISOR, Role.OPERADOR)
+  @Get(':rotaId/trajeto')
+  async trajeto(
+    @Param('rotaId', ParseIntPipe) rotaId: number,
+    @CurrentUser() user: JwtUserPayload | undefined,
+  ): Promise<TrajetoDto> {
+    await this.obter(rotaId, user);
+    return chamarServicoInterno<TrajetoDto>(
+      urlCore(),
+      `/process/rotas/${rotaId}/trajeto`,
+    );
   }
 
   // UC19 manual generation: Process validates and answers 201/400/409/422.

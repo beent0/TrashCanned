@@ -236,6 +236,23 @@ export function App() {
     setSecao('MAPA');
   }, []);
 
+  // KAN-110: street path for the route map; null makes the map draw straight lines.
+  const obterTrajeto = useCallback(
+    async (rotaId: string): Promise<[number, number][] | null> => {
+      const res = await fetch(`/api/v1/exp/rotas/${rotaId}/trajeto`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        sessaoExpirada();
+        return null;
+      }
+      if (!res.ok) return null;
+      const dados = (await res.json()) as { coordenadas?: [number, number][] };
+      return dados.coordenadas ?? null;
+    },
+    [token, sessaoExpirada],
+  );
+
   const carregarContentores = useCallback(() => {
     if (!token || token === 'modo-offline') return;
     fetch('/api/v1/exp/contentores?limit=100', {
@@ -1220,6 +1237,7 @@ export function App() {
             onIniciarRota={iniciarRota}
             onRegistarRecolha={registarRecolha}
             simuladorOperador={simuladorOperador}
+            obterTrajeto={token && token !== 'modo-offline' ? obterTrajeto : undefined}
           />
         )}
 

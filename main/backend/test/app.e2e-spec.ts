@@ -119,7 +119,20 @@ describe('POST /api/v1/system/otimizacao/direcoes (e2e)', () => {
     fetchSpy.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          routes: [{ summary: { distance: 12340, duration: 960 } }],
+          type: 'FeatureCollection',
+          features: [
+            {
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [-25.652, 37.7445],
+                  [-25.668739, 37.739612],
+                  [-25.652, 37.7445],
+                ],
+              },
+              properties: { summary: { distance: 12340, duration: 960 } },
+            },
+          ],
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       ),
@@ -137,6 +150,11 @@ describe('POST /api/v1/system/otimizacao/direcoes (e2e)', () => {
     expect(res.body).toEqual({
       distancia_total_km: 12.34,
       duracao_total_min: 16,
+      coordenadas: [
+        [37.7445, -25.652],
+        [37.739612, -25.668739],
+        [37.7445, -25.652],
+      ],
     });
   });
 });

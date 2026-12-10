@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { RotaEstado } from '@prisma/client';
@@ -23,6 +24,7 @@ import {
   RecolhaDto,
   RecolhaInseridaDto,
   RotaDto,
+  TrajetoDto,
   SubstituicaoParagensDto,
 } from './rotas.types';
 
@@ -224,6 +226,32 @@ export class CicloVidaRotas {
     });
     await this.anunciarRota(ajustada);
     return ajustada;
+  }
+
+  // KAN-110: the street path for the map, from the stored stop order, so it
+  // follows manual reorders and the fallback. 503 when ORS cannot draw it.
+  async trajeto(rotaId: number): Promise<TrajetoDto> {
+    const rota = await this.obterRota(rotaId);
+    const ordenadas = [...rota.paragens].sort((a, b) => a.ordem - b.ordem);
+    const [deposito, contentores] = await Promise.all([
+      this.cliente.deposito(rota.deposito_id),
+      Promise.all(ordenadas.map((p) => this.cliente.contentor(p.contentor_id))),
+    ]);
+    if (!deposito || contentores.some((c) => c === null)) {
+      throw new UnprocessableEntityException(
+        'O depósito ou um contentor da rota não existe.',
+      );
+    }
+    const direcoes = await this.cliente.direcoes({
+      ponto_partida: deposito.localizacao,
+      paragens: contentores.map((c) => c!.localizacao),
+    });
+    if (!direcoes) {
+      throw new ServiceUnavailableException(
+        'Serviço de direções indisponível.',
+      );
+    }
+    return { coordenadas: direcoes.coordenadas };
   }
 
   async iniciar(

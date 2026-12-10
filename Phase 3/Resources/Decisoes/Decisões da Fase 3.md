@@ -63,6 +63,9 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 41. [[41 OpenRouteService em api.heigit.org|OpenRouteService em api.heigit.org]] — *KAN-108 · 2026-12-10*
 42. [[42 Distância e duração por estrada ao ajustar rotas com ORS directions|Distância e duração por estrada ao ajustar rotas com ORS directions]] — *KAN-91 · 2026-12-10*
 43. [[43 Câmara Municipal API de integração só de leitura (KAN-64)|Câmara Municipal: API de integração só de leitura]] — *KAN-64 · 2026-12-09*
+44. [[44 Trajeto das rotas pelas ruas com ORS directions|Trajeto das rotas pelas ruas com ORS directions]] — *KAN-110 · 2026-12-10*
+45. [[45 Mapa da rota com paragens numeradas e depósito S|Mapa da rota com paragens numeradas e depósito S]] — *KAN-110 · 2026-12-10*
+46. [[46 Trajeto pedido só quando a rota ou a ordem mudam|Trajeto pedido só quando a rota ou a ordem mudam]] — *KAN-110 · 2026-12-10*
 
 ## Temas
 
