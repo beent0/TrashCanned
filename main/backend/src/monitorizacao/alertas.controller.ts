@@ -102,8 +102,8 @@ export class AlertasController {
     @Param('alertaId', ParseIntPipe) alertaId: number,
     @Body() body: AcaoAlertaBody | undefined,
   ) {
-    validarAlertaId(alertaId);
     const utilizadorId = validarUtilizadorId(body);
+    validarAlertaId(alertaId);
     const [atualizado] = await this.prisma.alerta.updateManyAndReturn({
       where: { id: alertaId, estado: 'ATIVO' },
       data: {
@@ -128,8 +128,8 @@ export class AlertasController {
     @Param('alertaId', ParseIntPipe) alertaId: number,
     @Body() body: AcaoAlertaBody | undefined,
   ) {
-    validarAlertaId(alertaId);
     const utilizadorId = validarUtilizadorId(body);
+    validarAlertaId(alertaId);
     const [atualizado] = await this.prisma.alerta.updateManyAndReturn({
       where: { id: alertaId, estado: { in: ESTADOS_ABERTOS } },
       data: {
