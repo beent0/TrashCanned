@@ -201,6 +201,31 @@ describe('SystemRotasService lifecycle writes (Postgres)', () => {
       });
     });
 
+    it('waits for an approval in flight, then answers 409 for a bin it took', async () => {
+      const primeira = await rota(RotaEstado.GERADA, ['C1']);
+      const segunda = await rota(RotaEstado.GERADA, ['C1'], {
+        data: '2026-12-09',
+      });
+      // Another supervisor's approval in flight: holds the approval lock and has
+      // approved the first route, not yet committed.
+      const libertar = await segurarEmTransacao(
+        `SELECT pg_advisory_xact_lock(95, 1);
+         UPDATE core.rotas SET estado = 'APROVADA', operador_id = ${OPERADOR} WHERE id = ${primeira}`,
+      );
+
+      const resposta = estado(
+        rotas.atualizar(segunda, {
+          estado: RotaEstado.APROVADA,
+          operador_id: OUTRO_OPERADOR,
+          supervisor_id: SUPERVISOR,
+        }),
+      );
+      expect(await continuaPendente(resposta)).toBe(true);
+      await libertar();
+
+      expect(await resposta).toBe(409);
+    });
+
     it('approves a route whose bin is only on an APROVADA route from a past day', async () => {
       await rota(RotaEstado.APROVADA, ['C1'], {
         operadorId: OPERADOR,
