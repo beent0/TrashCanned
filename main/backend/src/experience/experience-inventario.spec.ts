@@ -107,8 +107,9 @@ describe('ExperienceInventarioService & ExperienceSensoresController', () => {
       json: () => Promise.resolve(corpo),
     });
 
-    // Core casa a zona por "contém, sem maiúsculas"; a monitorização
-    // por igualdade exata, tal como os serviços reais.
+    // Core casa a zona por "contém, sem maiúsculas". A monitorização falsa
+    // ainda filtra por igualdade exata, como antes do KAN-96: se a experience
+    // voltar a enviar a zona, os níveis desaparecem e estes testes falham.
     beforeEach(() => {
       fetchSpy.mockImplementation((input: string) => {
         const url = new URL(input);
