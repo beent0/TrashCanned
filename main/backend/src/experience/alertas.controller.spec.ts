@@ -191,6 +191,41 @@ describe('AlertasController (Experience)', () => {
     expect(metodos).not.toContain('PATCH');
   });
 
+  it.each([
+    ['reconhecer', Role.TECNICO, 'CONTENTOR_CHEIO'],
+    ['reconhecer', Role.TECNICO, 'CONTENTOR_QUASE_CHEIO'],
+    ['reconhecer', Role.OPERADOR, 'SENSOR_SEM_COMUNICACAO'],
+    ['resolver', Role.OPERADOR, 'SENSOR_SEM_COMUNICACAO'],
+    ['reconhecer', Role.SUPERVISOR, 'SENSOR_SEM_COMUNICACAO'],
+    ['resolver', Role.SUPERVISOR, 'SENSOR_SEM_COMUNICACAO'],
+  ] as const)(
+    '%s por %s num alerta %s devolve 403 sem PATCH',
+    async (acao, role, tipo) => {
+      fetchFalso.mockResolvedValue(
+        resposta({ ...paginaExemplo.items[0], tipo }),
+      );
+
+      await expect(
+        controller[acao](305, utilizador(role, 3)),
+      ).rejects.toMatchObject({
+        status: 403,
+        message: `Sem permissão para alterar alertas do tipo ${tipo}.`,
+      });
+      expect(fetchFalso).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('reencaminha 404 do alerta inexistente sem enviar PATCH', async () => {
+    fetchFalso.mockResolvedValue(
+      resposta({ message: 'Alerta não encontrado.' }, 404),
+    );
+
+    await expect(
+      controller.reconhecer(999, utilizador(Role.OPERADOR, 3)),
+    ).rejects.toMatchObject({ status: 404, message: 'Alerta não encontrado.' });
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
+  });
+
   it('devolve 502 quando a Monitorização não responde', async () => {
     fetchFalso.mockRejectedValue(new TypeError('fetch failed'));
     await expect(
@@ -201,10 +236,12 @@ describe('AlertasController (Experience)', () => {
     ).rejects.toThrow(BadGatewayException);
   });
 
-  it('reencaminha 404 e 422 da Monitorização com estado e mensagem', async () => {
-    fetchFalso.mockResolvedValue(
-      resposta({ message: 'Alerta já se encontra resolvido.' }, 422),
-    );
+  it('reencaminha 422 do PATCH da Monitorização com estado e mensagem', async () => {
+    fetchFalso
+      .mockResolvedValueOnce(resposta(paginaExemplo.items[0]))
+      .mockResolvedValueOnce(
+        resposta({ message: 'Alerta já se encontra resolvido.' }, 422),
+      );
     const erro = await controller
       .resolver(305, utilizador(Role.SUPERVISOR, 2))
       .catch((e: HttpException) => e);
