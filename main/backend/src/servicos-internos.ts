@@ -24,7 +24,7 @@ export const urlSystem = () =>
 export async function chamarServicoInterno<T>(
   base: string,
   caminho: string,
-  init?: { method?: string; body?: unknown },
+  init?: { method?: string; body?: unknown; headers?: Record<string, string> },
 ): Promise<T> {
   let resposta: Response;
   try {
@@ -34,6 +34,7 @@ export async function chamarServicoInterno<T>(
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${getInternalServiceToken()}`,
+        ...(init?.headers ?? {}),
       },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

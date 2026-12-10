@@ -1,10 +1,5 @@
-import {
-  BadGatewayException,
-  HttpException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
-import { getInternalServiceToken } from '../auth/auth.types';
+import { BadGatewayException, Injectable, Logger } from '@nestjs/common';
+import { chamarServicoInterno, urlSystem } from '../servicos-internos';
 import { CoreMqttService } from './core-mqtt.service';
 import {
   CalibracaoCreateDto,
@@ -20,10 +15,6 @@ import {
   SensorPatchDto,
 } from './inventario.types';
 
-interface ErrorPayload {
-  message?: string | string[];
-}
-
 type CamposSensor = Pick<
   ContentorAtualizadoEvento,
   'sensor_id' | 'sensor_associado_em' | 'correcao_pp'
@@ -35,55 +26,6 @@ export class ProcessInventarioService {
   private readonly logger = new Logger(ProcessInventarioService.name);
 
   constructor(private readonly mqtt: CoreMqttService) {}
-
-  private getSystemBaseUrl(): string {
-    if (process.env.SYSTEM_URL) {
-      return process.env.SYSTEM_URL;
-    }
-    if (process.env.CORE_URL) {
-      return process.env.CORE_URL;
-    }
-    const port = process.env.PORT ?? '3000';
-    return `http://127.0.0.1:${port}`;
-  }
-
-  private async callSystem<T>(path: string, init?: RequestInit): Promise<T> {
-    let resposta: Response;
-    try {
-      resposta = await fetch(
-        `${this.getSystemBaseUrl()}/api/v1/system${path}`,
-        {
-          ...init,
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${getInternalServiceToken()}`,
-            ...(init?.headers ?? {}),
-          },
-        },
-      );
-    } catch {
-      throw new BadGatewayException('System API de inventário indisponível.');
-    }
-
-    if (resposta.status === 204) {
-      return undefined as T;
-    }
-
-    const dados = (await resposta.json().catch(() => ({}))) as T | ErrorPayload;
-
-    if (!resposta.ok) {
-      const message =
-        typeof dados === 'object' &&
-        dados !== null &&
-        'message' in dados &&
-        dados.message
-          ? dados.message
-          : 'Erro na System API de inventário.';
-      throw new HttpException(message, resposta.status);
-    }
-
-    return dados as T;
-  }
 
   // =========================================================================
   // CONTENTORES
@@ -99,24 +41,27 @@ export class ProcessInventarioService {
     if (filtros.page !== undefined) params.set('page', filtros.page);
     if (filtros.limit !== undefined) params.set('limit', filtros.limit);
     const qs = params.toString();
-    return this.callSystem<PaginaDto<ContentorDto>>(
-      `/contentores${qs ? `?${qs}` : ''}`,
+    return chamarServicoInterno<PaginaDto<ContentorDto>>(
+      urlSystem(),
+      `/system/contentores${qs ? `?${qs}` : ''}`,
     );
   }
 
   obterContentor(id: string): Promise<ContentorDto> {
-    return this.callSystem<ContentorDto>(
-      `/contentores/${encodeURIComponent(id)}`,
+    return chamarServicoInterno<ContentorDto>(
+      urlSystem(),
+      `/system/contentores/${encodeURIComponent(id)}`,
     );
   }
 
   async criarContentor(
     body: Partial<ContentorCreateDto>,
   ): Promise<ContentorDto> {
-    const criado = await this.callSystem<ContentorDto>('/contentores', {
-      method: 'POST',
-      body: JSON.stringify(body ?? {}),
-    });
+    const criado = await chamarServicoInterno<ContentorDto>(
+      urlSystem(),
+      '/system/contentores',
+      { method: 'POST', body: body ?? {} },
+    );
 
     await this.mqtt.publicarContentorAtualizado({
       op: 'CRIADO',
@@ -132,12 +77,10 @@ export class ProcessInventarioService {
     id: string,
     body: Partial<ContentorPatchDto>,
   ): Promise<ContentorDto> {
-    const atualizado = await this.callSystem<ContentorDto>(
-      `/contentores/${encodeURIComponent(id)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(body ?? {}),
-      },
+    const atualizado = await chamarServicoInterno<ContentorDto>(
+      urlSystem(),
+      `/system/contentores/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: body ?? {} },
     );
 
     await this.mqtt.publicarContentorAtualizado({
@@ -151,15 +94,18 @@ export class ProcessInventarioService {
   }
 
   obterDependenciasContentor(id: string): Promise<ContentorDependenciasDto> {
-    return this.callSystem<ContentorDependenciasDto>(
-      `/contentores/${encodeURIComponent(id)}/dependencias`,
+    return chamarServicoInterno<ContentorDependenciasDto>(
+      urlSystem(),
+      `/system/contentores/${encodeURIComponent(id)}/dependencias`,
     );
   }
 
   async removerContentor(id: string): Promise<void> {
-    await this.callSystem<void>(`/contentores/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
+    await chamarServicoInterno<void>(
+      urlSystem(),
+      `/system/contentores/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    );
 
     await this.mqtt.publicarContentorAtualizado({
       op: 'REMOVIDO',
@@ -185,20 +131,25 @@ export class ProcessInventarioService {
     if (filtros.page !== undefined) params.set('page', filtros.page);
     if (filtros.limit !== undefined) params.set('limit', filtros.limit);
     const qs = params.toString();
-    return this.callSystem<PaginaDto<SensorDto>>(
-      `/sensores${qs ? `?${qs}` : ''}`,
+    return chamarServicoInterno<PaginaDto<SensorDto>>(
+      urlSystem(),
+      `/system/sensores${qs ? `?${qs}` : ''}`,
     );
   }
 
   obterSensor(id: string): Promise<SensorDto> {
-    return this.callSystem<SensorDto>(`/sensores/${encodeURIComponent(id)}`);
+    return chamarServicoInterno<SensorDto>(
+      urlSystem(),
+      `/system/sensores/${encodeURIComponent(id)}`,
+    );
   }
 
   async criarSensor(body: Partial<SensorCreateDto>): Promise<SensorDto> {
-    const criado = await this.callSystem<SensorDto>('/sensores', {
-      method: 'POST',
-      body: JSON.stringify(body ?? {}),
-    });
+    const criado = await chamarServicoInterno<SensorDto>(
+      urlSystem(),
+      '/system/sensores',
+      { method: 'POST', body: body ?? {} },
+    );
 
     const mqttPassword = this.mqtt.gerarPasswordSensor();
     try {
@@ -211,8 +162,9 @@ export class ProcessInventarioService {
           erro: err instanceof Error ? err.message : String(err),
         }),
       );
-      await this.callSystem<void>(
-        `/sensores/${encodeURIComponent(criado.id)}`,
+      await chamarServicoInterno<void>(
+        urlSystem(),
+        `/system/sensores/${encodeURIComponent(criado.id)}`,
         { method: 'DELETE' },
       ).catch(() => undefined);
       throw new BadGatewayException(
@@ -240,12 +192,10 @@ export class ProcessInventarioService {
     body: Partial<SensorPatchDto>,
   ): Promise<SensorDto> {
     const anterior = await this.obterSensor(id);
-    const atualizado = await this.callSystem<SensorDto>(
-      `/sensores/${encodeURIComponent(id)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(body ?? {}),
-      },
+    const atualizado = await chamarServicoInterno<SensorDto>(
+      urlSystem(),
+      `/system/sensores/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: body ?? {} },
     );
 
     if (
@@ -266,8 +216,9 @@ export class ProcessInventarioService {
   }
 
   listarCalibracoes(id: string): Promise<CalibracaoDto[]> {
-    return this.callSystem<CalibracaoDto[]>(
-      `/sensores/${encodeURIComponent(id)}/calibracoes`,
+    return chamarServicoInterno<CalibracaoDto[]>(
+      urlSystem(),
+      `/system/sensores/${encodeURIComponent(id)}/calibracoes`,
     );
   }
 
@@ -275,12 +226,10 @@ export class ProcessInventarioService {
     id: string,
     body: Partial<CalibracaoCreateDto>,
   ): Promise<CalibracaoDto> {
-    const calibracao = await this.callSystem<CalibracaoDto>(
-      `/sensores/${encodeURIComponent(id)}/calibracoes`,
-      {
-        method: 'POST',
-        body: JSON.stringify(body ?? {}),
-      },
+    const calibracao = await chamarServicoInterno<CalibracaoDto>(
+      urlSystem(),
+      `/system/sensores/${encodeURIComponent(id)}/calibracoes`,
+      { method: 'POST', body: body ?? {} },
     );
 
     // The calibration is already saved: a failed publish is logged, not returned, so a retry never duplicates it.
@@ -329,9 +278,11 @@ export class ProcessInventarioService {
       );
     }
 
-    await this.callSystem<void>(`/sensores/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
+    await chamarServicoInterno<void>(
+      urlSystem(),
+      `/system/sensores/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    );
 
     if (!anterior.contentor_id) {
       return;
