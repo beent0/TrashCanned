@@ -1,11 +1,12 @@
 import { Test } from '@nestjs/testing';
-import { INestApplication, Type } from '@nestjs/common';
+import { INestApplication, Logger, Type } from '@nestjs/common';
 import { Server } from 'http';
 import { connect } from 'mqtt';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { getInternalServiceToken } from '../src/auth/auth.types';
 import { CoreModule } from '../src/core/core.module';
+import { ESPERA_ENCERRAMENTO_MS } from '../src/encerramento';
 import { ExperienceModule } from '../src/experience/experience.module';
 import { MonitorizacaoModule } from '../src/monitorizacao/monitorizacao.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -17,6 +18,13 @@ const connectMock = connect as jest.MockedFunction<typeof connect>;
 function restaurar(chave: string, valor: string | undefined): void {
   if (valor === undefined) delete process.env[chave];
   else process.env[chave] = valor;
+}
+
+// Closes the app as on a SIGTERM: Nest's close(signal) is not in INestApplication's type.
+function fecharComSigterm(app: INestApplication<App>): Promise<void> {
+  return (app as unknown as { close(signal: string): Promise<void> }).close(
+    'SIGTERM',
+  );
 }
 
 describe.each<[string, Type, string]>([
@@ -257,9 +265,7 @@ describe.each<[string, Type, boolean]>([
     });
 
     // close(signal) runs the same hooks as a real SIGTERM; Nest's typings leave the parameter out.
-    const encerramento = (
-      app as unknown as { close(signal: string): Promise<void> }
-    ).close('SIGTERM');
+    const encerramento = fecharComSigterm(app);
     await new Promise((r) => setTimeout(r, 200));
     await request(servidor).get('/api/v1/health/ready').expect(503);
     await request(servidor).get('/api/v1/health/live').expect(200);
@@ -368,12 +374,31 @@ describe.each<[string, Type]>([
       return desligar();
     });
 
-    await (app as unknown as { close(signal: string): Promise<void> }).close(
-      'SIGTERM',
-    );
+    await fecharComSigterm(app);
 
     expect(ouviaAoDesligar).toBe(false);
   }, 15_000);
+
+  it('no SIGTERM, um Prisma que nunca acaba de desligar só segura o encerramento cerca de 5 s', async () => {
+    const prisma = app.get(PrismaService);
+    jest
+      .spyOn(prisma, '$disconnect')
+      .mockReturnValue(new Promise<void>(() => {}));
+    const aviso = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const inicio = Date.now();
+
+    await fecharComSigterm(app);
+    const avisos = aviso.mock.calls.map(([mensagem]) => String(mensagem));
+    aviso.mockRestore();
+
+    // The 5 s drain wait, then at most the 5 s cap on the Prisma close.
+    expect(Date.now() - inicio).toBeLessThan(ESPERA_ENCERRAMENTO_MS + 6_500);
+    expect(avisos).toContainEqual(
+      expect.stringContaining('"evento":"fim_prisma_forcado"'),
+    );
+  }, 20_000);
 
   it('arranca, responde a live e fica não pronto a nomear o postgres', async () => {
     await request(app.getHttpServer()).get('/api/v1/health/live').expect(200);

@@ -176,7 +176,7 @@ Testes: `npm test` e `npm run test:e2e` em `backend/`; `npm run lint` em cada pa
 
 ### Testes com Postgres
 
-`npm run test:db` em `backend/` corre os `*.db-spec.ts` contra um Postgres real (locks e SQL dos repositórios). O CI corre-os no job `backend-db`. Os testes apagam as tabelas, por isso só aceitam uma base de dados cujo nome acabe em `_test`. Localmente, crie-a no Postgres do docker-compose, ao lado da base de dados de desenvolvimento:
+`npm run test:db` em `backend/` corre os `*.db-spec.ts` contra um Postgres real (locks e SQL dos repositórios, e os limites de tempo do pool com uma ligação meio aberta, que demoram cerca de 20 s). O CI corre-os no job `backend-db`. Os testes apagam as tabelas, por isso só aceitam uma base de dados cujo nome acabe em `_test`. Localmente, crie-a no Postgres do docker-compose, ao lado da base de dados de desenvolvimento:
 
 ```bash
 docker compose up -d postgres
