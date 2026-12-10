@@ -4,7 +4,7 @@ import { comTimeout } from './com-timeout';
 
 // Cap on a graceful end at shutdown: a broker that seems connected but no longer answers must not hold the pod
 // past its 30 s grace period (KAN-74).
-export const ESPERA_MAXIMA_FIM_MQTT_MS = 2_000;
+const ESPERA_MAXIMA_FIM_MQTT_MS = 2_000;
 
 type OpcoesFim = Parameters<MqttClient['endAsync']>[1];
 

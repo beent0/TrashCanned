@@ -3,7 +3,7 @@ import { comTimeout } from '../com-timeout';
 import { PrismaService } from './prisma.service';
 
 // A hanging database answers "down" instead of hanging the caller.
-export const TIMEOUT_VERIFICACAO_BASE_DADOS_MS = 2_000;
+const TIMEOUT_VERIFICACAO_BASE_DADOS_MS = 2_000;
 
 // Whether this service's database answers, as its own DB user (KAN-74): readiness and monitorizacao's consumer gate
 // share it. That user only logs in once the migrate Job ran (KAN-85), so a pass also means migrations ran.
