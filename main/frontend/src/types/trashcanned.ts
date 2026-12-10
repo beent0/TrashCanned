@@ -7,12 +7,12 @@ export interface Contentor {
   latitude: number;
   longitude: number;
   capacidade_litros: number;
-  nivel_enchimento: number;
+  nivel_enchimento: number | null;
   limiar_aviso: number;
   limiar_critico: number;
   estado: 'ATIVO' | 'INATIVO' | 'MANUTENCAO';
   sensor_id: string | null;
-  ultima_comunicacao: string;
+  ultima_comunicacao: string | null;
 }
 
 export interface Alerta {

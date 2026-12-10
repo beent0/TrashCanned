@@ -35,6 +35,7 @@ interface ContentorApi {
   limiar_aviso?: number;
   limiar_critico?: number;
   sensor_id: string | null;
+  ultima_comunicacao?: string | null;
 }
 
 interface ParagemRotaApi {
@@ -187,7 +188,9 @@ export function App() {
   const [secao, setSecao] = useState<SecaoAtiva>('MAPA');
   const [menuAberto, setMenuAberto] = useState(false);
 
-  const [contentores, setContentores] = useState<Contentor[]>(CONTENTORES_MOCK);
+  const [contentores, setContentores] = useState<Contentor[]>(() =>
+    localStorage.getItem(TOKEN_KEY) === 'modo-offline' ? CONTENTORES_MOCK : [],
+  );
   const [filtroZona, setFiltroZona] = useState<string>('TODOS');
   const [selecionado, setSelecionado] = useState<Contentor | null>(null);
   const [alertas, setAlertas] = useState<Alerta[]>(() =>
@@ -209,8 +212,8 @@ export function App() {
   const perfil: PerfilUtilizador = utilizador?.role ?? perfilSimulado;
   const podeVerRotas =
     utilizador?.role === 'SUPERVISOR' || utilizador?.role === 'OPERADOR';
-  const tokenAtualRef = useRef<string | null>(token);
 
+  const tokenAtualRef = useRef<string | null>(token);
   tokenAtualRef.current = token;
   const ultimoAlertaSocketMsRef = useRef<number>(0);
 
@@ -278,15 +281,15 @@ export function App() {
             latitude: item.localizacao?.[0] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].latitude,
             longitude: item.localizacao?.[1] ?? CONTENTORES_MOCK[idx % CONTENTORES_MOCK.length].longitude,
             capacidade_litros: item.capacidade_l ?? 1000,
-            nivel_enchimento: item.nivel_atual ?? 0,
+            nivel_enchimento: item.nivel_atual ?? null,
             limiar_aviso: item.limiar_aviso ?? 80,
             limiar_critico: item.limiar_critico ?? 95,
             estado: 'ATIVO',
             sensor_id: item.sensor_id,
-            ultima_comunicacao: new Date().toISOString(),
+            ultima_comunicacao: item.ultima_comunicacao ?? null,
           }));
 
-          if (mapeados.length > 0) setContentores(mapeados);
+          setContentores(mapeados);
           setErro(null);
         })
         .catch((err: unknown) => {
@@ -580,7 +583,7 @@ export function App() {
     setUtilizador(null);
     setMenuAberto(false);
     setSecao('MAPA');
-    setContentores(CONTENTORES_MOCK);
+    setContentores([]);
     // Mock alerts only through offline mode, so the next login never shows them.
     setAlertas([]);
     setRotasMock(ROTAS_MOCK);
@@ -597,10 +600,21 @@ export function App() {
       setAlertas((prev) => prev.map((a) => (a.id === id ? { ...a, estado: novoEstado } : a)));
       return;
     }
-    if (!token) return;
-    mudarEstadoAlerta(token, id, novoEstado)
-      .then((novo) => setAlertas((prev) => prev.map((a) => (a.id === id ? novo : a))))
-      .catch((e: Error) => (e instanceof SessaoExpirada ? sessaoExpirada() : setErro(e.message)));
+    const tokenPedido = token;
+    if (!tokenPedido) return;
+    mudarEstadoAlerta(tokenPedido, id, novoEstado)
+      .then((novo) => {
+        if (tokenAtualRef.current !== tokenPedido) return;
+        setAlertas((prev) => prev.map((a) => (a.id === id ? novo : a)));
+      })
+      .catch((e: Error) => {
+        if (tokenAtualRef.current !== tokenPedido) return;
+        if (e instanceof SessaoExpirada) {
+          sessaoExpirada();
+        } else {
+          setErro(e.message);
+        }
+      });
   }
 
   async function aprovarRota(rotaId: string, operadorId: number) {
@@ -1069,7 +1083,7 @@ export function App() {
         </div>
 
         {/* Seletor rápido de perfil quando em modo de simulação */}
-        {!utilizador && (
+        {token === 'modo-offline' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
             <span>Simular perfil:</span>
             <select
@@ -1139,7 +1153,7 @@ export function App() {
 
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
               <div>Atualizado agora · {utilizador ? 'tempo real (Socket.IO)' : 'simulação'}</div>
-              <div>Normal &lt;80% · Aviso &ge;80% · Crítico &ge;95%</div>
+              <div>Normal &lt;80% · Aviso &ge;80% · Crítico &ge;95% · Sem leituras (cinzento)</div>
             </div>
           </div>
         )}
@@ -1159,15 +1173,26 @@ export function App() {
                   marginBottom: '6px',
                 }}
               >
-                {selecionado.nivel_enchimento >= selecionado.limiar_critico
-                  ? 'Crítico'
-                  : selecionado.nivel_enchimento >= selecionado.limiar_aviso
-                  ? 'Aviso'
-                  : 'Normal'}{' '}
-                · {selecionado.nivel_enchimento.toFixed(1).replace('.', ',')}%
+                {selecionado.nivel_enchimento === null
+                  ? 'Sem leituras'
+                  : `${
+                      selecionado.nivel_enchimento >= selecionado.limiar_critico
+                        ? 'Crítico'
+                        : selecionado.nivel_enchimento >= selecionado.limiar_aviso
+                        ? 'Aviso'
+                        : 'Normal'
+                    } · ${selecionado.nivel_enchimento.toFixed(1).replace('.', ',')}%`}
               </div>
               <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-                {Math.round((selecionado.nivel_enchimento / 100) * selecionado.capacidade_litros)} L / {selecionado.capacidade_litros} L
+                {selecionado.nivel_enchimento === null
+                  ? `Capacidade ${selecionado.capacidade_litros} L`
+                  : `${Math.round((selecionado.nivel_enchimento / 100) * selecionado.capacidade_litros)} L / ${selecionado.capacidade_litros} L`}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>
+                Última comunicação:{' '}
+                {selecionado.ultima_comunicacao
+                  ? new Date(selecionado.ultima_comunicacao).toLocaleString('pt-PT')
+                  : 'sem leituras'}
               </div>
             </div>
 
