@@ -205,6 +205,7 @@ export function App() {
   const sessaoExpirada = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
+    setAlertas([]);
   }, []);
 
   const carregarContentores = useCallback(() => {
@@ -425,7 +426,8 @@ export function App() {
     setUtilizador(null);
     setMenuAberto(false);
     setContentores(CONTENTORES_MOCK);
-    setAlertas(ALERTAS_MOCK);
+    // Mock alerts only through offline mode, so the next login never shows them.
+    setAlertas([]);
     setRotasMock(ROTAS_MOCK);
     setRotasApi([]);
     setErroRotas(null);
