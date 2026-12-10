@@ -35,10 +35,36 @@ export interface AuthResponseDto {
   utilizador: UtilizadorDto;
 }
 
+const DEV_JWT_SECRET = 'trashcanned-dev-jwt-secret-change-me';
+const DEV_INTERNAL_SERVICE_TOKEN = 'trashcanned-dev-internal-token';
+
+function permitirSegredosDev(): boolean {
+  return (
+    process.env.ALLOW_DEV_SECRETS === 'true' ||
+    process.env.NODE_ENV === 'development' ||
+    process.env.NODE_ENV === 'test'
+  );
+}
+
 export function getJwtSecret(): string {
-  return process.env.JWT_SECRET ?? 'trashcanned-dev-jwt-secret-change-me';
+  const valor = process.env.JWT_SECRET?.trim();
+  if (valor) return valor;
+  if (permitirSegredosDev()) return DEV_JWT_SECRET;
+  throw new Error(
+    'JWT_SECRET em falta: defina a variável de ambiente ou ALLOW_DEV_SECRETS=true em desenvolvimento.',
+  );
 }
 
 export function getInternalServiceToken(): string {
-  return process.env.INTERNAL_SERVICE_TOKEN ?? 'trashcanned-dev-internal-token';
+  const valor = process.env.INTERNAL_SERVICE_TOKEN?.trim();
+  if (valor) return valor;
+  if (permitirSegredosDev()) return DEV_INTERNAL_SERVICE_TOKEN;
+  throw new Error(
+    'INTERNAL_SERVICE_TOKEN em falta: defina a variável de ambiente ou ALLOW_DEV_SECRETS=true em desenvolvimento.',
+  );
+}
+
+export function validarSegredosAuth(): void {
+  getJwtSecret();
+  getInternalServiceToken();
 }

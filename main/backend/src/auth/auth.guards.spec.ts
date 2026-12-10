@@ -20,6 +20,7 @@ import { LoginRateLimiter } from './login-rate-limiter';
 import { RolesGuard } from './roles.guard';
 import { ServiceAuthGuard } from './service-auth.guard';
 import { UtilizadorAtivoService } from './utilizador-ativo.service';
+import { validarSegredosAuth } from './auth.types';
 
 function mockContext(req: Partial<AuthenticatedRequest>): ExecutionContext {
   return {
@@ -279,6 +280,45 @@ describe('Auth Guards & RateLimiter', () => {
 
       limiter.reset('10.0.0.1');
       expect(() => limiter.check('10.0.0.1', base + 11_000)).not.toThrow();
+    });
+  });
+
+  describe('Segredos de autenticação (KAN-105)', () => {
+    const envOriginal = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...envOriginal };
+    });
+
+    it('recusa arrancar fora de dev quando JWT_SECRET ou INTERNAL_SERVICE_TOKEN estão em falta', () => {
+      process.env.NODE_ENV = 'production';
+      delete process.env.ALLOW_DEV_SECRETS;
+      delete process.env.JWT_SECRET;
+      delete process.env.INTERNAL_SERVICE_TOKEN;
+
+      expect(() => getJwtSecret()).toThrow(/JWT_SECRET/);
+      expect(() => getInternalServiceToken()).toThrow(/INTERNAL_SERVICE_TOKEN/);
+      expect(() => validarSegredosAuth()).toThrow(/JWT_SECRET/);
+
+      process.env.JWT_SECRET = 'segredo-producao';
+      expect(() => validarSegredosAuth()).toThrow(/INTERNAL_SERVICE_TOKEN/);
+    });
+
+    it('aceita segredos explícitos em produção e permite fallback com ALLOW_DEV_SECRETS=true', () => {
+      process.env.NODE_ENV = 'production';
+      process.env.JWT_SECRET = 'segredo-producao';
+      process.env.INTERNAL_SERVICE_TOKEN = 'token-producao';
+
+      expect(getJwtSecret()).toBe('segredo-producao');
+      expect(getInternalServiceToken()).toBe('token-producao');
+      expect(() => validarSegredosAuth()).not.toThrow();
+
+      delete process.env.JWT_SECRET;
+      delete process.env.INTERNAL_SERVICE_TOKEN;
+      process.env.ALLOW_DEV_SECRETS = 'true';
+
+      expect(getJwtSecret()).toBe('trashcanned-dev-jwt-secret-change-me');
+      expect(getInternalServiceToken()).toBe('trashcanned-dev-internal-token');
     });
   });
 });

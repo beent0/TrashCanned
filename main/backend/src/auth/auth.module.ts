@@ -1,6 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, OnModuleInit } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
-import { getJwtSecret } from './auth.types';
+import { getJwtSecret, validarSegredosAuth } from './auth.types';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { LoginRateLimiter } from './login-rate-limiter';
 import { ParceiroApiKeyGuard } from './parceiro-api-key.guard';
@@ -10,9 +10,14 @@ import { UtilizadorAtivoService } from './utilizador-ativo.service';
 
 @Module({
   imports: [
-    JwtModule.register({
-      secret: getJwtSecret(),
-      signOptions: { expiresIn: 3600 },
+    JwtModule.registerAsync({
+      useFactory: () => {
+        validarSegredosAuth();
+        return {
+          secret: getJwtSecret(),
+          signOptions: { expiresIn: 3600 },
+        };
+      },
     }),
   ],
   providers: [
@@ -33,4 +38,8 @@ import { UtilizadorAtivoService } from './utilizador-ativo.service';
     UtilizadorAtivoService,
   ],
 })
-export class AuthModule {}
+export class AuthModule implements OnModuleInit {
+  onModuleInit(): void {
+    validarSegredosAuth();
+  }
+}
