@@ -7,6 +7,7 @@ import {
 } from '@nestjs/terminus';
 import { Public } from './auth/decorators';
 import { EstadoMqtt } from './estado-mqtt';
+import { servicoAtual } from './servico';
 import { VerificacaoBaseDados } from './prisma/verificacao-base-dados';
 
 // Kubernetes probes (KAN-74). /health stays as an alias of live for compose and older callers.
@@ -25,7 +26,7 @@ export class HealthController {
   // Not a terminus check, which answers 503 to every check once shutdown starts: only ready should flip.
   @Get(['', 'live'])
   live() {
-    return { status: 'ok', service: process.env.SERVICE ?? 'core' };
+    return { status: 'ok', service: servicoAtual() };
   }
 
   // Readiness checks only this service's own dependencies, never another of our services.
