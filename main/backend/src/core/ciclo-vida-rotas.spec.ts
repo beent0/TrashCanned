@@ -273,6 +273,7 @@ describe('CicloVidaRotas', () => {
       cliente.respostaDirecoes = {
         distancia_total_km: 942.3,
         duracao_total_min: 615,
+        coordenadas: [],
       };
 
       const rota = await ciclo.ajustar(18, [

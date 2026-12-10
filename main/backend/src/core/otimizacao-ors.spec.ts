@@ -207,13 +207,29 @@ const PEDIDO_DIRECOES: PedidoDirecoes = {
   ],
 };
 
+// ORS /geojson answers a FeatureCollection: one LineString in [lng, lat].
 const RESPOSTA_DIRECOES = {
-  routes: [
+  type: 'FeatureCollection',
+  features: [
     {
-      summary: { distance: 18432, duration: 1520 },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [-25.652, 37.7445],
+          [-25.6601, 37.7412],
+          [-25.652, 37.7445],
+        ],
+      },
+      properties: { summary: { distance: 18432, duration: 1520 } },
     },
   ],
 };
+
+const TRAJETO_DIRECOES = [
+  [37.7445, -25.652],
+  [37.7412, -25.6601],
+  [37.7445, -25.652],
+];
 
 describe('OtimizacaoOrs.direcoes (KAN-91)', () => {
   const chaveOriginal = process.env.ORS_API_KEY;
@@ -241,14 +257,14 @@ describe('OtimizacaoOrs.direcoes (KAN-91)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('asks ORS /v2/directions/driving-hgv for the closed loop in [lng, lat] order', async () => {
+  it('asks ORS /v2/directions/driving-hgv/geojson for the closed loop in [lng, lat] order', async () => {
     fetchSpy.mockResolvedValue(respostaOrs(RESPOSTA_DIRECOES));
 
     await adaptador.direcoes(PEDIDO_DIRECOES);
 
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(
-      'https://api.heigit.org/openrouteservice/v2/directions/driving-hgv',
+      'https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson',
     );
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>).Authorization).toBe(
@@ -262,17 +278,29 @@ describe('OtimizacaoOrs.direcoes (KAN-91)', () => {
         [-25.652, 37.7445],
       ],
       instructions: false,
-      geometry: false,
     });
   });
 
-  it('converts summary distance and duration into km and integer minutes', async () => {
+  it('converts the summary into km and integer minutes and the line into [lat, lng] points (KAN-110)', async () => {
     fetchSpy.mockResolvedValue(respostaOrs(RESPOSTA_DIRECOES));
 
     await expect(adaptador.direcoes(PEDIDO_DIRECOES)).resolves.toEqual({
       distancia_total_km: 18.43,
       duracao_total_min: 25,
+      coordenadas: TRAJETO_DIRECOES,
     });
+  });
+
+  it('answers 503 without calling ORS when the loop has more than 50 waypoints (KAN-110)', async () => {
+    const paragens = Array.from({ length: 49 }, (_, i): [number, number] => [
+      37.7 + i / 1000,
+      -25.6,
+    ]);
+
+    await expect(
+      adaptador.direcoes({ ponto_partida: DEPOSITO, paragens }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -294,7 +322,23 @@ describe('OtimizacaoOrs.direcoes (KAN-91)', () => {
     ],
     [
       'a route without summary',
-      () => Promise.resolve(respostaOrs({ routes: [{}] })),
+      () =>
+        Promise.resolve(
+          respostaOrs({
+            features: [{ geometry: RESPOSTA_DIRECOES.features[0].geometry }],
+          }),
+        ),
+    ],
+    [
+      'a route without a line',
+      () =>
+        Promise.resolve(
+          respostaOrs({
+            features: [
+              { properties: RESPOSTA_DIRECOES.features[0].properties },
+            ],
+          }),
+        ),
     ],
   ])('turns %s into a 503', async (_caso, resposta) => {
     fetchSpy.mockImplementation(resposta);
@@ -316,6 +360,7 @@ describe('OtimizacaoOrs.direcoes (KAN-91)', () => {
     await expect(controller.direcoes(PEDIDO_DIRECOES)).resolves.toEqual({
       distancia_total_km: 18.43,
       duracao_total_min: 25,
+      coordenadas: TRAJETO_DIRECOES,
     });
   });
 });

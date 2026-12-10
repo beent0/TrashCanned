@@ -24,12 +24,17 @@ export interface PedidoDirecoes {
 export interface RespostaDirecoes {
   distancia_total_km: number;
   duracao_total_min: number;
+  // The street path depot → stops → depot, in [lat, lng] (KAN-110).
+  coordenadas: Coordenadas[];
 }
 
 // api.openrouteservice.org was shut down in Nov 2026; HeiGIT serves the same VROOM API here.
 const URL_ORS = 'https://api.heigit.org/vroom/v0';
 const URL_DIRECOES =
-  'https://api.heigit.org/openrouteservice/v2/directions/driving-hgv';
+  'https://api.heigit.org/openrouteservice/v2/directions/driving-hgv/geojson';
+// shortcut: ORS /directions takes at most 50 waypoints, so longer loops get a 503
+// (straight-line fallback); split into chunked requests if routes regularly pass 48 stops.
+const MAX_PONTOS_DIRECOES = 50;
 const TIMEOUT_MS = 10_000;
 
 interface RespostaVroom {
@@ -42,13 +47,22 @@ interface RespostaVroom {
 }
 
 interface RespostaOrsDirecoes {
-  routes?: {
-    summary?: {
-      distance?: number;
-      duration?: number;
+  features?: {
+    geometry?: { coordinates?: unknown };
+    properties?: {
+      summary?: {
+        distance?: number;
+        duration?: number;
+      };
     };
   }[];
 }
+
+const eParOrs = (p: unknown): p is [number, number] =>
+  Array.isArray(p) &&
+  p.length >= 2 &&
+  typeof p[0] === 'number' &&
+  typeof p[1] === 'number';
 
 // ORS works in [lng, lat]; the API in [lat, lng].
 const paraOrs = ([lat, lng]: Coordenadas): [number, number] => [lng, lat];
@@ -131,11 +145,11 @@ export class OtimizacaoOrs {
     if (!chave) throw indisponivel('ORS_API_KEY não definida');
 
     const deposito = paraOrs(pedido.ponto_partida);
-    const corpo = {
-      coordinates: [deposito, ...pedido.paragens.map(paraOrs), deposito],
-      instructions: false,
-      geometry: false,
-    };
+    const coordinates = [deposito, ...pedido.paragens.map(paraOrs), deposito];
+    if (coordinates.length > MAX_PONTOS_DIRECOES) {
+      throw indisponivel(`mais de ${MAX_PONTOS_DIRECOES} pontos`);
+    }
+    const corpo = { coordinates, instructions: false };
 
     let resposta: Response;
     try {
@@ -153,12 +167,16 @@ export class OtimizacaoOrs {
     const dados = (await resposta
       .json()
       .catch(() => null)) as RespostaOrsDirecoes | null;
-    const summary =
-      dados?.routes?.length === 1 ? dados.routes[0]?.summary : undefined;
+    const rota = dados?.features?.length === 1 ? dados.features[0] : undefined;
+    const summary = rota?.properties?.summary;
+    const linha = rota?.geometry?.coordinates;
     if (
       !summary ||
       typeof summary.distance !== 'number' ||
-      typeof summary.duration !== 'number'
+      typeof summary.duration !== 'number' ||
+      !Array.isArray(linha) ||
+      linha.length < 2 ||
+      !linha.every(eParOrs)
     ) {
       throw indisponivel('resposta do ORS incompleta');
     }
@@ -166,6 +184,7 @@ export class OtimizacaoOrs {
     return {
       distancia_total_km: Math.round(summary.distance / 10) / 100,
       duracao_total_min: Math.round(summary.duration / 60),
+      coordenadas: linha.map(([lng, lat]): Coordenadas => [lat, lng]),
     };
   }
 }
