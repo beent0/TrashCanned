@@ -1,10 +1,12 @@
 import {
   Injectable,
   Logger,
-  OnModuleDestroy,
+  OnApplicationShutdown,
   OnModuleInit,
 } from '@nestjs/common';
 import { connect, MqttClient } from 'mqtt';
+import { EstadoMqtt } from '../estado-mqtt';
+import { terminarClienteMqtt } from '../terminar-mqtt';
 import {
   TOPICO_NIVEL_ATUALIZADO,
   TOPICO_RECOLHA_REGISTADA,
@@ -20,7 +22,9 @@ const SUBSCRICOES = [
 ];
 
 @Injectable()
-export class EventosMqttService implements OnModuleInit, OnModuleDestroy {
+export class EventosMqttService
+  implements OnModuleInit, OnApplicationShutdown, EstadoMqtt
+{
   private readonly logger = new Logger(EventosMqttService.name);
   private cliente?: MqttClient;
 
@@ -37,6 +41,9 @@ export class EventosMqttService implements OnModuleInit, OnModuleDestroy {
       username: process.env.MQTT_USERNAME,
       password: process.env.MQTT_PASSWORD,
       protocolVersion: 5,
+      // A refused CONNACK (e.g. Not authorized before mosquitto-init created this user) would otherwise stop
+      // mqtt.js reconnecting for good, leaving the pod unready (KAN-74).
+      reconnectOnConnackError: true,
       // Clean session: missed events go to browsers that were disconnected too, and they reload over REST.
       clean: true,
       clientId: `svc-experience-${process.env.HOSTNAME ?? 'local'}`,
@@ -60,7 +67,12 @@ export class EventosMqttService implements OnModuleInit, OnModuleDestroy {
     this.cliente = cliente;
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.cliente?.endAsync();
+  // After the HTTP server closed (Nest runs this after dispose), so requests in flight keep their connections (KAN-74).
+  async onApplicationShutdown(): Promise<void> {
+    if (this.cliente) await terminarClienteMqtt(this.cliente, this.logger);
+  }
+
+  ligado(): boolean {
+    return this.cliente?.connected ?? false;
   }
 }

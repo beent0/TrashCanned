@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
+import { TerminusModule } from '@nestjs/terminus';
 import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from '../auth/auth.module';
 import { ServiceAuthGuard } from '../auth/service-auth.guard';
+import { EstadoMqtt } from '../estado-mqtt';
+import { ESPERA_ENCERRAMENTO_MS } from '../encerramento';
 import { HealthController } from '../health.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { CoreAuthController } from './auth.controller';
@@ -37,7 +40,14 @@ import { SystemUtilizadoresService } from './system-utilizadores.service';
 
 // Process APIs (Contas e acessos, Inventário, Rotas, Relatórios) + System APIs.
 @Module({
-  imports: [PrismaModule, AuthModule, ScheduleModule.forRoot()],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    ScheduleModule.forRoot(),
+    TerminusModule.forRoot({
+      gracefulShutdownTimeoutMs: ESPERA_ENCERRAMENTO_MS,
+    }),
+  ],
   controllers: [
     HealthController,
     CoreAuthController,
@@ -65,6 +75,7 @@ import { SystemUtilizadoresService } from './system-utilizadores.service';
     ProcessUtilizadoresService,
     { provide: ClienteRotas, useClass: ClienteRotasHttp },
     { provide: PublicadorRotas, useExisting: CoreMqttService },
+    { provide: EstadoMqtt, useExisting: CoreMqttService },
     CicloVidaRotas,
     { provide: ClienteCicloVidaRotas, useClass: ClienteCicloVidaRotasHttp },
     { provide: PublicadorCicloVidaRotas, useExisting: CoreMqttService },
