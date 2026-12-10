@@ -215,6 +215,29 @@ describe('AlertasController (Experience)', () => {
     },
   );
 
+  it.each([
+    ['reconhecer', Role.TECNICO, 'SENSOR_SEM_COMUNICACAO'],
+    ['reconhecer', Role.OPERADOR, 'CONTENTOR_QUASE_CHEIO'],
+    ['resolver', Role.OPERADOR, 'CONTENTOR_QUASE_CHEIO'],
+    ['resolver', Role.OPERADOR, 'CONTENTOR_CHEIO'],
+    ['reconhecer', Role.SUPERVISOR, 'CONTENTOR_QUASE_CHEIO'],
+    ['resolver', Role.SUPERVISOR, 'CONTENTOR_CHEIO'],
+  ] as const)(
+    '%s por %s num alerta %s chega à Monitorização',
+    async (acao, role, tipo) => {
+      fetchFalso.mockResolvedValue(
+        resposta({ ...paginaExemplo.items[0], tipo }),
+      );
+
+      await controller[acao](305, utilizador(role, 3));
+
+      expect(fetchFalso).toHaveBeenCalledTimes(2);
+      const [url, init] = fetchFalso.mock.calls[1] as [string, RequestInit];
+      expect(new URL(url).pathname).toBe(`/api/v1/process/alertas/305/${acao}`);
+      expect(init.method).toBe('PATCH');
+    },
+  );
+
   it('reencaminha 404 do alerta inexistente sem enviar PATCH', async () => {
     fetchFalso.mockResolvedValue(
       resposta({ message: 'Alerta não encontrado.' }, 404),
