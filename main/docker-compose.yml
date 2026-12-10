@@ -130,6 +130,9 @@ services:
       ZONAS_JSON: ${ZONAS_JSON:-}
       # Dashboard (KAN-71) is off while empty; the container always listens on 8090.
       SIM_ADMIN_PASSWORD: ${SIM_ADMIN_PASSWORD:-}
+      # Dashboard map (KAN-112): lists the containers through the partner API; empty key = map off.
+      SIM_API_URL: http://experience:3000/api/v1
+      SIM_PARCEIRO_API_KEY: ${PARCEIRO_API_KEY:-}
     ports: ["${SIM_HTTP_PORT:-8090}:8090"]
     volumes:
       - ./deploy/overlays/local/tls/ca.crt:/certs/ca.crt:ro
