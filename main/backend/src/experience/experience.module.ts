@@ -11,7 +11,6 @@ import { ESPERA_ENCERRAMENTO_MS } from '../encerramento';
 import { HealthController } from '../health.controller';
 import { AlertasController } from './alertas.controller';
 import { ExperienceAuthController } from './auth.controller';
-import { ConfigController } from './config.controller';
 import { ExperienceAuthService } from './auth.service';
 import { ContentoresController } from './contentores.controller';
 import { ExperienceInventarioService } from './experience-inventario.service';
@@ -19,6 +18,7 @@ import { ExperienceRotasController } from './rotas.controller';
 import { ExperienceSensoresController } from './sensores.controller';
 import { EventosGateway } from './eventos.gateway';
 import { EventosMqttService } from './eventos-mqtt.service';
+import { ParceiroController } from './parceiro.controller';
 import { ExperienceUtilizadoresController } from './utilizadores.controller';
 import { ExperienceUtilizadoresService } from './experience-utilizadores.service';
 
@@ -42,7 +42,7 @@ import { ExperienceUtilizadoresService } from './experience-utilizadores.service
     ExperienceAuthController,
     ExperienceRotasController,
     ExperienceUtilizadoresController,
-    ConfigController,
+    ParceiroController,
   ],
   providers: [
     ExperienceAuthService,

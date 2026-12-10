@@ -27,7 +27,7 @@ info:
     O WebSocket gateway (Socket.IO em /ws, só transporte websocket, JWT em auth.token no handshake) subscreve eventos/nivel/atualizado, eventos/alerta/#, eventos/rota/# e eventos/recolha/registada sem $share e com sessão limpa, para que cada réplica receba todos os eventos e os entregue aos seus clientes. Reenvia cada evento ao browser com o mesmo nome (ex.: alerta.criado) e o mesmo payload: nivel.atualizado para SUPERVISOR, OPERADOR e TECNICO; alerta.* conforme o tipo, como em GET /exp/alertas: SENSOR_SEM_COMUNICACAO só para TECNICO, CONTENTOR_QUASE_CHEIO e CONTENTOR_CHEIO para SUPERVISOR e OPERADOR; rota.* e recolha.registada para SUPERVISOR e só para o OPERADOR indicado em operador_id. ADMIN não recebe eventos em tempo real. Mensagens inválidas que o gateway recebe são registadas e descartadas.
     O WebSocket gateway (Socket.IO em /ws, só transporte websocket, JWT em auth.token no handshake) subscreve eventos/nivel/atualizado, eventos/alerta/#, eventos/rota/# e eventos/recolha/registada sem $share e com sessão limpa, para que cada réplica receba todos os eventos e os entregue aos seus clientes. Reenvia cada evento ao browser com o mesmo nome (ex.: alerta.criado) e o mesmo payload: nivel.atualizado e alerta.* para SUPERVISOR, OPERADOR e TECNICO; rota.* e recolha.registada para SUPERVISOR e só para o OPERADOR indicado em operador_id; uma rota ainda sem operador (operador_id null em rota.*) vai só para SUPERVISOR, e uma recolha.registada sem operador_id é descartada. ADMIN não recebe eventos em tempo real. Mensagens inválidas que o gateway recebe são registadas e descartadas. rota.gerada é publicado depois do COMMIT, com a rota completa (RotaEvento).
 
-    Na Monitorização, as leituras inválidas são confirmadas (PUBACK), registadas e publicadas em erros/leituras (substitui a DLQ). A integração com a Câmara Municipal (tag Parceiro) está PINNED.
+    Na Monitorização, as leituras inválidas são confirmadas (PUBACK), registadas e publicadas em erros/leituras (substitui a DLQ). A integração com a Câmara Municipal (tag Parceiro) é só de leitura e autenticada por X-API-Key.
   contact:
     name: Equipa Projeto Engenharia de Software - Universidade dos Açores
 servers:
@@ -49,8 +49,8 @@ tags:
 - name: Process - Relatórios
 - name: Experience - Web App
   description: A única Experience API (v4). RBAC pelo role do JWT; cada operação indica os perfis em x-roles.
-- name: Experience - Parceiro (PINNED)
-  description: 'PINNED — fora do âmbito da Fase 3: dados expostos e demonstração ainda por decidir.'
+- name: Experience - Parceiro
+  description: API externa só de leitura para a Câmara Municipal (UC05), autenticada por X-API-Key.
 paths:
   /system/utilizadores:
     get:
@@ -807,6 +807,42 @@ paths:
                   type: string
                 example:
                 - Dumpster_01
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /system/rotas/recolhas/total:
+    get:
+      tags:
+      - System - Rotas, paragens e depósitos
+      summary: Contar recolhas num intervalo de datas
+      security:
+      - serviceAuth: []
+      parameters:
+      - name: data_inicio
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: data_fim
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_recolhas:
+                    type: integer
+                required:
+                - total_recolhas
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /system/rotas/{rotaId}:
@@ -1922,6 +1958,42 @@ paths:
                         $ref: '#/components/schemas/Rota'
                   required:
                   - items
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /process/rotas/recolhas/total:
+    get:
+      tags:
+      - Process - Rotas
+      summary: Contar recolhas num intervalo de datas
+      security:
+      - serviceAuth: []
+      parameters:
+      - name: data_inicio
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: data_fim
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_recolhas:
+                    type: integer
+                required:
+                - total_recolhas
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /process/rotas/{rotaId}:
@@ -3417,10 +3489,9 @@ paths:
   /exp/parceiro/contentores:
     get:
       tags:
-      - Experience - Parceiro (PINNED)
+      - Experience - Parceiro
       summary: Estado dos contentores para o Portal da Câmara
-      description: 'PINNED — fora do âmbito da Fase 3: dados expostos e demonstração ainda por decidir.'
-      x-pinned: true
+      description: Devolve todos os contentores enriquecidos com o nível atual, com filtro opcional por zona.
       security:
       - apiKeyAuth: []
       parameters:
@@ -3438,15 +3509,16 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Contentor'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /exp/parceiro/indicadores:
     get:
       tags:
-      - Experience - Parceiro (PINNED)
+      - Experience - Parceiro
       summary: Indicadores municipais
-      description: 'PINNED — fora do âmbito da Fase 3: dados expostos e demonstração ainda por decidir.'
-      x-pinned: true
+      description: Agrega o total de recolhas no período e a taxa de ocupação média atual dos contentores.
       security:
       - apiKeyAuth: []
       parameters:
@@ -3469,6 +3541,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IndicadoresMunicipais'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
 components:
@@ -3487,7 +3561,7 @@ components:
       type: apiKey
       in: header
       name: X-API-Key
-      description: 'Só para a integração PINNED com a Câmara Municipal. Os sensores NÃO usam API key: autenticam-se no broker MQTT.'
+      description: 'Chave de integração só de leitura para a Câmara Municipal (UC05). Os sensores NÃO usam API key: autenticam-se no broker MQTT.'
   parameters:
     PageParam:
       name: page
