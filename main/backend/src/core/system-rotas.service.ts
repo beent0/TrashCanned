@@ -308,8 +308,8 @@ export class SystemRotasService {
               where: { paragem: { rotaId: decisao.rotaId } },
             });
           }
-          // Only while still GERADA: a concurrent request may have replaced or
-          // approved it since it was read.
+          // Only while still GERADA, outside test mode: a concurrent request may
+          // have replaced or approved it since it was read.
           const { count } = await tx.rota.deleteMany({
             where: {
               id: decisao.rotaId,
