@@ -51,6 +51,7 @@ export class MqttService
   // The database answered once: later reconnects subscribe straight away.
   private baseDadosConfirmada = false;
   private temporizadorBaseDados?: NodeJS.Timeout;
+  // A database check of the consumer gate is running; it subscribes when it answers.
   private aVerificarBaseDados = false;
 
   // IngestaoLeituras depends on Publicador (this class), so it is resolved lazily to avoid a cycle.
@@ -163,15 +164,15 @@ export class MqttService
             erro: String(erro),
           }),
         );
-        this.aVerificarBaseDados = false;
         if (this.encerrando) return;
         this.temporizadorBaseDados = setTimeout(
           () => void this.subscreverComBaseDados(cliente),
           INTERVALO_VERIFICACAO_BASE_DADOS_MS,
         );
         return;
+      } finally {
+        this.aVerificarBaseDados = false;
       }
-      this.aVerificarBaseDados = false;
     }
     // Disconnected meanwhile: the next connect event subscribes.
     if (this.encerrando || !cliente.connected) return;
