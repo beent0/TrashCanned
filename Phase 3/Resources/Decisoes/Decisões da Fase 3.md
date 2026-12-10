@@ -59,6 +59,7 @@ Cada decisão é uma nota. Os temas são notas-eixo: abre a vista de grafo do Ob
 35. [[35 Aprovação de rotas recusa contentores já numa rota ativa|Aprovação de rotas recusa contentores já numa rota ativa]] — *KAN-95 · 2026-12-10*
 36. [[36 Zona dos contentores decidida só pelo core|Zona dos contentores decidida só pelo core]] — *KAN-96 · 2026-12-10*
 40. [[40 Correção da calibração acompanha o sensor|Correção da calibração acompanha o sensor]] — *KAN-108 · 2026-12-10*
+41. [[41 OpenRouteService em api.heigit.org|OpenRouteService em api.heigit.org]] — *KAN-108 · 2026-12-10*
 
 ## Temas
 
