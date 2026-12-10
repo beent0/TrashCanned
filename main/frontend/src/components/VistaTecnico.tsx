@@ -58,6 +58,34 @@ const SENSORES_MOCK: Sensor[] = [
   },
 ];
 
+interface CalibracaoApi {
+  id: number;
+  sensor_id: string;
+  tecnico_nome: string;
+  data: string;
+  leitura_referencia: number;
+  correcao_pp: number;
+  observacoes: string | null;
+}
+
+function paraCalibracao(c: CalibracaoApi): Calibracao {
+  return {
+    id: String(c.id),
+    sensor_id: c.sensor_id,
+    data_calibracao: c.data,
+    leitura_referencia: c.leitura_referencia,
+    correcao_pp: c.correcao_pp,
+    observacoes: c.observacoes ?? undefined,
+    tecnico_nome: c.tecnico_nome,
+  };
+}
+
+async function mensagemErro(res: Response, generica: string): Promise<string> {
+  const corpo = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
+  const message = corpo?.message;
+  return (Array.isArray(message) ? message.join(' ') : message) || generica;
+}
+
 function formatarDataHora(iso: string | null): string {
   if (!iso) return 'Nunca calibrado';
   return new Date(iso).toLocaleString('pt-PT', {
@@ -170,13 +198,15 @@ export function VistaTecnico({
             headers: { Authorization: `Bearer ${token}` },
           });
           if (res.ok) {
-            const historico = (await res.json()) as Calibracao[];
+            const historico = ((await res.json()) as CalibracaoApi[]).map(paraCalibracao);
             setSensores((prev) =>
               prev.map((s) => (s.id === sensor.id ? { ...s, calibracoes: historico } : s)),
             );
+          } else {
+            setErro(await mensagemErro(res, 'Não foi possível carregar o histórico de calibrações.'));
           }
         } catch {
-          // Endpoint de histórico ainda não exposto no backend; mantém estado local
+          setErro('Sem ligação à API ao carregar o histórico de calibrações.');
         }
       }
     },
@@ -242,7 +272,7 @@ export function VistaTecnico({
     setASubmeter(true);
     setErro(null);
 
-    const novaCalibracao: Calibracao = {
+    let novaCalibracao: Calibracao = {
       id: `CAL-${Date.now()}`,
       sensor_id: sensorSelecionado.id,
       data_calibracao: new Date(dataCalibracao).toISOString(),
@@ -261,7 +291,7 @@ export function VistaTecnico({
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            data_calibracao: novaCalibracao.data_calibracao,
+            data: novaCalibracao.data_calibracao,
             leitura_referencia: novaCalibracao.leitura_referencia,
             correcao_pp: novaCalibracao.correcao_pp,
             observacoes: novaCalibracao.observacoes,
@@ -271,14 +301,16 @@ export function VistaTecnico({
           onSessaoExpirada();
           return;
         }
-        if (res.ok) {
-          const criada = (await res.json()) as { id?: string | number };
-          if (criada?.id !== undefined) {
-            novaCalibracao.id = String(criada.id);
-          }
+        if (!res.ok) {
+          setErro(await mensagemErro(res, 'Não foi possível registar a calibração.'));
+          setASubmeter(false);
+          return;
         }
+        novaCalibracao = paraCalibracao((await res.json()) as CalibracaoApi);
       } catch {
-        // Fallback local caso POST /calibracoes ainda não esteja exposto no backend
+        setErro('Sem ligação à API ao registar a calibração.');
+        setASubmeter(false);
+        return;
       }
     }
 
