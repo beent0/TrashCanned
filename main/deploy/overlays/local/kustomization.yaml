@@ -34,6 +34,12 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value: { name: SEM_COMUNICACAO_MIN, value: "2" }
+  # Demo truck on the operator's route screen (KAN-72); unset (off) in base and homelab.
+  - target: { kind: Deployment, name: experience }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: SIMULADOR_OPERADOR, value: "true" }
   - target: { kind: Ingress, name: trashcanned }
     patch: |-
       - { op: add, path: /spec/rules/0/host, value: trashcanned.localhost }
