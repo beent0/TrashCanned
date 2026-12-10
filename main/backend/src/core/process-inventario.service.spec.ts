@@ -160,8 +160,8 @@ describe('ProcessInventarioService', () => {
     expect(deleteInit.method).toBe('DELETE');
   });
 
-  it('remove sensor, revoga cliente MQTT e atualiza contentor anteriormente associado', async () => {
-    const sensorAnterior = {
+  describe('removerSensor: revogar → apagar na System → publicar (KAN-99)', () => {
+    const sensor = {
       id: 'SNS-MIR-005A',
       tipo: SensorTipo.VOLUME,
       contentor_id: 'CNT-MIR-005',
@@ -181,31 +181,122 @@ describe('ProcessInventarioService', () => {
       sensor_id: null,
     };
 
-    fetchSpy
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve(sensorAnterior),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 204,
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve(contentorSemSensor),
+    // Ordem de todas as chamadas à System e ao MQTT.
+    let chamadas: string[];
+    let respostaDelete: {
+      ok: boolean;
+      status: number;
+      json?: () => Promise<unknown>;
+    };
+
+    beforeEach(() => {
+      chamadas = [];
+      respostaDelete = { ok: true, status: 204 };
+      fetchSpy.mockImplementation((url: string, init?: RequestInit) => {
+        const metodo = init?.method ?? 'GET';
+        chamadas.push(`${metodo} ${new URL(url).pathname}`);
+        if (metodo === 'DELETE') return Promise.resolve(respostaDelete);
+        const corpo = url.includes('/sensores/') ? sensor : contentorSemSensor;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(corpo),
+        });
+      });
+      mqttMock.revogarClienteSensor.mockImplementation(() => {
+        chamadas.push('revogar');
+        return Promise.resolve();
+      });
+      mqttMock.publicarContentorAtualizado.mockImplementation(() => {
+        chamadas.push('publicar');
+        return Promise.resolve();
+      });
+    });
+
+    const apagouNaSystem = () => chamadas.some((c) => c.startsWith('DELETE'));
+
+    it('revogação falhada responde 502 sem apagar nem publicar, para se poder repetir', async () => {
+      mqttMock.revogarClienteSensor.mockRejectedValue(
+        new Error('dynsec timeout'),
+      );
+
+      await expect(service.removerSensor(sensor.id)).rejects.toMatchObject({
+        status: 502,
+        message:
+          'Falhou a revogação das credenciais no broker MQTT; o sensor não foi removido.',
+      });
+      expect(apagouNaSystem()).toBe(false);
+      expect(mqttMock.publicarContentorAtualizado).not.toHaveBeenCalled();
+    });
+
+    it('falha ao apagar na System passa o erro da System e não publica', async () => {
+      respostaDelete = {
+        ok: false,
+        status: 503,
+        json: () => Promise.resolve({ message: 'System indisponível.' }),
+      };
+
+      await expect(service.removerSensor(sensor.id)).rejects.toMatchObject({
+        status: 503,
+        message: 'System indisponível.',
+      });
+      expect(chamadas).toEqual([
+        `GET /api/v1/system/sensores/${sensor.id}`,
+        'revogar',
+        `DELETE /api/v1/system/sensores/${sensor.id}`,
+      ]);
+    });
+
+    it('publicação falhada responde 502 a dizer que só falta atualizar a monitorização', async () => {
+      mqttMock.publicarContentorAtualizado.mockRejectedValue(
+        new Error('broker indisponível'),
+      );
+
+      await expect(service.removerSensor(sensor.id)).rejects.toMatchObject({
+        status: 502,
+        message:
+          'Sensor removido, mas falhou a atualização do contentor na monitorização.',
+      });
+      expect(mqttMock.revogarClienteSensor).toHaveBeenCalledWith(sensor.id);
+      expect(apagouNaSystem()).toBe(true);
+    });
+
+    it('remove sensor: revoga, apaga na System e só depois publica o contentor sem sensor', async () => {
+      await service.removerSensor(sensor.id);
+
+      expect(chamadas).toEqual([
+        `GET /api/v1/system/sensores/${sensor.id}`,
+        'revogar',
+        `DELETE /api/v1/system/sensores/${sensor.id}`,
+        `GET /api/v1/system/contentores/${sensor.contentor_id}`,
+        'publicar',
+      ]);
+      expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
+        op: 'ALTERADO',
+        contentor_id: 'CNT-MIR-005',
+        contentor: contentorSemSensor,
+        sensor_id: null,
+        sensor_associado_em: null,
+      });
+    });
+
+    it('remove sensor sem contentor: revoga e apaga, sem publicar', async () => {
+      fetchSpy.mockImplementationOnce((url: string) => {
+        chamadas.push(`GET ${new URL(url).pathname}`);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ ...sensor, contentor_id: null }),
+        });
       });
 
-    await service.removerSensor('SNS-MIR-005A');
+      await service.removerSensor(sensor.id);
 
-    expect(mqttMock.revogarClienteSensor).toHaveBeenCalledWith('SNS-MIR-005A');
-    expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
-      op: 'ALTERADO',
-      contentor_id: 'CNT-MIR-005',
-      contentor: contentorSemSensor,
-      sensor_id: null,
-      sensor_associado_em: null,
+      expect(chamadas).toEqual([
+        `GET /api/v1/system/sensores/${sensor.id}`,
+        'revogar',
+        `DELETE /api/v1/system/sensores/${sensor.id}`,
+      ]);
     });
   });
 
