@@ -96,6 +96,11 @@ describe('ProcessInventarioService', () => {
         ok: true,
         status: 200,
         json: () => Promise.resolve(contentor),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve([]),
       });
 
     const res = await service.criarSensor({
@@ -114,6 +119,8 @@ describe('ProcessInventarioService', () => {
       contentor,
       sensor_id: 'SNS-MIR-005A',
       sensor_associado_em: '2026-12-07T12:00:00.000Z',
+      // A new sensor has no calibration yet.
+      correcao_pp: 0,
     });
   });
 
@@ -321,6 +328,76 @@ describe('ProcessInventarioService', () => {
         service.criarCalibracao('SNS-MIR-005A', entrada),
       ).rejects.toMatchObject({ status: 400 });
       expect(mqttMock.publicarContentorAtualizado).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('correção do sensor ao associar a um contentor (KAN-108)', () => {
+    const contentor = (id: string, sensorId: string | null) => ({
+      id,
+      zona: 'Santa Iria',
+      localizacao: [37.8396, -25.7942] as [number, number],
+      capacidade_l: 800,
+      limiar_aviso: 80,
+      limiar_critico: 95,
+      ultima_recolha: null,
+      sensor_id: sensorId,
+    });
+    const sensor = (contentorId: string | null) => ({
+      id: 'SNS-MIR-005A',
+      tipo: SensorTipo.VOLUME,
+      contentor_id: contentorId,
+      estado: SensorEstado.FUNCIONAL,
+      ultima_comunicacao: null,
+      ultima_calibracao: '2026-12-08T10:00:00.000Z',
+      associado_em: contentorId ? '2026-12-09T09:00:00.000Z' : null,
+    });
+    // As System returns them: newest calibration date first.
+    const calibracoes = [
+      { id: 2, sensor_id: 'SNS-MIR-005A', data: '2026-12-08T10:00:00.000Z', correcao_pp: -3.5 },
+      { id: 1, sensor_id: 'SNS-MIR-005A', data: '2026-12-01T10:00:00.000Z', correcao_pp: 2 },
+    ];
+
+    // Answers System by "METHOD path"; an unknown route fails the test.
+    const system = (rotas: Record<string, unknown>) =>
+      fetchSpy.mockImplementation((url: string, init?: RequestInit) => {
+        const caminho = new URL(url).pathname.replace('/api/v1/system', '');
+        const chave = `${init?.method ?? 'GET'} ${caminho}`;
+        if (!(chave in rotas)) throw new Error(`rota não simulada: ${chave}`);
+        const corpo = rotas[chave];
+        if (corpo instanceof Error) {
+          return Promise.resolve({
+            ok: false,
+            status: 500,
+            json: () => Promise.resolve({ message: corpo.message }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(corpo),
+        });
+      });
+
+    it('associar um sensor livre já calibrado publica a correção da última calibração', async () => {
+      system({
+        'GET /sensores/SNS-MIR-005A': sensor(null),
+        'PATCH /sensores/SNS-MIR-005A': sensor('CNT-MIR-005'),
+        'GET /contentores/CNT-MIR-005': contentor('CNT-MIR-005', 'SNS-MIR-005A'),
+        'GET /sensores/SNS-MIR-005A/calibracoes': calibracoes,
+      });
+
+      await service.atualizarSensor('SNS-MIR-005A', {
+        contentor_id: 'CNT-MIR-005',
+      });
+
+      expect(mqttMock.publicarContentorAtualizado).toHaveBeenCalledWith({
+        op: 'ALTERADO',
+        contentor_id: 'CNT-MIR-005',
+        contentor: contentor('CNT-MIR-005', 'SNS-MIR-005A'),
+        sensor_id: 'SNS-MIR-005A',
+        sensor_associado_em: '2026-12-09T09:00:00.000Z',
+        correcao_pp: -3.5,
+      });
     });
   });
 });

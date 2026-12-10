@@ -341,7 +341,14 @@ export class ProcessInventarioService {
       contentor,
       sensor_id: sensorId,
       sensor_associado_em: sensorAssociadoEm,
+      ...(sensorId && { correcao_pp: await this.correcaoAtual(sensorId) }),
     });
+  }
+
+  // The sensor's latest calibration (System lists newest first); 0 if never calibrated (KAN-108).
+  private async correcaoAtual(sensorId: string): Promise<number> {
+    const [ultima] = await this.listarCalibracoes(sensorId);
+    return ultima?.correcao_pp ?? 0;
   }
 
   private async sensorAssociadoEm(
