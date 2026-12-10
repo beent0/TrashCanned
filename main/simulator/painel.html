@@ -207,8 +207,9 @@ function mostrar(novo) {
     const tr = corpoSensores.querySelector(`tr[data-id="${CSS.escape(s.id)}"]`) || corpoSensores.appendChild(linhaSensor(s));
     const barra = $('.barra', tr);
     barra.firstElementChild.style.width = `${s.nivel}%`;
-    barra.classList.toggle('alto', s.nivel >= 70 && s.nivel < 90);
-    barra.classList.toggle('cheio', s.nivel >= 90);
+    const faixa = faixaDoNivel(s.nivel, marcadores.get(s.id)?.c ?? {});
+    barra.classList.toggle('alto', faixa === 'aviso');
+    barra.classList.toggle('cheio', faixa === 'critico');
     $('.nivel', tr).textContent = `${s.nivel.toFixed(1)} %`;
     const zona = $('.zona', tr);
     if (zona.options.length !== Object.keys(estado.zonas).length) {
@@ -235,11 +236,13 @@ function mostrar(novo) {
 }
 
 // Same thresholds and colours as corDoContentor in the dashboard (MapaContentores.tsx).
-function corDoNivel(nivel, c) {
-  if (nivel >= (c.limiar_critico ?? 95)) return '#ef4444';
-  if (nivel >= (c.limiar_aviso ?? 80)) return '#facc15';
-  return '#9cd35e';
+function faixaDoNivel(nivel, c) {
+  if (nivel >= (c.limiar_critico ?? 95)) return 'critico';
+  if (nivel >= (c.limiar_aviso ?? 80)) return 'aviso';
+  return 'normal';
 }
+const CORES = { critico: '#ef4444', aviso: '#facc15', normal: '#9cd35e' };
+const corDoNivel = (nivel, c) => CORES[faixaDoNivel(nivel, c)];
 
 const marcadores = new Map(); // sensor_id -> { marker, c }
 let mapa;
