@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import type { ParagemRota, PerfilUtilizador, Rota } from '../types/trashcanned';
 import { type Ponto, posicaoNoTrajeto } from '../simulador/posicaoNoTrajeto';
+import { dividirEmTrocos } from '../trocosRota';
 
 // Demo truck (KAN-72): each leg takes the same time, whatever its length.
 const DURACAO_TRECHO_MS = 3000;
@@ -161,16 +162,24 @@ export function VistaRotas({
     if (!group || !map || !rotaAtiva || modoAjustar) return;
     group.clearLayers();
 
-    const pontos: L.LatLngExpression[] = [
+    const paragens = rotaAtiva.paragens.map((p): Ponto => [p.latitude, p.longitude]);
+    const pontos: Ponto[] = [
       [rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude],
-      ...rotaAtiva.paragens.map((p): L.LatLngExpression => [p.latitude, p.longitude]),
+      ...paragens,
       [rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude],
     ];
 
     // Orange line as in the Figma mockup: along the streets when ORS draws it (KAN-110).
     // While the street path loads, no line, so it does not jump from straight to streets.
+    // Each leg turns green once the stop it ends at is collected; the way back, once all are (KAN-116).
     const linha = trajetoAtual?.pontos ?? (usarLinhasRetas ? pontos : null);
-    if (linha) L.polyline(linha, { color: '#f97316', weight: 4 }).addTo(group);
+    if (linha) {
+      const feitas = rotaAtiva.paragens.map((p) => p.recolhido);
+      dividirEmTrocos(linha, paragens).forEach((troco, i) => {
+        const feito = i < feitas.length ? feitas[i] : feitas.every(Boolean);
+        L.polyline(troco, { color: feito ? '#9cd35e' : '#f97316', weight: 4 }).addTo(group);
+      });
+    }
 
     L.marker([rotaAtiva.deposito.latitude, rotaAtiva.deposito.longitude], {
       icon: marcadorNumerado('S', '#1f2937', '#f97316'),
