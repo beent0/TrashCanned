@@ -299,7 +299,9 @@ export class CicloVidaRotas {
       observacoes?: string | null;
     },
   ): Promise<RecolhaDto> {
-    const dataHora = lerDataHora(pedido.dataHora);
+    // Without data_hora the pickup is now by the server clock: a browser clock may run ahead.
+    const dataHora =
+      pedido.dataHora == null ? this.agora() : lerDataHora(pedido.dataHora);
     if (dataHora.getTime() > this.agora().getTime()) {
       throw new BadRequestException('data_hora não pode estar no futuro.');
     }

@@ -810,12 +810,6 @@ const carregarContentores = useCallback(
     setErroRotas(null);
     setSucessoRotas(null);
     try {
-      const agoraMs = Date.now();
-      const inicioMs = rotaAtual?.hora_inicio
-        ? new Date(rotaAtual.hora_inicio).getTime()
-        : 0;
-      const dataHora = new Date(Math.max(agoraMs - 500, inicioMs)).toISOString();
-
       const res = await fetch(
         `/api/v1/exp/rotas/${rotaId}/paragens/${idParagem}/recolhas`,
         {
@@ -824,7 +818,8 @@ const carregarContentores = useCallback(
             Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ data_hora: dataHora }),
+          // No data_hora: the server stamps the pickup with its own clock.
+          body: JSON.stringify({}),
         },
       );
       if (res.status === 401) {
