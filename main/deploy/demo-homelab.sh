@@ -6,11 +6,13 @@
 # Sections: 1 overview · 2 health · 3 self-healing · 4 autoscaling · 5 API security
 #           6 MQTT sensor ACL · 7 NetworkPolicy · 8 data · 9 broker restart (asks first)
 # Env: ADMIN_EMAIL / ADMIN_PASSWORD (asked if missing), OPERADOR_EMAIL / OPERADOR_PASSWORD (optional, for the 403),
-#      HOST (trashcanned.home.arpa), IP (127.0.0.1), NS (trashcanned), PAUSA seconds (4), BURN seconds (240).
+#      HOST (trashcanned.home.arpa), IP (Ingress address, else 127.0.0.1), NS (trashcanned), PAUSA seconds (4), BURN seconds (240).
 set -uo pipefail
 
 NS=${NS:-trashcanned}
 HOST=${HOST:-trashcanned.home.arpa}
+# Traefik's address from the Ingress status (k3d puts it on a Docker network, not on the host's 443).
+IP=${IP:-$(kubectl -n "$NS" get ingress trashcanned -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)}
 IP=${IP:-127.0.0.1}
 PAUSA=${PAUSA:-4}
 BURN=${BURN:-240}
@@ -200,10 +202,16 @@ s7() {
     .on('timeout',()=>{console.log('   timeout');process.exit(1)})
     .on('error',e=>{console.log('   '+e.message);process.exit(1)})" && ok "Ligação aceite."
   pausa
-  diz "A partir de um pod qualquer (não permitido), 8 s de espera:"
-  k run netpol-demo --rm -i --restart=Never --image=eclipse-mosquitto:2 --command -- \
-    sh -c 'timeout 8 mosquitto_sub -h mosquitto -p 1883 -t x -C 1 -W 6 >/dev/null 2>&1; echo "   código de saída: $?"' 2>/dev/null
-  ok "Sem resposta: o tráfego é descartado antes de chegar ao broker."
+  diz "A partir de um pod qualquer (não permitido):"
+  local saida
+  saida=$(k run netpol-demo --rm -i --restart=Never --image=eclipse-mosquitto:2 --command -- \
+    sh -c 'timeout 8 mosquitto_sub -h mosquitto -p 1883 -t x -C 1 2>&1; echo "código de saída: $?"' 2>/dev/null)
+  echo "$saida" | grep -v '^pod ' | sed 's/^/   /'
+  # Reaching the broker gives "not authorised" (no credentials); a blocked port gives "refused" or a timeout (124).
+  case "$saida" in
+    *'not authori'*) falha "O broker respondeu: a NetworkPolicy não está a bloquear." ;;
+    *) ok "Bloqueado antes de chegar ao broker (sem credenciais, o broker teria respondido 'not authorised')." ;;
+  esac
   pausa
 }
 
