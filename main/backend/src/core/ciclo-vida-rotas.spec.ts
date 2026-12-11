@@ -646,6 +646,17 @@ describe('CicloVidaRotas', () => {
       },
     );
 
+    it('without data_hora, records the pickup at the server clock', async () => {
+      cliente.guardar(emCurso());
+
+      const recolha = await ciclo.registarRecolha(18, 51, {
+        operadorId: 12,
+        dataHora: undefined,
+      });
+
+      expect(recolha.data_hora).toBe(AGORA.toISOString());
+    });
+
     it('answers 400 for a data_hora in the future', async () => {
       expect(
         await recusa(emCurso(), { dataHora: '2026-12-08T09:00:01.000Z' }),
